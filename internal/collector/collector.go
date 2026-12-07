@@ -70,6 +70,7 @@ func (c *Collector) collect() {
 	defIface, gw := readDefaultRoute()
 	snap.Network = NetworkInfo{DefaultInterface: defIface, DefaultPort: ports[defIface], Gateway: gw}
 	snap.WiFiSupported = wifiSupported
+	snap.AgentRoot = os.Geteuid() == 0
 
 	ifaces, err := readInterfaces()
 	if err != nil {

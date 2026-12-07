@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -91,6 +92,9 @@ func readWiFi(ports, hwMACs map[string]string) WiFiInfo {
 
 	parseSystemProfiler(ctx, &info)
 	parseIPConfig(ctx, &info)
+	if info.Redacted && os.Geteuid() == 0 {
+		parseWdutil(ctx, &info)
+	}
 
 	if ifc, err := net.InterfaceByName(info.Interface); err == nil {
 		if info.CurrentMAC == "" {
@@ -303,4 +307,34 @@ func cardType(s string) (string, string) {
 		vendor = vendors["0x"+strings.ToUpper(strings.TrimPrefix(id, "0x"))]
 	}
 	return s, vendor
+}
+
+// parseWdutil: агент запущен от root, поэтому можно спросить wdutil,
+// который на части версий macOS показывает SSID и BSSID без скрытия.
+func parseWdutil(ctx context.Context, info *WiFiInfo) {
+	out, err := run(ctx, "/usr/bin/wdutil", "info")
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(out, "\n") {
+		k, v, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		if v == "" || v == "<redacted>" || v == "None" {
+			continue
+		}
+		switch k {
+		case "SSID":
+			if info.SSID == "" || info.SSID == "<redacted>" {
+				info.SSID = v
+			}
+		case "BSSID":
+			if info.BSSID == "" || info.BSSID == "<redacted>" {
+				info.BSSID = v
+			}
+		}
+	}
+	info.Redacted = info.SSID == "<redacted>" || info.BSSID == "<redacted>"
 }

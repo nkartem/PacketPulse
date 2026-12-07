@@ -11,23 +11,8 @@ const state = {
   history: {},            // имя карты -> [{rx, tx}]
   sort: { key: "rxBps", dir: -1 },
   expanded: new Set(),    // раскрытые группы приложений
-  drawer: null,           // { title, pids, data }
 };
 
-const $ = (id) => document.getElementById(id);
-
-// ---------- форматирование ----------
-
-function fmtBytes(n) {
-  if (!n) return "0 B";
-  const u = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
-  return (n >= 100 || i === 0 ? n.toFixed(0) : n.toFixed(1)) + " " + u[i];
-}
-const fmtRate = (n) => (n > 0 ? fmtBytes(n) + "/s" : "—");
-const fmtNum = (n) => (n || 0).toLocaleString("ru-RU");
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const hidden = (v) => !v || v === "<redacted>";
 
 // ---------- вкладки ----------
@@ -43,13 +28,6 @@ function setTab(tab) {
 }
 
 // ---------- загрузка данных ----------
-
-async function getJSON(url) {
-  const res = await fetch(url, { cache: "no-store" });
-  const data = await res.json().catch(() => ({ error: res.statusText }));
-  if (!res.ok) throw new Error(data.error || res.statusText);
-  return data;
-}
 
 async function poll() {
   try {
@@ -210,7 +188,15 @@ function renderWiFi() {
         <div class="rates"><span class="rx">↓ ${fmtRate(w.rxBps)}</span><span class="tx">↑ ${fmtRate(w.txBps)}</span></div>
       </div>
     </div>
-    ${w.redacted ? `<div class="banner inline">macOS скрывает имя сети (SSID) и BSSID от программ без доступа к геолокации. Остальные данные показаны полностью.</div>` : ""}
+    ${w.redacted ? `<div class="banner inline">
+      <b>Почему имя сети скрыто.</b> Начиная с macOS 14.4 система отдаёт имя Wi-Fi (SSID) и адрес точки доступа (BSSID)
+      только программам с доступом к геолокации, а остальным пишет «&lt;redacted&gt;». Сама macOS и ваш телефон их видят, а агент из терминала нет.
+      Чтобы показать их, выполните в Терминале один раз (нужен пароль администратора):
+      <pre>sudo ipconfig setverbose 1</pre>
+      Это включает подробный режим ipconfig, и он перестаёт скрывать имя сети. Вернуть как было: <code>sudo ipconfig setverbose 0</code>.
+      Ещё один способ: запустить агента через <code>sudo</code> (это же нужно для просмотра пакетов), тогда он попробует взять имя через <code>wdutil</code>.
+      ${state.snap && state.snap.agentRoot ? "<br><b>Агент уже запущен от администратора, но эта версия macOS всё равно скрывает имя: используйте команду выше.</b>" : ""}
+    </div>` : ""}
     <div class="grid2">
       <div class="panel"><h3>Подключение</h3>${kv([
         ["Состояние", w.connected ? "подключено" : w.status || "—"],
@@ -408,113 +394,11 @@ function renderProcesses() {
   });
 }
 
-// ---------- панель "куда уходят пакеты" ----------
+// ---------- окно программы ----------
 
-const SCOPES = {
-  internet: ["Интернет", "sc-net"], lan: ["Локальная сеть", "sc-lan"],
-  local: ["Этот Mac", "sc-local"], multicast: ["Multicast", "sc-multi"], any: ["Слушает", "sc-any"],
-};
-
-let drawerTimer = null;
-function openDrawer(label, pids) {
-  state.drawer = { label, pids, data: null };
-  $("drawer").hidden = false;
-  $("drawerBackdrop").hidden = false;
-  $("drawerTitle").textContent = label;
-  $("drawerSub").textContent = "PID " + pids.join(", ");
-  $("drawerBody").innerHTML = `<div class="empty">Загружаю соединения…</div>`;
-  pollDrawer();
-}
-function closeDrawer() {
-  state.drawer = null;
-  clearTimeout(drawerTimer);
-  $("drawer").hidden = true;
-  $("drawerBackdrop").hidden = true;
-}
-async function pollDrawer() {
-  clearTimeout(drawerTimer);
-  const d = state.drawer;
-  if (!d) return;
-  try {
-    d.data = await getJSON("api/connections?pid=" + d.pids.join(","));
-  } catch (e) {
-    d.data = { error: e.message, connections: [] };
-  }
-  if (state.drawer !== d) return;
-  renderDrawer();
-  drawerTimer = setTimeout(pollDrawer, POLL_MS);
-}
-
-function renderDrawer() {
-  const d = state.drawer;
-  if (!d || !d.data) return;
-  const conns = d.data.connections || [];
-  const body = $("drawerBody");
-  if (d.data.error && !conns.length) {
-    body.innerHTML = `<div class="empty">${esc(d.data.error)}</div>`;
-    return;
-  }
-  if (!conns.length) {
-    body.innerHTML = `<div class="empty">Сейчас у программы нет открытых соединений. Трафик в таблице мог быть от соединений, которые уже закрылись.</div>`;
-    return;
-  }
-
-  // Сводка по адресатам: куда ушло больше всего
-  const dest = new Map();
-  for (const c of conns) {
-    if (c.scope === "any") continue;
-    const key = c.remoteHost || c.remoteAddr;
-    const e = dest.get(key) || { key, addr: c.remoteAddr, host: c.remoteHost, scope: c.scope, bytesIn: 0, bytesOut: 0, rx: 0, tx: 0, n: 0, services: new Set() };
-    e.bytesIn += c.bytesIn; e.bytesOut += c.bytesOut; e.rx += c.rxBps; e.tx += c.txBps; e.n++;
-    if (c.service) e.services.add(c.service);
-    dest.set(key, e);
-  }
-  const dests = [...dest.values()].sort((a, b) => (b.rx + b.tx) - (a.rx + a.tx) || (b.bytesIn + b.bytesOut) - (a.bytesIn + a.bytesOut));
-  const maxB = Math.max(1, ...dests.map((e) => e.bytesIn + e.bytesOut));
-  const tot = conns.reduce((t, c) => ({ i: t.i + c.bytesIn, o: t.o + c.bytesOut, r: t.r + c.rxBps, x: t.x + c.txBps }), { i: 0, o: 0, r: 0, x: 0 });
-  const scope = (s) => `<span class="scope ${SCOPES[s]?.[1] || ""}">${SCOPES[s]?.[0] || esc(s)}</span>`;
-
-  body.innerHTML = `
-    <div class="stats">
-      <div><div class="label">Соединений</div><div class="value">${conns.length}</div></div>
-      <div><div class="label">Адресатов</div><div class="value">${dests.length}</div></div>
-      <div><div class="label">↓ сейчас</div><div class="value rx">${fmtRate(tot.r)}</div></div>
-      <div><div class="label">↑ сейчас</div><div class="value tx">${fmtRate(tot.x)}</div></div>
-      <div><div class="label">Принято</div><div class="value">${fmtBytes(tot.i)}</div></div>
-      <div><div class="label">Отправлено</div><div class="value">${fmtBytes(tot.o)}</div></div>
-    </div>
-
-    <h3>Куда уходят пакеты</h3>
-    <div class="dests">${dests.map((e) => `
-      <div class="dest">
-        <div class="dest-name">${e.host ? `${esc(e.host)} <span class="muted">${esc(e.addr)}</span>` : esc(e.addr)}</div>
-        <div class="dest-meta">${scope(e.scope)} ${[...e.services].map((s) => `<span class="svc">${esc(s)}</span>`).join("")}
-          <span class="muted">${e.n} соед.</span></div>
-        <div class="dest-bar"><span class="in" style="width:${(e.bytesIn / maxB) * 100}%"></span><span class="out" style="width:${(e.bytesOut / maxB) * 100}%"></span></div>
-        <div class="dest-num"><span class="rx">↓ ${fmtBytes(e.bytesIn)}</span> <span class="tx">↑ ${fmtBytes(e.bytesOut)}</span>
-          ${e.rx + e.tx > 0 ? `<span class="muted">· сейчас ${fmtRate(e.rx + e.tx)}</span>` : ""}</div>
-      </div>`).join("") || `<div class="muted">Нет внешних адресатов</div>`}
-    </div>
-
-    <h3>Все соединения</h3>
-    <div class="table-wrap flat"><table class="conns">
-      <thead><tr><th>Протокол</th><th>Куда</th><th>Сервис</th><th>Откуда (локально)</th><th>Карта</th><th>Состояние</th>
-        <th class="num">↓/с</th><th class="num">↑/с</th><th class="num">Принято</th><th class="num">Отправлено</th><th class="num">Пакеты ↓/↑</th><th class="num">RTT</th></tr></thead>
-      <tbody>${conns.map((c) => `<tr>
-        <td>${esc(c.proto.toUpperCase())}</td>
-        <td>${c.remoteHost ? `<div>${esc(c.remoteHost)}</div>` : ""}<span class="mono">${esc(c.remoteAddr)}${c.remotePort && c.remotePort !== "*" ? ":" + esc(c.remotePort) : ""}</span> ${scope(c.scope)}</td>
-        <td>${esc(c.service || "")}</td>
-        <td class="mono">${esc(c.localAddr)}:${esc(c.localPort)}</td>
-        <td>${esc(c.interface || "")}</td>
-        <td>${esc(c.state || "")}</td>
-        <td class="num ${c.rxBps > 0 ? "rx" : "idle"}">${fmtRate(c.rxBps)}</td>
-        <td class="num ${c.txBps > 0 ? "tx" : "idle"}">${fmtRate(c.txBps)}</td>
-        <td class="num">${fmtBytes(c.bytesIn)}</td>
-        <td class="num">${fmtBytes(c.bytesOut)}</td>
-        <td class="num">${fmtNum(c.packetsIn)} / ${fmtNum(c.packetsOut)}</td>
-        <td class="num">${c.rttMs ? c.rttMs.toFixed(0) + " ms" : ""}</td>
-      </tr>`).join("")}</tbody>
-    </table></div>`;
+function openProcess(label, pids) {
+  const url = "process.html?pid=" + pids.join(",") + "&name=" + encodeURIComponent(label);
+  window.open(url, "_blank");
 }
 
 // ---------- общий рендер ----------
@@ -557,13 +441,10 @@ document.querySelector("#procs tbody").addEventListener("click", (e) => {
     return;
   }
   const tr = e.target.closest("tr[data-pids]");
-  if (tr) openDrawer(tr.dataset.label, tr.dataset.pids.split(",").map(Number));
+  if (tr) openProcess(tr.dataset.label, tr.dataset.pids.split(",").map(Number));
 });
 for (const id of ["showDown", "groupApp", "onlyActive"]) $(id).addEventListener("change", render);
 $("filter").addEventListener("input", render);
-$("drawerClose").addEventListener("click", closeDrawer);
-$("drawerBackdrop").addEventListener("click", closeDrawer);
-document.addEventListener("keydown", (e) => e.key === "Escape" && closeDrawer());
 window.addEventListener("resize", render);
 
 setTab(location.hash.slice(1) || "scheme");

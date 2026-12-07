@@ -36,6 +36,18 @@ func NewAgent(c *collector.Collector, static fs.FS) http.Handler {
 		}
 		writeJSON(w, c.Connections(pids))
 	})
+	// /api/packets?proto=tcp4&laddr=..&lport=..&raddr=..&rport=..&dir=in|out
+	mux.HandleFunc("GET /api/packets", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		writeJSON(w, collector.Packets(collector.PacketQuery{
+			Proto: q.Get("proto"), LocalAddr: q.Get("laddr"), LocalPort: q.Get("lport"),
+			RemoteAddr: q.Get("raddr"), RemotePort: q.Get("rport"), Dir: q.Get("dir"),
+		}))
+	})
+	// /api/ipinfo?ip=1.2.3.4 — кому принадлежит адрес (RDAP, ASN, DNS).
+	mux.HandleFunc("GET /api/ipinfo", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, collector.LookupIP(r.URL.Query().Get("ip")))
+	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok"))
 	})

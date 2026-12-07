@@ -155,8 +155,6 @@ tr.group td:first-child .caret { cursor: pointer; padding: 0 4px 0 0; }
   z-index: 11; display: flex; flex-direction: column; box-shadow: -10px 0 30px rgba(0,0,0,.4); }
 .drawer-head { display: flex; justify-content: space-between; align-items: flex-start; padding: 16px 20px; border-bottom: 1px solid var(--border); background: var(--panel); }
 .drawer-head h2 { font-size: 17px; }
-.close { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 6px; width: 30px; height: 30px; cursor: pointer; font-size: 14px; }
-.close:hover { color: var(--text); }
 .drawer-body { padding: 16px 20px 40px; overflow: auto; }
 .drawer-body h3 { margin-top: 22px; }
 .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
@@ -180,3 +178,48 @@ tr.group td:first-child .caret { cursor: pointer; padding: 0 4px 0 0; }
 .sc-multi { color: #79c0ff; border-color: #1f6feb66; }
 .sc-any { color: var(--muted); }
 table.conns td { vertical-align: top; }
+
+/* ---------- крестик закрытия: красный при наведении ---------- */
+.close { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 6px; width: 30px; height: 30px;
+  cursor: pointer; font-size: 14px; transition: background .12s, color .12s, border-color .12s; }
+.close:hover, .close:focus-visible { background: var(--bad); border-color: var(--bad); color: #fff; outline: none; }
+.close.big { width: 36px; height: 36px; font-size: 16px; }
+
+/* ---------- окно программы ---------- */
+.process-page h3 { margin-top: 24px; }
+.process-page .stats { margin-top: 16px; }
+a.ip { color: var(--text); text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+a.ip:hover { color: var(--tx); text-decoration-color: var(--tx); }
+a.pk { text-decoration: underline dotted; text-underline-offset: 3px; padding: 1px 3px; border-radius: 4px; }
+a.pk:hover { background: var(--panel-2); }
+.state { cursor: help; border-bottom: 1px dotted var(--muted); }
+.qmark { display: inline-block; width: 14px; height: 14px; line-height: 14px; text-align: center; border-radius: 50%;
+  background: var(--panel-2); color: var(--muted); font-size: 10px; margin-left: 4px; border: 1px solid var(--border); }
+.banner pre, .banner code { background: #0008; color: var(--text); border-radius: 5px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.banner pre { padding: 8px 10px; margin: 8px 0; user-select: all; }
+.banner code { padding: 1px 5px; }
+
+/* ---------- модальное окно ---------- */
+.modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 20; display: flex; align-items: flex-start; justify-content: center; padding: 5vh 16px; }
+.modal { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; width: min(900px, 100%); max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.modal.wide { width: min(1200px, 100%); }
+.modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); background: var(--panel); border-radius: 12px 12px 0 0; }
+.modal-head h2 { font-size: 16px; word-break: break-all; }
+.modal-body { padding: 16px 18px 24px; overflow: auto; }
+.modal-body h3 { margin-top: 18px; }
+.owner { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+.owner .label { color: var(--muted); font-size: 11px; }
+.owner-name { font-size: 20px; font-weight: 600; margin: 2px 0; }
+.banner.inline.err { background: #3a1214; border-color: var(--bad); color: #ffa198; }
+
+/* ---------- список пакетов ---------- */
+.packets { display: flex; flex-direction: column; gap: 4px; }
+.pkt { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.pkt.open { border-color: var(--tx); }
+.pkt-row { display: grid; grid-template-columns: 110px 16px minmax(260px, auto) 1fr 70px; gap: 10px; padding: 7px 12px; cursor: pointer; align-items: center; }
+.pkt-row:hover { background: var(--panel-2); border-radius: 8px; }
+.pkt-sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkt-detail { padding: 4px 14px 14px; border-top: 1px solid var(--border); }
+.layer { margin-top: 10px; }
+.layer-name { font-weight: 600; margin-bottom: 6px; color: var(--tx); }
+pre.hex { background: #0a0d12; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 12px; overflow: auto; margin: 0; color: #c9d1d9; }

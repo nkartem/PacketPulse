@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Программа · PacketPulse</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="pulse" id="pulse"></span>
+      <div>
+        <h1 id="title">Программа</h1>
+        <div class="muted small" id="subtitle"></div>
+      </div>
+    </div>
+    <button class="close big" id="closeWin" title="Закрыть окно">✕</button>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <main class="process-page">
+    <div class="stats" id="stats"></div>
+
+    <h3>Куда уходят пакеты <span class="muted small">· нажмите на адрес, чтобы узнать, кому он принадлежит</span></h3>
+    <div class="dests" id="dests"></div>
+
+    <h3>Все соединения <span class="muted small">· нажмите на число пакетов, чтобы увидеть каждый пакет</span></h3>
+    <div class="table-wrap">
+      <table class="conns">
+        <thead><tr>
+          <th>Протокол</th><th>Куда</th><th>Сервис</th><th>Откуда (локально)</th><th>Карта</th><th>Состояние</th>
+          <th class="num">↓/с</th><th class="num">↑/с</th><th class="num">Принято</th><th class="num">Отправлено</th>
+          <th class="num" title="Входящие / исходящие пакеты">Пакеты ↓ / ↑</th><th class="num" title="Время до сервера и обратно">RTT</th>
+        </tr></thead>
+        <tbody id="conns"></tbody>
+      </table>
+      <div class="empty" id="connsEmpty" hidden></div>
+    </div>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="process.js"></script>
+</body>
+</html>

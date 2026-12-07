@@ -43,7 +43,7 @@
       <div class="cards" id="ifaces"></div>
 
       <div class="section-head" style="margin-top:24px">
-        <h2>Программы и трафик <span class="muted small">· нажмите на программу, чтобы увидеть, куда уходят пакеты</span></h2>
+        <h2>Программы и трафик <span class="muted small">· нажмите на программу, чтобы открыть её соединения в новом окне</span></h2>
         <div class="controls">
           <input type="search" id="filter" placeholder="Поиск по имени или PID">
           <label class="toggle"><input type="checkbox" id="groupApp" checked> группировать по приложению</label>
@@ -70,19 +70,7 @@
     </section>
   </main>
 
-  <!-- Панель с соединениями программы -->
-  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
-  <aside class="drawer" id="drawer" hidden>
-    <div class="drawer-head">
-      <div>
-        <h2 id="drawerTitle"></h2>
-        <div class="muted small" id="drawerSub"></div>
-      </div>
-      <button class="close" id="drawerClose" title="Закрыть">✕</button>
-    </div>
-    <div class="drawer-body" id="drawerBody"></div>
-  </aside>
-
+  <script src="common.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

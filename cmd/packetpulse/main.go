@@ -41,6 +41,7 @@ func main() {
 		if *listen == "" {
 			*listen = env("PP_LISTEN", "127.0.0.1:9100")
 		}
+		collector.StartCapture()
 		c := collector.New(*interval)
 		go c.Run(ctx)
 		handler = server.NewAgent(c, static)

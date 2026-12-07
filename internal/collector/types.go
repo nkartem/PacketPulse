@@ -65,6 +65,7 @@ type Snapshot struct {
 	Processes          []Process   `json:"processes"`
 	ProcessesSupported bool        `json:"processesSupported"`
 	WiFiSupported      bool        `json:"wifiSupported"`
+	AgentRoot          bool        `json:"agentRoot"` // агент запущен от администратора
 	Network            NetworkInfo `json:"network"`
 	Error              string      `json:"error,omitempty"`
 }
