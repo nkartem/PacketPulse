@@ -258,7 +258,6 @@ func Packets(q PacketQuery) PacketsResult {
 	return res
 }
 
-
 // ---------- разбор пакета ----------
 
 var tcpStateHints = map[string]string{

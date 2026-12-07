@@ -16,6 +16,7 @@
       <button data-tab="scheme">Схема</button>
       <button data-tab="wifi">Wi-Fi</button>
       <button data-tab="computer">Компьютер</button>
+      <button data-tab="firewall">Фаервол</button>
     </nav>
     <div class="host" id="host">подключение…</div>
   </header>
@@ -25,13 +26,18 @@
   <main>
     <!-- Схема подключения -->
     <section class="tab" id="tab-scheme">
-      <p class="hint">Нажмите на МакБук, чтобы увидеть сетевые карты и программы, или на значок сети, чтобы увидеть всё о подключении.</p>
       <div class="scheme" id="scheme"></div>
+      <div id="lan"></div>
     </section>
 
     <!-- Wi-Fi -->
     <section class="tab" id="tab-wifi">
       <div id="wifi"><div class="empty">Загружаю сведения о Wi-Fi…</div></div>
+    </section>
+
+    <!-- Фаервол -->
+    <section class="tab" id="tab-firewall">
+      <div id="firewall"></div>
     </section>
 
     <!-- Компьютер: сетевые карты и программы -->

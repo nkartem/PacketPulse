@@ -100,11 +100,11 @@ h3 { font-size: 13px; margin: 0 0 10px; color: var(--muted); font-weight: 600; t
 .tab { margin-top: 20px; }
 
 /* ---------- схема ---------- */
-.scheme { display: flex; align-items: center; justify-content: center; padding: 50px 10px; flex-wrap: wrap; row-gap: 30px; }
-.node { width: 210px; text-align: center; padding: 14px 8px; border-radius: 14px; border: 1px solid transparent; }
+.scheme { display: flex; align-items: center; justify-content: center; padding: 30px 0 24px; flex-wrap: wrap; row-gap: 30px; }
+.node { width: 175px; text-align: center; padding: 14px 8px; border-radius: 14px; border: 1px solid transparent; }
 .node.clickable { cursor: pointer; transition: background .15s, border-color .15s, transform .15s; }
 .node.clickable:hover, .node.clickable:focus { background: var(--panel); border-color: var(--border); transform: translateY(-2px); outline: none; }
-.node-icon .ico { width: 170px; height: 113px; }
+.node-icon .ico { width: 130px; height: 87px; }
 .node-title { font-weight: 600; margin-top: 8px; }
 .node-sub { color: var(--text); font-size: 12px; margin-top: 4px; line-height: 1.5; font-family: ui-monospace, Menlo, monospace; }
 .ico-frame { fill: var(--panel-2); stroke: #8b949e; stroke-width: 2.5; }
@@ -118,8 +118,8 @@ h3 { font-size: 13px; margin: 0 0 10px; color: var(--muted); font-weight: 600; t
 .ico-dot.on { fill: var(--tx); }
 .node:hover .ico-frame { stroke: var(--text); }
 
-.link { width: 110px; position: relative; display: flex; flex-direction: column; align-items: center; }
-.wire { width: 100%; height: 3px; background: var(--border); border-radius: 2px; position: relative; overflow: hidden; margin-top: -60px; }
+.link { width: 80px; position: relative; display: flex; flex-direction: column; align-items: center; }
+.wire { width: 100%; height: 3px; background: var(--border); border-radius: 2px; position: relative; overflow: hidden; margin-top: -50px; }
 .link.active .wire span { position: absolute; top: 0; left: -30%; width: 30%; height: 100%;
   background: linear-gradient(90deg, transparent, var(--tx), transparent); animation: flow 1.2s linear infinite; }
 @keyframes flow { to { left: 100%; } }
@@ -223,3 +223,28 @@ a.pk:hover { background: var(--panel-2); }
 .layer { margin-top: 10px; }
 .layer-name { font-weight: 600; margin-bottom: 6px; color: var(--tx); }
 pre.hex { background: #0a0d12; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 12px; overflow: auto; margin: 0; color: #c9d1d9; }
+
+/* ---------- устройства в сети ---------- */
+#lan { margin-top: 10px; }
+.devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.device { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; cursor: pointer; transition: border-color .12s, transform .12s; }
+.device:hover, .device:focus { border-color: var(--tx); transform: translateY(-1px); outline: none; }
+.device.is-router { border-color: #3fb95066; }
+.device.is-self { border-color: #58a6ff66; }
+.dev-ico { width: 34px; height: 34px; flex: none; }
+.dev-ico .ico-frame, .dev-ico .ico-line { stroke-width: 2; }
+.dev-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+.dev-text .mono { font-size: 12px; }
+.btn { display: inline-block; margin-top: 8px; padding: 6px 12px; border-radius: 6px; background: #1f6feb; color: #fff; text-decoration: none; font-size: 13px; }
+.btn:hover { background: #388bfd; }
+
+/* ---------- фаервол ---------- */
+.fw-hero { display: flex; gap: 16px; align-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin-bottom: 12px; }
+.fw-hero.on { border-color: #23863688; }
+.fw-hero.off { border-color: var(--warn); }
+.fw-shield { font-size: 40px; }
+.explain p { margin: 0 0 8px; line-height: 1.55; }
+.pill { font-size: 12px; padding: 2px 9px; border-radius: 10px; border: 1px solid var(--border); white-space: nowrap; }
+.pill.good { color: var(--rx); border-color: #23863666; }
+.pill.warn { color: var(--warn); border-color: #9e6a0366; }
+.panel code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; font-size: 12px; }

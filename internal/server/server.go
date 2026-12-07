@@ -48,6 +48,18 @@ func NewAgent(c *collector.Collector, static fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/ipinfo", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, collector.LookupIP(r.URL.Query().Get("ip")))
 	})
+	mux.HandleFunc("GET /api/lan", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, c.LAN())
+	})
+	mux.HandleFunc("GET /api/router", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, c.Router())
+	})
+	mux.HandleFunc("GET /api/isp", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, c.ISP())
+	})
+	mux.HandleFunc("GET /api/firewall", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, c.Firewall())
+	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok"))
 	})

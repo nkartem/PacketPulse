@@ -18,13 +18,15 @@ const hidden = (v) => !v || v === "<redacted>";
 // ---------- вкладки ----------
 
 function setTab(tab) {
-  if (!["scheme", "wifi", "computer"].includes(tab)) tab = "scheme";
+  if (!["scheme", "wifi", "computer", "firewall"].includes(tab)) tab = "scheme";
   state.tab = tab;
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".tab").forEach((s) => (s.hidden = s.id !== "tab-" + tab));
   render();
-  if (tab !== "computer") pollWiFi(true);
+  if (tab === "scheme" || tab === "wifi") pollWiFi(true);
+  if (tab === "scheme") pollExtras();
+  if (tab === "firewall") loadFirewall();
 }
 
 // ---------- загрузка данных ----------
@@ -50,7 +52,7 @@ async function poll() {
 let wifiTimer = null;
 async function pollWiFi(now) {
   clearTimeout(wifiTimer);
-  if (state.tab === "computer") return;
+  if (state.tab !== "scheme" && state.tab !== "wifi") return;
   if (!now || !state.wifi) {
     try {
       state.wifi = await getJSON("api/wifi");
@@ -116,6 +118,23 @@ function wifiSVG(quality, off) {
 
 // ---------- вкладка "Схема" ----------
 
+const MORE_ICONS = {
+  isp: `<svg viewBox="0 0 120 80" class="ico"><rect x="30" y="8" width="60" height="64" rx="5" class="ico-frame"/>
+    <path d="M40 22h40M40 34h40M40 46h40M40 58h40" class="ico-line"/><circle cx="82" cy="22" r="2.5" class="ico-led"/><circle cx="82" cy="34" r="2.5" class="ico-led"/></svg>`,
+  device: `<svg viewBox="0 0 40 40" class="dev-ico"><rect x="11" y="4" width="18" height="32" rx="4" class="ico-frame"/><circle cx="20" cy="31" r="1.6" class="ico-notch"/></svg>`,
+  routerSmall: `<svg viewBox="0 0 40 40" class="dev-ico"><path d="M12 20 L10 8 M28 20 L30 8" class="ico-line"/><rect x="5" y="20" width="30" height="12" rx="3" class="ico-frame"/><circle cx="12" cy="26" r="1.6" class="ico-led"/></svg>`,
+  macSmall: `<svg viewBox="0 0 40 40" class="dev-ico"><rect x="7" y="8" width="26" height="18" rx="2" class="ico-frame"/><path d="M3 28h34l-2 4H5z" class="ico-frame"/></svg>`,
+};
+
+// Короткое имя провайдера: "EXAMPLE TELECOM S.A., ES" и т.п.
+function ispName(isp) {
+  if (!isp || !isp.ip) return "";
+  const owner = (isp.ip.contacts || []).find((c) => (c.roles || []).includes("registrant"));
+  let n = isp.ip.asName || owner?.org || owner?.name || isp.ip.netName || "";
+  if (n.includes(" - ")) n = n.split(" - ").slice(1).join(" - ");
+  return n.replace(/, [A-Z]{2}$/, "");
+}
+
 function renderScheme() {
   const s = state.snap, w = state.wifi;
   if (!s) return;
@@ -123,6 +142,7 @@ function renderScheme() {
   const def = s.interfaces.find((i) => i.name === net.defaultInterface);
   const isWiFi = net.defaultPort === "Wi-Fi" || (w && w.interface && w.interface === net.defaultInterface);
   const ipv4 = def ? def.addrs.filter((a) => a.includes(".")).map((a) => a.split("/")[0]) : [];
+  const r = state.router, isp = state.isp, lan = state.lan;
 
   const linkLabel = isWiFi
     ? (w && w.connected
@@ -130,8 +150,8 @@ function renderScheme() {
         : w ? "Wi-Fi не подключён" : "Wi-Fi…")
     : def ? esc(net.defaultPort || def.name) : "нет подключения";
 
-  const node = (id, icon, title, sub, clickable) => `
-    <div class="node ${clickable ? "clickable" : ""}" ${clickable ? `data-go="${id}" tabindex="0"` : ""}>
+  const node = (id, icon, title, sub) => `
+    <div class="node clickable" data-go="${id}" tabindex="0">
       <div class="node-icon">${icon}</div>
       <div class="node-title">${title}</div>
       <div class="node-sub">${sub}</div>
@@ -142,23 +162,217 @@ function renderScheme() {
       ${rx != null ? `<div class="link-rates"><span class="rx">↓ ${fmtRate(rx)}</span><span class="tx">↑ ${fmtRate(tx)}</span></div>` : ""}
     </div>`;
 
+  const routerSub = [esc(net.gateway || "—"),
+    r?.vendor ? `<span class="muted">${esc(r.vendor)}</span>` : "",
+    r?.pingRecv ? `<span class="muted">пинг ${r.pingAvg.toFixed(1)} мс</span>` : ""].filter(Boolean).join("<br>");
+  const ispSub = isp
+    ? (isp.publicIp ? `${esc(ispName(isp)) || "—"}<br><span class="muted">${esc(isp.publicIp)}</span>` : `<span class="muted">${esc(isp.error || "нет данных")}</span>`)
+    : `<span class="muted">определяю…</span>`;
+
   const active = def && (def.rxBps > 0 || def.txBps > 0);
   $("scheme").innerHTML =
-    node("computer", ICONS.laptop, esc(s.hostname), `${ipv4.map(esc).join("<br>") || "нет IP"}<br><span class="muted">${esc(net.defaultInterface || "")}</span>`, true) +
+    node("computer", ICONS.laptop, esc(s.hostname), `${ipv4.map(esc).join("<br>") || "нет IP"}<br><span class="muted">${esc(net.defaultInterface || "")}</span>`) +
     link(def?.rxBps, def?.txBps, active) +
-    node(isWiFi ? "wifi" : "computer", isWiFi ? wifiSVG(w?.quality, w && !w.connected) : ICONS.cable, isWiFi ? "Wi-Fi" : "Кабель", linkLabel, true) +
+    node(isWiFi ? "wifi" : "computer", isWiFi ? wifiSVG(w?.quality, w && !w.connected) : ICONS.cable, isWiFi ? "Wi-Fi" : "Кабель", linkLabel) +
     link(null, null, active) +
-    node("", ICONS.router, "Роутер", esc(net.gateway || "—"), false) +
+    node("router", ICONS.router, "Роутер", routerSub) +
     link(null, null, active) +
-    node("", ICONS.globe, "Интернет", "", false);
+    node("isp", MORE_ICONS.isp, "Провайдер", ispSub) +
+    link(null, null, active) +
+    node("isp", ICONS.globe, "Интернет", isp?.ip?.country || isp?.ip?.asCountry ? `<span class="muted">${esc(isp.ip.country || isp.ip.asCountry)}</span>` : "");
+
+  // Устройства в локальной сети
+  const devs = lan?.devices || [];
+  $("lan").innerHTML = !lan ? "" : `
+    <div class="section-head"><h2>Устройства в сети <span class="muted small">${esc(lan.subnet || "")} · ${devs.length} шт. · из ARP-таблицы: те, с кем Mac недавно обменивался пакетами</span></h2></div>
+    ${lan.error ? `<div class="banner inline">${esc(lan.error)}</div>` : ""}
+    <div class="devices">${devs.map((d, i) => `
+      <div class="device ${d.isRouter ? "is-router" : ""} ${d.isSelf ? "is-self" : ""}" data-dev="${i}" tabindex="0">
+        ${d.isRouter ? MORE_ICONS.routerSmall : d.isSelf ? MORE_ICONS.macSmall : MORE_ICONS.device}
+        <div class="dev-text">
+          <div class="dev-name">${esc(d.hostname || (d.isRouter ? "Роутер" : d.isSelf ? "Этот Mac" : d.vendor || "Устройство"))}</div>
+          <div class="mono">${esc(d.ip)}</div>
+          <div class="muted small">${esc(d.vendor || (d.randomMac ? "частный MAC" : "производитель…"))}</div>
+        </div>
+      </div>`).join("")}</div>`;
+}
+
+function deviceModal(d) {
+  openModal(d.isRouter ? "Роутер " + d.ip : d.isSelf ? "Этот Mac" : "Устройство " + d.ip, `
+    ${d.randomMac ? `<div class="banner inline">У устройства <b>частный (случайный) MAC-адрес</b>. Так делают iPhone, Android, macOS и Windows для приватности: такой адрес не принадлежит производителю, поэтому по нему нельзя узнать, что это за устройство.</div>` : ""}
+    <div class="panel">${kv([
+      ["IP-адрес", d.ip],
+      ["MAC-адрес", d.mac],
+      ["Производитель", d.vendor || (d.randomMac ? "неизвестен (частный MAC)" : "не найден")],
+      ["Имя в сети", d.hostname || "не отвечает на обратный DNS"],
+      ["Интерфейс Mac", d.interface],
+      ["Роль", d.isRouter ? "роутер (шлюз по умолчанию)" : d.isSelf ? "этот компьютер" : "устройство в локальной сети"],
+      ["Запись ARP", d.permanent ? "постоянная" : "временная (обновляется при обмене пакетами)"],
+    ])}</div>
+    <div class="muted small">Подсказка: устройство появляется в списке, только если Mac недавно обменивался с ним пакетами. Чтобы увидеть больше устройств, откройте страницу снова через минуту.</div>`);
+}
+
+async function routerModal() {
+  openModal("Роутер", `<div class="empty">Проверяю роутер: пинг и порты…</div>`);
+  let r;
+  try { r = await getJSON("api/router"); } catch (e) { r = { error: e.message }; }
+  state.router = r;
+  const body = modalBody();
+  if (!body) return;
+  const isp = state.isp;
+  body.innerHTML = `
+    ${r.error ? `<div class="banner inline err">${esc(r.error)}</div>` : ""}
+    ${isp && isp.doubleNat ? `<div class="banner inline">За этим роутером есть ещё один: по маршруту видно второй частный адрес
+      <b>${esc((isp.hops || []).filter((h) => h.scope === "lan").map((h) => h.ip).slice(1).join(", "))}</b>.
+      Обычно это модем или роутер провайдера, а ваш роутер подключён к нему (двойной NAT).</div>` : ""}
+    <div class="owner"><div class="label">Шлюз в интернет</div><div class="owner-name">${esc(r.vendor || "Роутер")} · ${esc(r.ip || "")}</div>
+      ${r.webUrl ? `<a class="btn" href="${esc(r.webUrl)}" target="_blank" rel="noopener">Открыть веб-интерфейс роутера</a>` : ""}</div>
+    <div class="grid2">
+      <div class="panel"><h3>Устройство</h3>${kv([
+        ["IP-адрес", r.ip],
+        ["MAC-адрес", r.mac],
+        ["Производитель", r.vendor || (r.randomMac ? "частный MAC" : "")],
+        ["Имя в сети", r.hostname],
+        ["Подключение Mac", [r.port, r.interface].filter(Boolean).join(" · ")],
+      ])}</div>
+      <div class="panel"><h3>Сеть, которую он раздаёт</h3>${kv([
+        ["Маска подсети", r.subnetMask],
+        ["Подсеть", state.lan?.subnet],
+        ["DHCP-сервер", r.dhcpServer],
+        ["DNS-серверы", (r.dns || []).join(", ")],
+        ["Устройств в ARP", state.lan ? String(state.lan.devices.length) : ""],
+      ])}</div>
+      <div class="panel"><h3>Связь с роутером</h3>${kv([
+        ["Пинг", r.pingSent ? `${r.pingRecv} из ${r.pingSent} ответов` : ""],
+        ["Задержка", r.pingRecv ? `мин ${r.pingMin.toFixed(1)} · сред ${r.pingAvg.toFixed(1)} · макс ${r.pingMax.toFixed(1)} мс` : "нет ответа"],
+        ["Потери", r.pingSent ? Math.round(100 * (1 - r.pingRecv / r.pingSent)) + "%" : ""],
+      ])}</div>
+      <div class="panel"><h3>Открытые порты на роутере</h3>
+        <div class="chips">${(r.openPorts || []).map((p) => `<span class="chip ${p.open ? "on" : ""}" title="${p.open ? "порт открыт" : "закрыт или фильтруется"}">${p.port}<small>${esc(p.service)}</small></span>`).join("")}</div>
+        <div class="muted small" style="margin-top:8px">Подсвечены открытые. Telnet (23) открытым быть не должен: это небезопасно.</div>
+      </div>
+    </div>`;
+}
+
+async function ispModal() {
+  openModal("Провайдер", `<div class="empty">Определяю внешний IP и маршрут…</div>`, true);
+  let isp = state.isp;
+  if (!isp || !isp.publicIp) {
+    try { isp = await getJSON("api/isp"); } catch (e) { isp = { error: e.message, hops: [] }; }
+    state.isp = isp;
+  }
+  const body = modalBody();
+  if (!body) return;
+  const hops = isp.hops || [];
+  body.innerHTML = `
+    ${isp.error ? `<div class="banner inline err">${esc(isp.error)}</div>` : ""}
+    <div class="owner"><div class="label">Ваш провайдер</div><div class="owner-name">${esc(ispName(isp) || "—")}</div>
+      <div class="muted">Внешний IP: <b class="mono">${esc(isp.publicIp || "—")}</b>${isp.publicIp6 ? ` · IPv6 <span class="mono">${esc(isp.publicIp6)}</span>` : ""}.
+      Так ваш Mac видят сайты в интернете.</div></div>
+    <h3>Маршрут до интернета <span class="muted small">(traceroute до 1.1.1.1, первые 8 шагов)</span></h3>
+    <div class="table-wrap flat"><table>
+      <thead><tr><th class="num">Шаг</th><th>Адрес</th><th>Имя</th><th>Чей</th><th class="num">Задержка</th></tr></thead>
+      <tbody>${hops.map((h) => `<tr>
+        <td class="num">${h.n}</td>
+        <td class="mono">${h.ip ? esc(h.ip) : `<span class="muted" title="Этот маршрутизатор не отвечает на трассировку">* скрыт</span>`}</td>
+        <td class="small">${esc(h.host || "")}</td>
+        <td>${h.scope === "lan" ? (h.n === 1 ? "ваш роутер" : "локальная сеть (модем провайдера?)") : h.asName ? esc(h.asName.split(" - ").pop()) + ` <span class="muted">AS${esc(h.asn)}</span>` : ""}</td>
+        <td class="num">${h.rttMs ? h.rttMs.toFixed(1) + " мс" : ""}</td></tr>`).join("")}</tbody>
+    </table></div>
+    <h3>Кому принадлежит внешний IP</h3>
+    ${isp.ip ? ipInfoHTML(isp.ip) : ""}`;
+}
+
+let extrasTimer = null;
+async function pollExtras() {
+  clearTimeout(extrasTimer);
+  if (state.tab !== "scheme") return;
+  const [lan, router] = await Promise.all([
+    getJSON("api/lan").catch(() => null),
+    state.routerAt && Date.now() - state.routerAt < 30000 ? Promise.resolve(state.router) : getJSON("api/router").catch(() => null),
+  ]);
+  if (router && router !== state.router) state.routerAt = Date.now();
+  state.lan = lan; state.router = router;
+  render();
+  if (!state.isp || Date.now() - (state.ispAt || 0) > 120000) {
+    getJSON("api/isp").then((isp) => { state.isp = isp; state.ispAt = Date.now(); render(); }).catch(() => {});
+    state.ispAt = Date.now();
+  }
+  extrasTimer = setTimeout(pollExtras, 10000);
+}
+
+// ---------- вкладка "Фаервол" ----------
+
+async function loadFirewall() {
+  try { state.fw = await getJSON("api/firewall"); } catch (e) { state.fw = { error: e.message }; }
+  render();
+}
+
+function onOff(on, good) {
+  return `<span class="pill ${on === good ? "good" : "warn"}">${on ? "включено" : "выключено"}</span>`;
+}
+
+function renderFirewall() {
+  const fw = state.fw;
+  const root = $("firewall");
+  if (!fw) { root.innerHTML = `<div class="empty">Читаю настройки фаервола…</div>`; return; }
+  if (fw.supported === false || fw.error && !fw.supported) { root.innerHTML = `<div class="empty">${esc(fw.error || "Недоступно")}</div>`; return; }
+  const exposed = (fw.listening || []).filter((l) => l.exposed);
+  root.innerHTML = `
+    <div class="fw-hero ${fw.enabled ? "on" : "off"}">
+      <div class="fw-shield">${fw.enabled ? "🛡" : "⚠️"}</div>
+      <div>
+        <div class="wifi-hero-title">Брандмауэр macOS ${fw.enabled ? "включён" : "выключен"}</div>
+        <div class="muted">${fw.blockAll ? "Блокируются все входящие подключения." : fw.enabled ? "Входящие подключения проверяются по правилам программ." : "Любая программа может принимать подключения из сети."}
+          ${fw.managed ? " Настройками управляет организация (MDM): изменить их можно только через администратора." : ""}</div>
+      </div>
+    </div>
+
+    <div class="panel explain"><h3>Как это работает</h3>
+      <p>В macOS два уровня защиты.</p>
+      <p><b>1. Брандмауэр приложений</b> (Системные настройки → Сеть → Брандмауэр). Он следит только за <b>входящими</b> подключениями и решает по программе, а не по порту:
+      когда программа впервые хочет принимать подключения из сети, macOS спрашивает «Разрешить?», и ответ запоминается как правило.
+      Подписанные Apple и известными разработчиками программы могут пропускаться автоматически. Исходящий трафик (сайты, обновления) он не ограничивает.</p>
+      <p><b>2. pf</b> (packet filter) это фильтр пакетов в ядре, тот же, что в BSD. Он работает по адресам и портам, в обе стороны, но по умолчанию почти пустой:
+      его включают VPN, Docker, системы защиты или администратор.</p>
+      <p>Ниже видно, какие порты сейчас ждут подключений. Порт, открытый только на 127.0.0.1, доступен лишь с этого Mac, а порт на «*» доступен из сети, если его пропустит брандмауэр.</p>
+    </div>
+
+    <div class="grid2">
+      <div class="panel"><h3>Брандмауэр приложений</h3>${kv([
+        ["Брандмауэр", onOff(fw.enabled, true), true],
+        ["Блокировать все входящие", onOff(fw.blockAll, true), true],
+        ["Пропускать встроенные подписанные программы", onOff(fw.allowSignedBuiltin, false), true],
+        ["Пропускать скачанные подписанные программы", onOff(fw.allowSignedDownloaded, false), true],
+        ["Скрытый режим (не отвечать на ping)", onOff(fw.stealth, true), true],
+        ["Журнал", fw.managed ? "недоступно: управляется организацией" : onOff(fw.logging, true), !fw.managed],
+        ["Управление", fw.managed ? "организация (MDM)" : "пользователь"],
+        ["Ответ системы", fw.rawState],
+      ])}
+      <div class="muted small" style="margin-top:8px">Зелёным отмечены значения, которые безопаснее. «Пропускать подписанные» удобно, но означает, что такие программы откроют порт без вопроса.</div></div>
+      <div class="panel"><h3>Пакетный фильтр pf</h3>
+        ${fw.root ? kv([["Состояние", fw.pfEnabled ? "включён" : "выключен"], ["Статус", fw.pfStatus], ["Правил", String((fw.pfRules || []).length)]]) +
+          ((fw.pfRules || []).length ? `<pre class="hex">${esc(fw.pfRules.join("\n"))}</pre>` : "")
+        : `<div class="muted">Чтобы прочитать правила pf, агенту нужны права администратора: запустите его через <code>make agent-sudo</code>.</div>`}
+      </div>
+    </div>
+
+    <div class="panel"><h3>Правила для программ <span class="muted small">(${(fw.apps || []).length})</span></h3>
+      ${(fw.apps || []).length ? `<div class="table-wrap flat"><table><thead><tr><th>Программа</th><th>Правило</th></tr></thead><tbody>
+        ${fw.apps.map((a) => `<tr><td class="mono">${esc(a.path)}</td><td><span class="pill ${a.allowed ? "warn" : "good"}">${a.allowed ? "разрешены входящие" : "входящие заблокированы"}</span></td></tr>`).join("")}
+      </tbody></table></div>` : `<div class="muted">Правил нет${fw.managed ? " или их скрывает организация (MDM)" : ""}.</div>`}
+    </div>
+
+    <div class="panel"><h3>Кто ждёт входящих подключений <span class="muted small">(${(fw.listening || []).length}, из них доступны из сети: ${exposed.length})</span></h3>
+      <div class="table-wrap flat"><table><thead><tr><th>Программа</th><th class="num">PID</th><th>Адрес</th><th class="num">Порт</th><th>Сервис</th><th>Кому доступен</th></tr></thead><tbody>
+      ${(fw.listening || []).sort((a, b) => b.exposed - a.exposed).map((l) => `<tr>
+        <td>${esc(l.process)}</td><td class="num">${esc(l.pid)}</td><td class="mono">${esc(l.addr)}</td><td class="num">${esc(l.port)}</td><td>${esc(l.service)}</td>
+        <td>${l.exposed ? `<span class="pill warn">из сети${fw.enabled ? ", если разрешит брандмауэр" : ""}</span>` : `<span class="pill good">только этот Mac</span>`}</td></tr>`).join("")}
+      </tbody></table></div>
+    </div>`;
 }
 
 // ---------- вкладка "Wi-Fi" ----------
-
-function kv(rows) {
-  return `<dl class="kv">${rows.filter((r) => r && r[1] !== undefined && r[1] !== null && r[1] !== "")
-    .map(([k, v, raw]) => `<dt>${esc(k)}</dt><dd>${raw ? v : esc(v)}</dd>`).join("")}</dl>`;
-}
 
 function signalWord(q) {
   if (q == null) return "";
@@ -405,6 +619,7 @@ function openProcess(label, pids) {
 
 function render() {
   if (state.tab === "wifi") renderWiFi();
+  if (state.tab === "firewall") renderFirewall();
   if (!state.snap) return;
   if (state.tab === "scheme") renderScheme();
   if (state.tab === "computer") {
@@ -418,14 +633,22 @@ function render() {
 document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
 window.addEventListener("hashchange", () => setTab(location.hash.slice(1)));
 
-$("scheme").addEventListener("click", (e) => {
-  const n = e.target.closest("[data-go]");
-  if (n) setTab(n.dataset.go);
-});
-$("scheme").addEventListener("keydown", (e) => {
-  const n = e.target.closest("[data-go]");
-  if (n && (e.key === "Enter" || e.key === " ")) setTab(n.dataset.go);
-});
+function schemeAction(target) {
+  const n = target.closest("[data-go]");
+  if (n) {
+    const go = n.dataset.go;
+    if (go === "router") routerModal();
+    else if (go === "isp") ispModal();
+    else setTab(go);
+    return;
+  }
+  const d = target.closest("[data-dev]");
+  if (d && state.lan) deviceModal(state.lan.devices[+d.dataset.dev]);
+}
+for (const id of ["scheme", "lan"]) {
+  $(id).addEventListener("click", (e) => schemeAction(e.target));
+  $(id).addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && schemeAction(e.target));
+}
 
 document.querySelectorAll("#procs th").forEach((th) => th.addEventListener("click", () => {
   const key = th.dataset.sort;

@@ -2,6 +2,11 @@
 
 package collector
 
+import (
+	"context"
+	"net/netip"
+)
+
 // Заглушки для Linux и Windows.
 const (
 	wifiSupported        = false
@@ -19,3 +24,21 @@ func readWiFi(ports, hwMACs map[string]string) WiFiInfo {
 }
 
 func readConnections(pid int) ([]Connection, error) { return nil, ErrNotSupported }
+
+const lanSupported = false
+
+func parseAddr(s string) (netip.Addr, error) { return netip.ParseAddr(stripZone(s)) }
+
+func (c *Collector) LAN() LANInfo {
+	return LANInfo{Supported: false, Error: "пока доступно только на macOS", Devices: []Device{}}
+}
+
+func (c *Collector) Router() RouterInfo {
+	return RouterInfo{Supported: false, Error: "пока доступно только на macOS"}
+}
+
+func traceHops(ctx context.Context) []Hop { return nil }
+
+func (c *Collector) Firewall() FirewallInfo {
+	return FirewallInfo{Supported: false, Error: "пока доступно только на macOS"}
+}

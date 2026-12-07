@@ -8,11 +8,6 @@ const name = params.get("name") || "Программа";
 
 const st = { conns: [], capture: null, packetView: null, openPacket: new Set() };
 
-const SCOPES = {
-  internet: ["Интернет", "sc-net"], lan: ["Локальная сеть", "sc-lan"],
-  local: ["Этот Mac", "sc-local"], multicast: ["Multicast", "sc-multi"], any: ["Слушает", "sc-any"],
-};
-const scope = (s) => `<span class="scope ${SCOPES[s]?.[1] || ""}">${SCOPES[s]?.[0] || esc(s)}</span>`;
 const ipLink = (ip, label) => (ip && ip !== "*"
   ? `<a href="#" class="ip" data-ip="${esc(ip)}" title="Кому принадлежит этот адрес">${esc(label || ip)}</a>` : esc(ip || ""));
 
@@ -129,53 +124,7 @@ async function showIP(ip) {
   }
   const body = modalBody();
   if (!body) return;
-  const kv = (rows) => `<dl class="kv">${rows.filter((r) => r[1]).map(([k, v, raw]) => `<dt>${esc(k)}</dt><dd>${raw ? v : esc(v)}</dd>`).join("")}</dl>`;
-  const owner = (info.contacts || []).find((c) => (c.roles || []).includes("registrant")) || (info.contacts || [])[0];
-  const date = (d) => (d ? new Date(d).toLocaleString("ru-RU") : "");
-  const roleRU = { registrant: "владелец", abuse: "жалобы (abuse)", administrative: "администратор", technical: "технический", noc: "NOC", routing: "маршрутизация", dns: "DNS" };
-
-  body.innerHTML = `
-    ${info.note ? `<div class="banner inline">${esc(info.note)}</div>` : ""}
-    ${info.error ? `<div class="banner inline err">${esc(info.error)}</div>` : ""}
-    ${owner || info.asName ? `<div class="owner"><div class="label">Кому принадлежит</div>
-      <div class="owner-name">${esc(owner?.org || owner?.name || info.asName)}</div>
-      ${owner?.address ? `<div class="muted">${esc(owner.address)}</div>` : ""}</div>` : ""}
-    <div class="grid2">
-      <div class="panel"><h3>Адрес</h3>${kv([
-        ["IP", info.ip],
-        ["Тип", SCOPES[info.scope]?.[0] || info.scope],
-        ["Имя (обратный DNS)", (info.hostnames || []).join(", ") || "нет"],
-      ])}</div>
-      <div class="panel"><h3>Автономная система</h3>${kv([
-        ["ASN", info.asn ? "AS" + info.asn : ""],
-        ["Название", info.asName],
-        ["Префикс в BGP", info.bgpPrefix],
-        ["Страна", info.asCountry],
-        ["Регистратор", info.registry],
-      ]) || `<div class="muted">нет данных</div>`}</div>
-      <div class="panel"><h3>Сеть в реестре</h3>${kv([
-        ["Название", info.netName],
-        ["Идентификатор", info.netHandle],
-        ["Диапазон", info.range],
-        ["CIDR", (info.cidr || []).join(", ")],
-        ["Тип выделения", info.netType],
-        ["Страна", info.country],
-        ["Статус", (info.status || []).join(", ")],
-        ["Зарегистрирована", date(info.registered)],
-        ["Изменена", date(info.lastChanged)],
-        ["WHOIS-сервер", info.whoisServer],
-        ["Источник", info.rdapUrl ? `<a href="${esc(info.rdapUrl)}" target="_blank" rel="noopener">RDAP</a>` : "", true],
-      ]) || `<div class="muted">нет данных</div>`}</div>
-      ${(info.remarks || []).length ? `<div class="panel"><h3>Примечания реестра</h3>${info.remarks.map((r) => `<div class="small">${esc(r)}</div>`).join("")}</div>` : ""}
-    </div>
-    ${(info.contacts || []).length ? `<h3>Контакты</h3><div class="dests">${info.contacts.map((c) => `
-      <div class="dest">
-        <div class="dest-name">${esc(c.org && c.org !== c.name ? c.org + " · " + c.name : c.name)}</div>
-        <div class="dest-meta">${(c.roles || []).map((r) => `<span class="svc">${esc(roleRU[r] || r)}</span>`).join("")} <span class="muted">${esc(c.handle || "")}</span></div>
-        ${c.address ? `<div class="small muted" style="margin-top:6px">${esc(c.address)}</div>` : ""}
-        ${(c.email || []).length ? `<div class="small" style="margin-top:4px">${c.email.map(esc).join(", ")}</div>` : ""}
-        ${(c.phone || []).length ? `<div class="small muted">${c.phone.map(esc).join(", ")}</div>` : ""}
-      </div>`).join("")}</div>` : ""}`;
+  body.innerHTML = ipInfoHTML(info);
 }
 
 // ---------- пакеты соединения ----------
