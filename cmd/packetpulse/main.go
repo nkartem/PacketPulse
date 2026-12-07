@@ -18,9 +18,9 @@ import (
 	"syscall"
 	"time"
 
-	packetpulse "github.com/packetpulse/packetpulse"
-	"github.com/packetpulse/packetpulse/internal/collector"
-	"github.com/packetpulse/packetpulse/internal/server"
+	packetpulse "github.com/nkartem/PacketPulse"
+	"github.com/nkartem/PacketPulse/internal/collector"
+	"github.com/nkartem/PacketPulse/internal/server"
 )
 
 func main() {

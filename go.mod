@@ -1,4 +1,4 @@
-module github.com/packetpulse/packetpulse
+module github.com/nkartem/PacketPulse
 
 go 1.26.0
 

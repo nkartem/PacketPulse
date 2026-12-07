@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/packetpulse/packetpulse/internal/collector"
+	"github.com/nkartem/PacketPulse/internal/collector"
 )
 
 // NewAgent собирает HTTP-обработчик агента: API с данными и веб-интерфейс.
