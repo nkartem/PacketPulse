@@ -68,7 +68,7 @@ function setStatus(ok, snap, err) {
   $("pulse").className = "pulse " + (ok ? "ok" : "err");
   const banner = $("banner");
   if (ok) {
-    $("host").textContent = `${snap.hostname} · ${snap.os} · ${new Date(snap.time).toLocaleTimeString("ru-RU")}`;
+    $("host").textContent = `${snap.hostname} · ${snap.os} · ${new Date(snap.time).toLocaleTimeString(LOCALE)}`;
     if (!snap.processesSupported) {
       banner.hidden = false;
       banner.className = "banner";
@@ -364,7 +364,9 @@ function renderWiFi() {
     root.innerHTML = `<div class="empty">${esc(w.error || "Сведения о Wi-Fi недоступны")}</div>`;
     return;
   }
-  const red = (v) => (hidden(v) ? `<span class="muted">скрыто macOS</span>` : esc(v));
+  const red = (v) => (!hidden(v) ? esc(v) : w.helper === "running"
+    ? `<span class="muted" title="Точка доступа не транслирует своё имя">скрытая сеть</span>`
+    : `<span class="muted">скрыто macOS</span>`);
   const quality = w.quality != null
     ? `<div class="meter"><span style="width:${w.quality}%"></span></div> ${w.quality}% · ${signalWord(w.quality)}` : null;
 
@@ -379,15 +381,7 @@ function renderWiFi() {
         <div class="rates"><span class="rx">↓ ${fmtRate(w.rxBps)}</span><span class="tx">↑ ${fmtRate(w.txBps)}</span></div>
       </div>
     </div>
-    ${w.redacted ? `<div class="banner inline">
-      <b>Почему имя сети скрыто.</b> Начиная с macOS 14.4 система отдаёт имя Wi-Fi (SSID) и адрес точки доступа (BSSID)
-      только программам с доступом к геолокации, а остальным пишет «&lt;redacted&gt;». Сама macOS и ваш телефон их видят, а агент из терминала нет.
-      Чтобы показать их, выполните в Терминале один раз (нужен пароль администратора):
-      <pre>sudo ipconfig setverbose 1</pre>
-      Это включает подробный режим ipconfig, и он перестаёт скрывать имя сети. Вернуть как было: <code>sudo ipconfig setverbose 0</code>.
-      Ещё один способ: запустить агента через <code>sudo</code> (это же нужно для просмотра пакетов), тогда он попробует взять имя через <code>wdutil</code>.
-      ${state.snap && state.snap.agentRoot ? "<br><b>Агент уже запущен от администратора, но эта версия macOS всё равно скрывает имя: используйте команду выше.</b>" : ""}
-    </div>` : ""}
+    ${wifiHelperBanner(w, nearby)}
     <div class="grid2">
       <div class="panel"><h3>Подключение</h3>${kv([
         ["Состояние", w.connected ? "подключено" : w.status || "—"],
@@ -450,7 +444,30 @@ function renderWiFi() {
           <td>${esc(n.phyMode)}</td><td>${esc(n.security)}</td><td class="num">${n.rssi != null ? n.rssi + " dBm" : "—"}</td></tr>`).join("")}
         </tbody></table></div>
     </div>
-    <div class="muted small" style="margin-top:8px">Обновлено ${new Date(w.updatedAt).toLocaleTimeString("ru-RU")}</div>`;
+    <div class="muted small" style="margin-top:8px">Обновлено ${new Date(w.updatedAt).toLocaleTimeString(LOCALE)}</div>`;
+}
+
+// Подсказка, как показать имена сетей: macOS отдаёт их только программам
+// с доступом к геолокации, поэтому их берёт помощник PacketPulse Wi-Fi.
+function wifiHelperBanner(w, nearby) {
+  const namesHidden = w.redacted || nearby.some((n) => hidden(n.ssid));
+  if (!namesHidden || w.helper === "running") return "";
+  const settings = `<b>Системные настройки → Конфиденциальность и безопасность → Службы геолокации → PacketPulse Wi-Fi</b>`;
+  const body = {
+    notDetermined: `Помощник <b>PacketPulse Wi-Fi</b> запущен и ждёт разрешения. Нажмите <b>«Разрешить»</b> в окне macOS про геолокацию.
+      Если окна нет, включите доступ вручную: ${settings}. Через несколько секунд здесь появятся имена.`,
+    denied: `Помощнику <b>PacketPulse Wi-Fi</b> запрещён доступ к геолокации, поэтому macOS не отдаёт ему имена сетей.
+      Включите его: ${settings}.`,
+    restricted: `Доступ к геолокации ограничен настройками Mac (например, профилем компании), помощник не может получить имена сетей.`,
+  }[w.helper] || `Запустите помощник <b>PacketPulse Wi-Fi</b>, это маленькое приложение без окна. Выполните в папке проекта:
+      <pre>make wifi-helper</pre>
+      Оно соберётся, запустится и спросит доступ к геолокации: нажмите <b>«Разрешить»</b>.
+      Дальше <code>make agent</code> и <code>make agent-sudo</code> запускают его сами.`;
+  return `<div class="banner inline">
+    <b>Почему не видно имён сетей.</b> Начиная с macOS 14.4 система отдаёт имена Wi-Fi (SSID) и адреса точек доступа (BSSID)
+    только программам с доступом к геолокации. Сама macOS и телефон их видят, а агент из терминала нет.
+    Ваше местоположение PacketPulse не использует, разрешение нужно только ради имён сетей.<br><br>${body}
+  </div>`;
 }
 
 // ---------- вкладка "Компьютер": сетевые карты ----------

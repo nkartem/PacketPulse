@@ -12,6 +12,7 @@ type NetworkInfo struct {
 // WiFiNetwork это соседняя сеть Wi-Fi, которую видит адаптер.
 type WiFiNetwork struct {
 	SSID     string `json:"ssid"`
+	BSSID    string `json:"bssid,omitempty"`
 	Channel  string `json:"channel"`
 	Band     string `json:"band"`
 	Width    string `json:"width"`
@@ -48,6 +49,7 @@ type WiFiInfo struct {
 	SSID       string  `json:"ssid"`
 	BSSID      string  `json:"bssid"`
 	Redacted   bool    `json:"redacted"` // macOS скрыла SSID/BSSID
+	Helper     string  `json:"helper"`   // помощник Wi-Fi: running, denied, notDetermined или "" (не запущен)
 	Channel    string  `json:"channel"`
 	Band       string  `json:"band"`
 	Width      string  `json:"width"`

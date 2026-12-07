@@ -41,12 +41,12 @@ function ago(t) {
   if (s < 60) return `${s} с назад`;
   if (s < 3600) return `${Math.floor(s / 60)} мин назад`;
   if (s < 86400) return `${Math.floor(s / 3600)} ч ${Math.floor((s % 3600) / 60)} мин назад`;
-  return new Date(t).toLocaleString("ru-RU");
+  return new Date(t).toLocaleString(LOCALE);
 }
 const agoSpan = (t) => t ? `<span data-ago="${esc(new Date(t).toISOString())}">${ago(t)}</span>` : "—";
 setInterval(() => document.querySelectorAll("[data-ago]").forEach((e) => (e.textContent = ago(e.dataset.ago))), 1000);
 
-const clock = (t) => new Date(t).toLocaleTimeString("ru-RU");
+const clock = (t) => new Date(t).toLocaleTimeString(LOCALE);
 const secsSince = (t) => (t ? (Date.now() - new Date(t).getTime()) / 1000 : Infinity);
 
 function devTitle(d) {

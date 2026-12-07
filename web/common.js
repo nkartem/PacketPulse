@@ -11,7 +11,7 @@ function fmtBytes(n) {
   return (n >= 100 || i === 0 ? n.toFixed(0) : n.toFixed(1)) + " " + u[i];
 }
 const fmtRate = (n) => (n > 0 ? fmtBytes(n) + "/s" : "—");
-const fmtNum = (n) => (n || 0).toLocaleString("ru-RU");
+const fmtNum = (n) => (n || 0).toLocaleString(LOCALE);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 async function getJSON(url) {
@@ -96,7 +96,7 @@ function ownerName(owner, info) {
 
 function ipInfoHTML(info) {
   const owner = (info.contacts || []).find((c) => (c.roles || []).includes("registrant")) || (info.contacts || [])[0];
-  const date = (d) => (d ? new Date(d).toLocaleString("ru-RU") : "");
+  const date = (d) => (d ? new Date(d).toLocaleString(LOCALE) : "");
   const roleRU = { registrant: "владелец", abuse: "жалобы (abuse)", administrative: "администратор", technical: "технический", noc: "NOC", routing: "маршрутизация", dns: "DNS" };
 
   return `

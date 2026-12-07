@@ -317,3 +317,9 @@ table.lanpk td.wrap { white-space: normal; min-width: 260px; }
 .card.clickable:hover, .card.clickable:focus { border-color: var(--tx); transform: translateY(-1px); outline: none; }
 tr.clickable-row { cursor: pointer; }
 tr.clickable-row:hover { background: var(--panel-2); }
+
+/* ---------- переключатель языка ---------- */
+.head-right { display: flex; align-items: center; gap: 12px; }
+.lang { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 4px 10px;
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; letter-spacing: .5px; }
+.lang:hover { border-color: var(--tx); }

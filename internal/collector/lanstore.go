@@ -42,6 +42,7 @@ type devRec struct {
 type lanState struct {
 	mu        sync.Mutex
 	start     time.Time
+	baseline  time.Time // конец первого поиска: что появилось позже, то «новое»
 	devs      map[string]*devRec
 	scanning  bool
 	scanStart time.Time
@@ -124,7 +125,7 @@ func mergeLAN(devs []Device, inARP map[string]bool, prefix netip.Prefix, gateway
 		d.Traffic = trafficOf(r.traffic, now)
 		d.Online = d.IsSelf || inARP[ip] || now.Sub(r.last) < devOnlineWindow
 		// «Новое» только то, что появилось после первого поиска, а не всё подряд при старте.
-		d.New = r.first.After(lanMem.start.Add(90*time.Second)) && now.Sub(r.first) < devNewWindow
+		d.New = !lanMem.baseline.IsZero() && r.first.After(lanMem.baseline) && now.Sub(r.first) < devNewWindow
 	}
 	sort.SliceStable(devs, func(i, j int) bool {
 		a, b := devs[i], devs[j]
@@ -212,6 +213,9 @@ func sweep(self netip.Prefix, done func()) bool {
 		defer func() {
 			lanMem.mu.Lock()
 			lanMem.scanning, lanMem.scanEnd = false, time.Now()
+			if lanMem.baseline.IsZero() {
+				lanMem.baseline = lanMem.scanEnd.Add(5 * time.Second) // всё найденное первым поиском уже не «новое»
+			}
 			lanMem.mu.Unlock()
 			if done != nil {
 				done()

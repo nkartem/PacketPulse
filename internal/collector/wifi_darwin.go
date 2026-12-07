@@ -92,6 +92,7 @@ func readWiFi(ports, hwMACs map[string]string) WiFiInfo {
 
 	parseSystemProfiler(ctx, &info)
 	parseIPConfig(ctx, &info)
+	applyHelper(&info)
 	if info.Redacted && os.Geteuid() == 0 {
 		parseWdutil(ctx, &info)
 	}

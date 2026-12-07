@@ -189,8 +189,8 @@ function renderPackets(v, data) {
     return;
   }
   const pkts = data.packets || [];
-  const since = data.since ? new Date(data.since).toLocaleTimeString("ru-RU") : "";
-  const time = (t) => { const d = new Date(t); return d.toLocaleTimeString("ru-RU") + "." + String(d.getMilliseconds()).padStart(3, "0"); };
+  const since = data.since ? new Date(data.since).toLocaleTimeString(LOCALE) : "";
+  const time = (t) => { const d = new Date(t); return d.toLocaleTimeString(LOCALE) + "." + String(d.getMilliseconds()).padStart(3, "0"); };
 
   // Сохраняем прокрутку, чтобы окно не прыгало при обновлении
   const scroll = body.scrollTop;
