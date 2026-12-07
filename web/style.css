@@ -248,3 +248,9 @@ pre.hex { background: #0a0d12; border: 1px solid var(--border); border-radius: 6
 .pill.good { color: var(--rx); border-color: #23863666; }
 .pill.warn { color: var(--warn); border-color: #9e6a0366; }
 .panel code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+/* ---------- карточки сетевых карт и строки-ссылки ---------- */
+.card.clickable { cursor: pointer; transition: border-color .12s, transform .12s; }
+.card.clickable:hover, .card.clickable:focus { border-color: var(--tx); transform: translateY(-1px); outline: none; }
+tr.clickable-row { cursor: pointer; }
+tr.clickable-row:hover { background: var(--panel-2); }

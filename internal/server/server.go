@@ -57,6 +57,9 @@ func NewAgent(c *collector.Collector, static fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/isp", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.ISP())
 	})
+	mux.HandleFunc("GET /api/iface", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, c.IfaceDetail(r.URL.Query().Get("name")))
+	})
 	mux.HandleFunc("GET /api/firewall", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.Firewall())
 	})

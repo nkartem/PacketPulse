@@ -486,7 +486,7 @@ function renderInterfaces() {
 
   const root = $("ifaces");
   root.innerHTML = list.map((it) => `
-    <div class="card ${it.up ? "" : "down"} ${it.default ? "default" : ""}">
+    <div class="card clickable ${it.up ? "" : "down"} ${it.default ? "default" : ""}" data-iface="${esc(it.name)}" tabindex="0" title="Подробнее о карте">
       <div class="card-top">
         <span class="card-name">${esc(it.name)}${it.hardwarePort ? `<span class="sub">${esc(it.hardwarePort)}</span>` : ""}</span>
         <span class="badge ${it.up ? "up" : ""}">${it.default ? "основная · " : ""}${it.loopback ? "loopback · " : ""}${it.up ? "активна" : "выключена"}</span>
@@ -525,6 +525,70 @@ function drawSpark(cv, pts) {
     });
     ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.stroke();
   }
+}
+
+// ---------- окно сетевой карты ----------
+
+const KIND_RU = { physical: ["Физическая", "good"], virtual: ["Виртуальная", "warn"], tunnel: ["Туннель", "warn"], loopback: ["Внутренняя (loopback)", "warn"] };
+
+async function ifaceModal(name) {
+  openModal("Сетевая карта " + name, `<div class="empty">Собираю сведения…</div>`, true);
+  let d;
+  try { d = await getJSON("api/iface?name=" + encodeURIComponent(name)); } catch (e) { d = { error: e.message }; }
+  const body = modalBody();
+  if (!body) return;
+  const it = state.snap?.interfaces.find((i) => i.name === name) || {};
+  const kind = KIND_RU[d.kind] || [d.kind || "", ""];
+  body.innerHTML = `
+    ${d.error ? `<div class="banner inline err">${esc(d.error)}</div>` : ""}
+    <div class="owner">
+      <div class="label">${esc(name)}${d.hardwarePort ? " · " + esc(d.hardwarePort) : ""}</div>
+      <div class="owner-name">${esc(d.title || name)} <span class="pill ${kind[1]}">${esc(kind[0])}</span></div>
+      <p style="margin:8px 0 0;line-height:1.55">${esc(d.description || "")}</p>
+      ${d.guess ? `<div class="muted small" style="margin-top:6px">Описание основано на имени и типе карты, Apple официально это не документирует.</div>` : ""}
+    </div>
+    <div class="grid2">
+      <div class="panel"><h3>Кто создал и держит</h3>${kv([
+        ["Создаёт", d.createdBy],
+        ["Владелец туннеля", (d.owners || []).map((o) => `${o.process} (PID ${o.pid})`).join(", ") ||
+          (name.startsWith("utun") ? "macOS скрывает чужие процессы, видно только при запуске агента через sudo" : "")],
+        ["Агенты macOS", (d.agents || []).map(esc).join("<br>"), true],
+        ["Входит в мост", d.parent],
+        ["Участники моста", (d.members || []).join(", ")],
+      ])}</div>
+      <div class="panel"><h3>Состояние</h3>${kv([
+        ["Статус", d.status || (it.up ? "работает" : "выключена")],
+        ["Тип (по macOS)", d.type],
+        ["Качество связи", d.linkQuality],
+        ["Скорость к сети", d.uplink],
+        ["Скорость из сети", d.downlink],
+        ["Сейчас", it.name ? `↓ ${fmtRate(it.rxBps)} · ↑ ${fmtRate(it.txBps)}` : ""],
+        ["Всего", it.name ? `↓ ${fmtBytes(it.bytesRecv)} (${fmtNum(it.packetsRecv)} пак.) · ↑ ${fmtBytes(it.bytesSent)} (${fmtNum(it.packetsSent)} пак.)` : ""],
+        ["Ошибки", it.errIn || it.errOut ? `${fmtNum(it.errIn)} / ${fmtNum(it.errOut)}` : ""],
+      ])}</div>
+      <div class="panel"><h3>Адреса</h3>${kv([
+        ["MAC", d.mac || it.mac],
+        ["IP", (d.addrs || []).map(esc).join("<br>") || "нет", true],
+        ["MTU", d.mtu],
+      ])}</div>
+      <div class="panel"><h3>Технические детали</h3>${kv([
+        ["Флаги", d.flags],
+        ["Опции", d.options],
+        ["Среда (media)", d.media],
+        ["Планировщик очереди", d.scheduler],
+        ["Поколение", d.generation],
+      ])}</div>
+    </div>
+    <div class="panel"><h3>Какие программы сейчас работают через эту карту <span class="muted small">(${(d.users || []).length})</span></h3>
+      ${(d.users || []).length ? `<div class="table-wrap flat"><table><thead><tr><th>Программа</th><th class="num">PID</th><th class="num">Соединений</th><th class="num">Принято</th><th class="num">Отправлено</th></tr></thead><tbody>
+        ${d.users.map((u) => `<tr class="clickable-row" data-pid="${u.pid}" data-name="${esc(u.process)}"><td>${esc(u.process)}</td><td class="num">${u.pid}</td><td class="num">${u.conns}</td><td class="num">${fmtBytes(u.bytesIn)}</td><td class="num">${fmtBytes(u.bytesOut)}</td></tr>`).join("")}
+      </tbody></table></div><div class="muted small" style="margin-top:6px">Нажмите на программу, чтобы открыть её соединения.</div>`
+      : `<div class="muted">Сейчас ни у одной программы нет соединений через эту карту.</div>`}
+    </div>`;
+  body.addEventListener("click", (e) => {
+    const tr = e.target.closest("tr[data-pid]");
+    if (tr) openProcess(tr.dataset.name, [+tr.dataset.pid]);
+  });
 }
 
 // ---------- вкладка "Компьютер": программы ----------
@@ -665,6 +729,14 @@ document.querySelector("#procs tbody").addEventListener("click", (e) => {
   }
   const tr = e.target.closest("tr[data-pids]");
   if (tr) openProcess(tr.dataset.label, tr.dataset.pids.split(",").map(Number));
+});
+$("ifaces").addEventListener("click", (e) => {
+  const c = e.target.closest("[data-iface]");
+  if (c) ifaceModal(c.dataset.iface);
+});
+$("ifaces").addEventListener("keydown", (e) => {
+  const c = e.target.closest("[data-iface]");
+  if (c && (e.key === "Enter" || e.key === " ")) ifaceModal(c.dataset.iface);
 });
 for (const id of ["showDown", "groupApp", "onlyActive"]) $(id).addEventListener("change", render);
 $("filter").addEventListener("input", render);

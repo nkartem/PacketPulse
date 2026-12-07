@@ -42,3 +42,7 @@ func traceHops(ctx context.Context) []Hop { return nil }
 func (c *Collector) Firewall() FirewallInfo {
 	return FirewallInfo{Supported: false, Error: "пока доступно только на macOS"}
 }
+
+func (c *Collector) IfaceDetail(name string) IfaceDetail {
+	return IfaceDetail{Supported: false, Name: name, Error: "пока доступно только на macOS"}
+}
