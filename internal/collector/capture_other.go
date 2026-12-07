@@ -10,3 +10,5 @@ func StartCapture() {}
 func Packets(q PacketQuery) PacketsResult {
 	return PacketsResult{Supported: false, Error: "захват пакетов пока доступен только на macOS", Packets: []PacketInfo{}}
 }
+
+func captureEnabled() bool { return false }

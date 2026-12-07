@@ -25,52 +25,97 @@ func parseAddr(s string) (netip.Addr, error) { return netip.ParseAddr(stripZone(
 // arp -an: "? (192.168.1.1) at 3c:22:fb:12:34:56 on en0 ifscope [ethernet]"
 var reARP = regexp.MustCompile(`^\S+ \(([^)]+)\) at (\S+) on (\S+)(.*)$`)
 
-// LAN читает ARP-таблицу: это устройства, с которыми Mac недавно общался.
+// lanSelf возвращает интерфейс по умолчанию и IPv4-адрес Mac на нём с маской.
+func (c *Collector) lanSelf(snap Snapshot) (Interface, netip.Prefix, bool) {
+	for _, it := range snap.Interfaces {
+		if it.Name != snap.Network.DefaultInterface {
+			continue
+		}
+		for _, a := range it.Addrs {
+			if p, err := netip.ParsePrefix(a); err == nil && p.Addr().Is4() {
+				return it, p, true
+			}
+		}
+	}
+	return Interface{}, netip.Prefix{}, false
+}
+
+// LAN собирает живой список устройств: ARP-таблица ядра плюс всё, что агент
+// узнал при поиске и из захвата пакетов (см. lanstore.go).
 func (c *Collector) LAN() LANInfo {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	snap := c.Snapshot()
 	info := LANInfo{Supported: true, Interface: snap.Network.DefaultInterface, Devices: []Device{}}
+	self, selfP, hasSelf := c.lanSelf(snap)
+	if hasSelf {
+		info.Subnet = selfP.Masked().String()
+	}
 
+	inARP := map[string]bool{}
 	entries, err := readARPTable(ctx)
 	if err != nil {
 		info.Error = "ARP: " + err.Error()
-		return info
 	}
-	seen := map[string]bool{}
 	for _, e := range entries {
-		ip, mac, iface, rest := e[0], normMAC(e[1]), e[2], e[3]
+		ip, mac, iface := e[0], normMAC(e[1]), e[2]
 		a, err := netip.ParseAddr(ip)
 		if err != nil || a.IsMulticast() || mac == "ff:ff:ff:ff:ff:ff" || strings.HasSuffix(ip, ".255") {
 			continue // широковещательные и multicast-записи это не устройства
 		}
-		d := Device{IP: ip, MAC: mac, Interface: iface, Permanent: strings.Contains(rest, "permanent"),
+		inARP[ip] = true
+		noteDevice(ip, mac, iface, "", "arp")
+		d := Device{IP: ip, MAC: mac, Interface: iface, Permanent: strings.Contains(e[3], "permanent"),
 			RandomMAC: isRandomMAC(mac), IsRouter: ip == snap.Network.Gateway}
-		d.Vendor = vendorOf(mac)
-		d.Hostname = c.reverseDNS(ip)
-		seen[ip] = true
 		info.Devices = append(info.Devices, d)
 	}
 
-	// Добавляем сам Mac: его в ARP-таблице нет.
-	for _, it := range snap.Interfaces {
-		if it.Name != info.Interface {
-			continue
+	// Сам Mac: его в ARP-таблице нет.
+	if hasSelf && !inARP[selfP.Addr().String()] {
+		host, _ := os.Hostname()
+		ip := selfP.Addr().String()
+		noteDevice(ip, self.MAC, self.Name, "", "self")
+		info.Devices = append(info.Devices, Device{IP: ip, MAC: self.MAC, Interface: self.Name, Hostname: host,
+			Vendor: "Apple (этот Mac)", RandomMAC: isRandomMAC(self.MAC), IsSelf: true})
+	}
+
+	var pfx netip.Prefix
+	if hasSelf {
+		pfx = selfP.Masked()
+	}
+	info.Devices = mergeLAN(info.Devices, inARP, pfx, snap.Network.Gateway)
+	for i := range info.Devices {
+		d := &info.Devices[i]
+		if d.Vendor == "" {
+			d.Vendor = vendorOf(d.MAC)
 		}
-		for _, a := range it.Addrs {
-			p, err := netip.ParsePrefix(a)
-			if err != nil || !p.Addr().Is4() {
-				continue
-			}
-			info.Subnet = p.Masked().String()
-			if !seen[p.Addr().String()] {
-				host, _ := os.Hostname()
-				info.Devices = append([]Device{{IP: p.Addr().String(), MAC: it.MAC, Interface: it.Name, Hostname: host,
-					Vendor: "Apple (этот Mac)", RandomMAC: isRandomMAC(it.MAC), IsSelf: true}}, info.Devices...)
-			}
+		if d.Hostname == "" {
+			d.Hostname = c.reverseDNS(d.IP)
+		}
+		if d.Online {
+			info.Online++
 		}
 	}
+	scanInfo(&info)
 	return info
+}
+
+// ScanLAN запускает поиск устройств в подсети. false, если поиск уже идёт
+// или Mac не подключён к сети.
+func (c *Collector) ScanLAN() bool {
+	_, p, ok := c.lanSelf(c.Snapshot())
+	if !ok {
+		return false
+	}
+	return sweep(p, nil)
+}
+
+// LANAuto отдаёт список и сам запускает поиск, если давно не искали.
+func (c *Collector) LANAuto() LANInfo {
+	if wantAutoScan() {
+		c.ScanLAN()
+	}
+	return c.LAN()
 }
 
 // readARPTable читает ARP-таблицу прямо из ядра (sysctl NET_RT_FLAGS).

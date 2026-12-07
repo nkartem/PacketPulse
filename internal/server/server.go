@@ -48,8 +48,19 @@ func NewAgent(c *collector.Collector, static fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/ipinfo", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, collector.LookupIP(r.URL.Query().Get("ip")))
 	})
+	// /api/lan — живой список устройств; сам запускает поиск раз в 5 минут.
 	mux.HandleFunc("GET /api/lan", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, c.LAN())
+		writeJSON(w, c.LANAuto())
+	})
+	// /api/lan/packets?ip= — что устройство шлёт Mac (без ip: лента всей сети).
+	mux.HandleFunc("GET /api/lan/packets", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, collector.LANPackets(r.URL.Query().Get("ip"), 200))
+	})
+	// POST /api/lan/scan — найти устройства прямо сейчас.
+	mux.HandleFunc("POST /api/lan/scan", func(w http.ResponseWriter, r *http.Request) {
+		started := c.ScanLAN()
+		info := c.LAN()
+		writeJSON(w, map[string]any{"started": started, "lan": info})
 	})
 	mux.HandleFunc("GET /api/router", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.Router())

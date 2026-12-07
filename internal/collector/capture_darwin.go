@@ -24,9 +24,9 @@ import (
 
 const (
 	capSnaplen      = 2048 // сколько байт пакета читаем (чтобы найти имя сайта в TLS)
-	capPerFlow      = 200 // последних пакетов на одно соединение
-	capMaxFlows     = 400 // соединений в памяти
-	capHexBytes     = 256 // сколько байт показываем в hex
+	capPerFlow      = 200  // последних пакетов на одно соединение
+	capMaxFlows     = 400  // соединений в памяти
+	capHexBytes     = 256  // сколько байт показываем в hex
 	capLocalRefresh = 10 * time.Second
 )
 
@@ -138,6 +138,7 @@ func (c *capture) localAddrs() map[netip.Addr]bool {
 }
 
 func (c *capture) handle(iface string, pkt gopacket.Packet) {
+	c.learn(iface, pkt)
 	var src, dst netip.Addr
 	switch ip := pkt.NetworkLayer().(type) {
 	case *layers.IPv4:
@@ -181,6 +182,189 @@ func (c *capture) handle(iface string, pkt gopacket.Packet) {
 		in.Dir = "in"
 		c.add(inKey, in)
 	}
+}
+
+func captureEnabled() bool {
+	cap0.mu.Lock()
+	defer cap0.mu.Unlock()
+	return cap0.enabled
+}
+
+// learn узнаёт соседей по сети из любых пакетов, которые видит Mac:
+// ARP-запросы и ответы, mDNS-объявления с именами и обычные пакеты
+// от частных адресов (MAC берётся из Ethernet-заголовка). Заодно
+// записывает, какие пакеты сосед шлёт этому Mac и что Mac шлёт ему.
+func (c *capture) learn(iface string, pkt gopacket.Packet) {
+	now := pkt.Metadata().Timestamp
+	if now.IsZero() {
+		now = time.Now()
+	}
+	size := pkt.Metadata().Length
+	if size == 0 {
+		size = len(pkt.Data())
+	}
+	c.mu.Lock()
+	local := c.localAddrs()
+	c.mu.Unlock()
+
+	if a, ok := pkt.Layer(layers.LayerTypeARP).(*layers.ARP); ok {
+		if len(a.SourceProtAddress) != 4 || len(a.DstProtAddress) != 4 {
+			return
+		}
+		sip := netip.AddrFrom4([4]byte(a.SourceProtAddress))
+		tip := netip.AddrFrom4([4]byte(a.DstProtAddress))
+		if local[sip] {
+			return // наши собственные ARP-запросы (в том числе поиск устройств) не интересны
+		}
+		noteDevice(sip.String(), net.HardwareAddr(a.SourceHwAddress).String(), iface, "", "capture")
+		dir, sum := "bcast", "ARP-запрос: «у кого адрес "+tip.String()+"?»"
+		if a.Operation == layers.ARPReply {
+			dir, sum = "in", "ARP-ответ: «"+sip.String()+" это я, мой MAC "+net.HardwareAddr(a.SourceHwAddress).String()+"»"
+		} else if local[tip] {
+			dir, sum = "in", "ARP-запрос к этому Mac: «у кого адрес "+tip.String()+"?»"
+		}
+		if sip == tip {
+			sum = "ARP-объявление: устройство сообщает всем свой адрес"
+		}
+		noteTraffic(DevPacket{Time: now, Device: sip.String(), Dir: dir, Proto: "ARP", Src: sip.String(), Dst: tip.String(),
+			Size: size, Kind: "ARP", Summary: sum})
+		return
+	}
+	ip4, ok := pkt.NetworkLayer().(*layers.IPv4)
+	if !ok {
+		return
+	}
+	src, _ := netip.AddrFromSlice(ip4.SrcIP.To4())
+	dst, _ := netip.AddrFromSlice(ip4.DstIP.To4())
+	var dev netip.Addr
+	var dir string
+	switch {
+	case src.IsPrivate() && !local[src]:
+		dev = src
+		switch {
+		case local[dst]:
+			dir = "in"
+		case dst.IsMulticast() || dst == netip.AddrFrom4([4]byte{255, 255, 255, 255}) || dst.As4()[3] == 255:
+			dir = "bcast"
+		}
+	case local[src] && dst.IsPrivate() && !local[dst]:
+		dev, dir = dst, "out"
+	default:
+		return
+	}
+
+	mac := ""
+	if eth, ok := pkt.LinkLayer().(*layers.Ethernet); ok && dev == src {
+		mac = eth.SrcMAC.String()
+	}
+	name := ""
+	if udp, ok := pkt.TransportLayer().(*layers.UDP); ok && dev == src && (udp.SrcPort == 5353 || udp.DstPort == 5353) {
+		dns := &layers.DNS{}
+		if dns.DecodeFromBytes(udp.Payload, gopacket.NilDecodeFeedback) == nil && dns.QR {
+			for _, rr := range append(dns.Answers, dns.Additionals...) {
+				if rr.Type != layers.DNSTypeA || rr.IP == nil {
+					continue
+				}
+				n := strings.TrimSuffix(strings.TrimSuffix(string(rr.Name), "."), ".local")
+				if a, ok := netip.AddrFromSlice(rr.IP.To4()); ok {
+					if a == src {
+						name = n
+					} else {
+						noteDevice(a.String(), "", iface, n, "mdns")
+					}
+				}
+			}
+		}
+	}
+	if dev == src {
+		noteDevice(src.String(), mac, iface, name, "capture")
+	}
+	if dir == "" {
+		return // сосед пишет кому-то другому
+	}
+	proto, kind, sum, sport, dport := lanLabel(pkt)
+	p := DevPacket{Time: now, Device: dev.String(), Dir: dir, Proto: proto, Src: src.String(), Dst: dst.String(),
+		Size: size, Kind: kind, Summary: sum}
+	if sport != "" {
+		p.Src += ":" + sport
+		p.Dst += ":" + dport
+	}
+	noteTraffic(p)
+}
+
+// lanKinds объясняет типичные «разговоры» устройств в локальной сети.
+var lanKinds = map[string][2]string{
+	"5353":  {"mDNS", "Bonjour: устройство объявляет о себе или ищет принтеры, AirPlay, AirDrop и т. п."},
+	"1900":  {"SSDP", "UPnP: поиск умных устройств (телевизоры, медиасерверы, роутер)"},
+	"5355":  {"LLMNR", "Windows ищет компьютер по имени"},
+	"137":   {"NetBIOS", "Windows: имена компьютеров в сети"},
+	"138":   {"NetBIOS", "Windows: рассылка по сети"},
+	"67":    {"DHCP", "получение IP-адреса от роутера"},
+	"68":    {"DHCP", "получение IP-адреса от роутера"},
+	"53":    {"DNS", "запрос адреса сайта"},
+	"123":   {"NTP", "сверка времени"},
+	"7000":  {"AirPlay", "передача экрана или звука на Apple TV / колонку"},
+	"3702":  {"WS-Discovery", "поиск принтеров и сканеров (Windows)"},
+	"6970":  {"Spotify", "Spotify Connect ищет колонки"},
+	"57621": {"Spotify", "Spotify Connect ищет колонки"},
+	"9":     {"Discard", "пустой пакет: так PacketPulse ищет устройства в сети"},
+	"445":   {"SMB", "общие папки"},
+	"548":   {"AFP", "общие папки Mac"},
+	"22":    {"SSH", "удалённый вход"},
+	"80":    {"HTTP", "веб-страница (например, интерфейс роутера)"},
+	"443":   {"HTTPS", "защищённое веб-соединение"},
+	"631":   {"IPP", "печать на принтер"},
+	"9100":  {"RAW-печать", "печать на принтер"},
+}
+
+// lanLabel даёт пакету короткое имя и объяснение.
+func lanLabel(pkt gopacket.Packet) (proto, kind, sum, sport, dport string) {
+	if icmp, ok := pkt.Layer(layers.LayerTypeICMPv4).(*layers.ICMPv4); ok {
+		switch icmp.TypeCode.Type() {
+		case layers.ICMPv4TypeEchoRequest:
+			return "ICMP", "ping", "пинг: «ты здесь?»", "", ""
+		case layers.ICMPv4TypeEchoReply:
+			return "ICMP", "ping", "ответ на пинг: «да, я здесь»", "", ""
+		}
+		return "ICMP", "ICMP", "служебное сообщение ICMP: " + icmp.TypeCode.String(), "", ""
+	}
+	if pkt.Layer(layers.LayerTypeIGMP) != nil {
+		return "IGMP", "IGMP", "устройство подписывается на групповую рассылку (multicast)", "", ""
+	}
+	var payload []byte
+	switch t := pkt.TransportLayer().(type) {
+	case *layers.TCP:
+		proto, sport, dport, payload = "TCP", strconv.Itoa(int(t.SrcPort)), strconv.Itoa(int(t.DstPort)), t.Payload
+	case *layers.UDP:
+		proto, sport, dport, payload = "UDP", strconv.Itoa(int(t.SrcPort)), strconv.Itoa(int(t.DstPort)), t.Payload
+	default:
+		return "IP", "IP", "IP-пакет", "", ""
+	}
+	if k, ok := lanKinds[dport]; ok {
+		kind, sum = k[0], k[1]
+	} else if k, ok := lanKinds[sport]; ok {
+		kind, sum = k[0], k[1]
+	} else if s := serviceName(strings.ToLower(proto), dport, sport); s != "" {
+		kind, sum = s, s
+	} else {
+		lo := dport
+		if a, b := atoiOr(sport), atoiOr(dport); a < b {
+			lo = sport
+		}
+		kind, sum = proto+" :"+lo, proto+"-пакет на порт "+lo
+	}
+	if app, _ := describeApp(pkt, payload); app != "" {
+		sum = app
+	}
+	return
+}
+
+func atoiOr(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 1 << 30
+	}
+	return n
 }
 
 func (c *capture) add(k flowKey, p PacketInfo) {

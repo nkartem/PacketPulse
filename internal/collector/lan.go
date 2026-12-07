@@ -22,6 +22,14 @@ type Device struct {
 	IsSelf    bool   `json:"isSelf"`
 	Permanent bool   `json:"permanent"`
 	Expire    string `json:"expire,omitempty"`
+
+	Name      string      `json:"name,omitempty"`    // имя из mDNS (iPhone-Ivan.local)
+	Online    bool        `json:"online"`            // есть в ARP-таблице или был слышен недавно
+	New       bool        `json:"new"`               // появилось недавно
+	FirstSeen time.Time   `json:"firstSeen"`         // когда агент увидел впервые
+	LastSeen  time.Time   `json:"lastSeen"`          // когда видели последний раз
+	Sources   []string    `json:"sources,omitempty"` // arp, scan, capture, mdns
+	Traffic   *DevTraffic `json:"traffic,omitempty"` // обмен пакетами с Mac (агент под sudo)
 }
 
 // LANInfo это устройства в сети.
@@ -31,6 +39,14 @@ type LANInfo struct {
 	Subnet    string   `json:"subnet"`
 	Devices   []Device `json:"devices"`
 	Error     string   `json:"error,omitempty"`
+
+	Scanning  bool       `json:"scanning"`           // идёт поиск устройств
+	ScanNet   string     `json:"scanNet,omitempty"`  // какую сеть опрашиваем
+	ScanTotal int        `json:"scanTotal"`          // адресов в поиске
+	ScanSent  int        `json:"scanSent"`           // уже опрошено
+	LastScan  *time.Time `json:"lastScan,omitempty"` // когда закончился последний поиск
+	Passive   bool       `json:"passive"`            // агент слушает сеть (sudo): ARP и mDNS
+	Online    int        `json:"online"`             // сколько устройств в сети сейчас
 }
 
 // RouterInfo это сведения о роутере (шлюзе по умолчанию).

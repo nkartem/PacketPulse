@@ -33,6 +33,9 @@ func (c *Collector) LAN() LANInfo {
 	return LANInfo{Supported: false, Error: "пока доступно только на macOS", Devices: []Device{}}
 }
 
+func (c *Collector) ScanLAN() bool    { return false }
+func (c *Collector) LANAuto() LANInfo { return c.LAN() }
+
 func (c *Collector) Router() RouterInfo {
 	return RouterInfo{Supported: false, Error: "пока доступно только на macOS"}
 }

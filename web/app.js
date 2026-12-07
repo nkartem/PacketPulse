@@ -25,7 +25,7 @@ function setTab(tab) {
   document.querySelectorAll(".tab").forEach((s) => (s.hidden = s.id !== "tab-" + tab));
   render();
   if (tab === "scheme" || tab === "wifi") pollWiFi(true);
-  if (tab === "scheme") pollExtras();
+  if (tab === "scheme") { pollExtras(); pollLAN(); }
   if (tab === "firewall") loadFirewall();
 }
 
@@ -156,11 +156,19 @@ function renderScheme() {
       <div class="node-title">${title}</div>
       <div class="node-sub">${sub}</div>
     </div>`;
-  const link = (rx, tx, active) => `
-    <div class="link ${active ? "active" : ""}">
-      <div class="wire"><span></span></div>
-      ${rx != null ? `<div class="link-rates"><span class="rx">↓ ${fmtRate(rx)}</span><span class="tx">↑ ${fmtRate(tx)}</span></div>` : ""}
+  // Провод: точки бегут к Mac (↓ получено) и от Mac (↑ отправлено), чем больше трафик, тем быстрее.
+  const speed = (bps) => !bps ? 0 : bps > 1e6 ? 0.7 : bps > 1e5 ? 1.1 : bps > 1e4 ? 1.7 : 2.6;
+  const link = (rx, tx, showRates) => {
+    const rs = speed(def?.rxBps), ts = speed(def?.txBps);
+    return `
+    <div class="link ${rs || ts ? "active" : ""}">
+      <div class="wire">
+        ${ts ? `<i class="d tx" style="animation-duration:${ts}s"></i><i class="d tx" style="animation-duration:${ts}s;animation-delay:-${ts / 2}s"></i>` : ""}
+        ${rs ? `<i class="d rx" style="animation-duration:${rs}s"></i><i class="d rx" style="animation-duration:${rs}s;animation-delay:-${rs / 2}s"></i>` : ""}
+      </div>
+      ${showRates ? `<div class="link-rates"><span class="rx">↓ ${fmtRate(rx)}</span><span class="tx">↑ ${fmtRate(tx)}</span></div>` : ""}
     </div>`;
+  };
 
   const routerSub = [esc(net.gateway || "—"),
     r?.vendor ? `<span class="muted">${esc(r.vendor)}</span>` : "",
@@ -169,47 +177,18 @@ function renderScheme() {
     ? (isp.publicIp ? `${esc(ispName(isp)) || "—"}<br><span class="muted">${esc(isp.publicIp)}</span>` : `<span class="muted">${esc(isp.error || "нет данных")}</span>`)
     : `<span class="muted">определяю…</span>`;
 
-  const active = def && (def.rxBps > 0 || def.txBps > 0);
   $("scheme").innerHTML =
     node("computer", ICONS.laptop, esc(s.hostname), `${ipv4.map(esc).join("<br>") || "нет IP"}<br><span class="muted">${esc(net.defaultInterface || "")}</span>`) +
-    link(def?.rxBps, def?.txBps, active) +
+    link(def?.rxBps, def?.txBps, true) +
     node(isWiFi ? "wifi" : "computer", isWiFi ? wifiSVG(w?.quality, w && !w.connected) : ICONS.cable, isWiFi ? "Wi-Fi" : "Кабель", linkLabel) +
-    link(null, null, active) +
+    link(null, null, false) +
     node("router", ICONS.router, "Роутер", routerSub) +
-    link(null, null, active) +
+    link(null, null, false) +
     node("isp", MORE_ICONS.isp, "Провайдер", ispSub) +
-    link(null, null, active) +
+    link(null, null, false) +
     node("isp", ICONS.globe, "Интернет", isp?.ip?.country || isp?.ip?.asCountry ? `<span class="muted">${esc(isp.ip.country || isp.ip.asCountry)}</span>` : "");
 
-  // Устройства в локальной сети
-  const devs = lan?.devices || [];
-  $("lan").innerHTML = !lan ? "" : `
-    <div class="section-head"><h2>Устройства в сети <span class="muted small">${esc(lan.subnet || "")} · ${devs.length} шт. · из ARP-таблицы: те, с кем Mac недавно обменивался пакетами</span></h2></div>
-    ${lan.error ? `<div class="banner inline">${esc(lan.error)}</div>` : ""}
-    <div class="devices">${devs.map((d, i) => `
-      <div class="device ${d.isRouter ? "is-router" : ""} ${d.isSelf ? "is-self" : ""}" data-dev="${i}" tabindex="0">
-        ${d.isRouter ? MORE_ICONS.routerSmall : d.isSelf ? MORE_ICONS.macSmall : MORE_ICONS.device}
-        <div class="dev-text">
-          <div class="dev-name">${esc(d.hostname || (d.isRouter ? "Роутер" : d.isSelf ? "Этот Mac" : d.vendor || "Устройство"))}</div>
-          <div class="mono">${esc(d.ip)}</div>
-          <div class="muted small">${esc(d.vendor || (d.randomMac ? "частный MAC" : "производитель…"))}</div>
-        </div>
-      </div>`).join("")}</div>`;
-}
-
-function deviceModal(d) {
-  openModal(d.isRouter ? "Роутер " + d.ip : d.isSelf ? "Этот Mac" : "Устройство " + d.ip, `
-    ${d.randomMac ? `<div class="banner inline">У устройства <b>частный (случайный) MAC-адрес</b>. Так делают iPhone, Android, macOS и Windows для приватности: такой адрес не принадлежит производителю, поэтому по нему нельзя узнать, что это за устройство.</div>` : ""}
-    <div class="panel">${kv([
-      ["IP-адрес", d.ip],
-      ["MAC-адрес", d.mac],
-      ["Производитель", d.vendor || (d.randomMac ? "неизвестен (частный MAC)" : "не найден")],
-      ["Имя в сети", d.hostname || "не отвечает на обратный DNS"],
-      ["Интерфейс Mac", d.interface],
-      ["Роль", d.isRouter ? "роутер (шлюз по умолчанию)" : d.isSelf ? "этот компьютер" : "устройство в локальной сети"],
-      ["Запись ARP", d.permanent ? "постоянная" : "временная (обновляется при обмене пакетами)"],
-    ])}</div>
-    <div class="muted small">Подсказка: устройство появляется в списке, только если Mac недавно обменивался с ним пакетами. Чтобы увидеть больше устройств, откройте страницу снова через минуту.</div>`);
+  renderLAN();
 }
 
 async function routerModal() {
@@ -240,7 +219,7 @@ async function routerModal() {
         ["Подсеть", state.lan?.subnet],
         ["DHCP-сервер", r.dhcpServer],
         ["DNS-серверы", (r.dns || []).join(", ")],
-        ["Устройств в ARP", state.lan ? String(state.lan.devices.length) : ""],
+        ["Устройств в сети", state.lan ? `${state.lan.online} сейчас, всего замечено ${state.lan.devices.length}` : ""],
       ])}</div>
       <div class="panel"><h3>Связь с роутером</h3>${kv([
         ["Пинг", r.pingSent ? `${r.pingRecv} из ${r.pingSent} ответов` : ""],
@@ -287,12 +266,10 @@ let extrasTimer = null;
 async function pollExtras() {
   clearTimeout(extrasTimer);
   if (state.tab !== "scheme") return;
-  const [lan, router] = await Promise.all([
-    getJSON("api/lan").catch(() => null),
-    state.routerAt && Date.now() - state.routerAt < 30000 ? Promise.resolve(state.router) : getJSON("api/router").catch(() => null),
-  ]);
+  const router = state.routerAt && Date.now() - state.routerAt < 30000
+    ? state.router : await getJSON("api/router").catch(() => null);
   if (router && router !== state.router) state.routerAt = Date.now();
-  state.lan = lan; state.router = router;
+  state.router = router;
   render();
   if (!state.isp || Date.now() - (state.ispAt || 0) > 120000) {
     getJSON("api/isp").then((isp) => { state.isp = isp; state.ispAt = Date.now(); render(); }).catch(() => {});
@@ -707,10 +684,10 @@ function schemeAction(target) {
     return;
   }
   const d = target.closest("[data-dev]");
-  if (d && state.lan) deviceModal(state.lan.devices[+d.dataset.dev]);
+  if (d && state.lan) deviceModal(devByIP(d.dataset.dev));
 }
 for (const id of ["scheme", "lan"]) {
-  $(id).addEventListener("click", (e) => schemeAction(e.target));
+  $(id).addEventListener("click", (e) => !e.target.closest("[data-act]") && schemeAction(e.target));
   $(id).addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && schemeAction(e.target));
 }
 
@@ -742,5 +719,8 @@ for (const id of ["showDown", "groupApp", "onlyActive"]) $(id).addEventListener(
 $("filter").addEventListener("input", render);
 window.addEventListener("resize", render);
 
-setTab(location.hash.slice(1) || "scheme");
-poll();
+// lan.js подключается после app.js: стартуем, когда загружены все скрипты.
+document.addEventListener("DOMContentLoaded", () => {
+  setTab(location.hash.slice(1) || "scheme");
+  poll();
+});
