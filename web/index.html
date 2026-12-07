@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PacketPulse</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="pulse" id="pulse"></span>
+      <h1>PacketPulse</h1>
+    </div>
+    <div class="host" id="host">подключение…</div>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <main>
+    <section>
+      <div class="section-head">
+        <h2>Сетевые карты</h2>
+        <label class="toggle"><input type="checkbox" id="showDown"> показывать неактивные</label>
+      </div>
+      <div class="cards" id="ifaces"></div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <h2>Приложения и трафик</h2>
+        <div class="controls">
+          <input type="search" id="filter" placeholder="Поиск по имени или PID">
+          <label class="toggle"><input type="checkbox" id="groupApp" checked> группировать по приложению</label>
+          <label class="toggle"><input type="checkbox" id="onlyActive"> только активные сейчас</label>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="procs">
+          <thead>
+            <tr>
+              <th data-sort="name">Приложение / процесс</th>
+              <th data-sort="pid" class="num">PID</th>
+              <th data-sort="rxBps" class="num">↓ Приём/с</th>
+              <th data-sort="txBps" class="num">↑ Отправка/с</th>
+              <th data-sort="bytesIn" class="num">Принято всего</th>
+              <th data-sort="bytesOut" class="num">Отправлено всего</th>
+              <th data-sort="packets" class="num">Пакеты ↓ / ↑</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <div class="empty" id="procsEmpty" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

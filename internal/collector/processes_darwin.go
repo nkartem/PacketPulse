@@ -1,0 +1,143 @@
+//go:build darwin
+
+package collector
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/csv"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const processesSupported = true
+
+// readProcessCounters на macOS использует встроенную утилиту nettop.
+// Она показывает накопительные байты и пакеты по каждому процессу
+// и не требует прав администратора.
+func readProcessCounters() ([]processCounters, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "/usr/bin/nettop",
+		"-P", "-L", "1", "-x",
+		"-J", "bytes_in,bytes_out,packets_in,packets_out")
+	raw, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("nettop: %w", err)
+	}
+
+	rows, err := parseNettop(raw)
+	if err != nil {
+		return nil, err
+	}
+
+	paths := readProcessPaths(ctx)
+	for i := range rows {
+		if p, ok := paths[rows[i].PID]; ok {
+			rows[i].Path = p
+			rows[i].Name = filepath.Base(p)
+			rows[i].App = appName(p)
+		}
+		if rows[i].App == "" {
+			rows[i].App = rows[i].Name
+		}
+	}
+	return rows, nil
+}
+
+// parseNettop разбирает CSV вида:
+//
+//	,packets_in,bytes_in,packets_out,bytes_out,
+//	Google Chrome H.1166,3163,2195547,2284,1023936,
+//
+// Порядок колонок nettop выбирает сам, поэтому читаем его из заголовка.
+func parseNettop(raw []byte) ([]processCounters, error) {
+	r := csv.NewReader(bytes.NewReader(raw))
+	r.FieldsPerRecord = -1
+	records, err := r.ReadAll()
+	if err != nil {
+		return nil, fmt.Errorf("разбор вывода nettop: %w", err)
+	}
+	if len(records) == 0 {
+		return nil, nil
+	}
+
+	col := map[string]int{}
+	for i, h := range records[0] {
+		col[strings.TrimSpace(h)] = i
+	}
+	get := func(rec []string, name string) uint64 {
+		i, ok := col[name]
+		if !ok || i >= len(rec) {
+			return 0
+		}
+		v, _ := strconv.ParseUint(strings.TrimSpace(rec[i]), 10, 64)
+		return v
+	}
+
+	out := make([]processCounters, 0, len(records)-1)
+	for _, rec := range records[1:] {
+		if len(rec) == 0 || rec[0] == "" {
+			continue
+		}
+		// Имя и PID разделены последней точкой: "Google Chrome H.1166".
+		dot := strings.LastIndex(rec[0], ".")
+		if dot < 0 {
+			continue
+		}
+		pid, err := strconv.Atoi(rec[0][dot+1:])
+		if err != nil {
+			continue
+		}
+		out = append(out, processCounters{
+			PID:        pid,
+			Name:       rec[0][:dot],
+			BytesIn:    get(rec, "bytes_in"),
+			BytesOut:   get(rec, "bytes_out"),
+			PacketsIn:  get(rec, "packets_in"),
+			PacketsOut: get(rec, "packets_out"),
+		})
+	}
+	return out, nil
+}
+
+// readProcessPaths возвращает полный путь к исполняемому файлу для каждого PID.
+// nettop обрезает имена до 15 символов, а ps показывает их целиком.
+func readProcessPaths(ctx context.Context) map[int]string {
+	out := map[int]string{}
+	raw, err := exec.CommandContext(ctx, "/bin/ps", "-axo", "pid=,comm=").Output()
+	if err != nil {
+		return out
+	}
+	sc := bufio.NewScanner(bytes.NewReader(raw))
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		sp := strings.IndexByte(line, ' ')
+		if sp < 0 {
+			continue
+		}
+		pid, err := strconv.Atoi(line[:sp])
+		if err != nil {
+			continue
+		}
+		out[pid] = strings.TrimSpace(line[sp+1:])
+	}
+	return out
+}
+
+// appName находит приложение верхнего уровня по пути:
+// "/Applications/Notion.app/Contents/Frameworks/Notion Helper.app/..." -> "Notion".
+func appName(path string) string {
+	i := strings.Index(path, ".app/")
+	if i < 0 {
+		return ""
+	}
+	return filepath.Base(path[:i])
+}
