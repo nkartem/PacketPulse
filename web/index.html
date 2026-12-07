@@ -12,23 +12,38 @@
       <span class="pulse" id="pulse"></span>
       <h1>PacketPulse</h1>
     </div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="scheme">Схема</button>
+      <button data-tab="wifi">Wi-Fi</button>
+      <button data-tab="computer">Компьютер</button>
+    </nav>
     <div class="host" id="host">подключение…</div>
   </header>
 
   <div class="banner" id="banner" hidden></div>
 
   <main>
-    <section>
+    <!-- Схема подключения -->
+    <section class="tab" id="tab-scheme">
+      <p class="hint">Нажмите на МакБук, чтобы увидеть сетевые карты и программы, или на значок сети, чтобы увидеть всё о подключении.</p>
+      <div class="scheme" id="scheme"></div>
+    </section>
+
+    <!-- Wi-Fi -->
+    <section class="tab" id="tab-wifi">
+      <div id="wifi"><div class="empty">Загружаю сведения о Wi-Fi…</div></div>
+    </section>
+
+    <!-- Компьютер: сетевые карты и программы -->
+    <section class="tab" id="tab-computer">
       <div class="section-head">
         <h2>Сетевые карты</h2>
         <label class="toggle"><input type="checkbox" id="showDown"> показывать неактивные</label>
       </div>
       <div class="cards" id="ifaces"></div>
-    </section>
 
-    <section>
-      <div class="section-head">
-        <h2>Приложения и трафик</h2>
+      <div class="section-head" style="margin-top:24px">
+        <h2>Программы и трафик <span class="muted small">· нажмите на программу, чтобы увидеть, куда уходят пакеты</span></h2>
         <div class="controls">
           <input type="search" id="filter" placeholder="Поиск по имени или PID">
           <label class="toggle"><input type="checkbox" id="groupApp" checked> группировать по приложению</label>
@@ -54,6 +69,19 @@
       </div>
     </section>
   </main>
+
+  <!-- Панель с соединениями программы -->
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="drawer" id="drawer" hidden>
+    <div class="drawer-head">
+      <div>
+        <h2 id="drawerTitle"></h2>
+        <div class="muted small" id="drawerSub"></div>
+      </div>
+      <button class="close" id="drawerClose" title="Закрыть">✕</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
 
   <script src="app.js"></script>
 </body>

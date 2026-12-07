@@ -20,6 +20,8 @@ type Collector struct {
 	prevTime  time.Time
 	prevIface map[string]Interface
 	prevProc  map[int]processCounters
+
+	ex extras
 }
 
 func New(interval time.Duration) *Collector {
@@ -64,6 +66,11 @@ func (c *Collector) collect() {
 	dt := now.Sub(c.prevTime).Seconds()
 	first := c.prevTime.IsZero() || dt <= 0
 
+	ports := c.hardwarePorts()
+	defIface, gw := readDefaultRoute()
+	snap.Network = NetworkInfo{DefaultInterface: defIface, DefaultPort: ports[defIface], Gateway: gw}
+	snap.WiFiSupported = wifiSupported
+
 	ifaces, err := readInterfaces()
 	if err != nil {
 		log.Printf("сетевые карты: %v", err)
@@ -71,6 +78,8 @@ func (c *Collector) collect() {
 	}
 	newIface := make(map[string]Interface, len(ifaces))
 	for _, it := range ifaces {
+		it.HardwarePort = ports[it.Name]
+		it.Default = it.Name == defIface
 		if p, ok := c.prevIface[it.Name]; ok && !first {
 			it.RxBps = rate(it.BytesRecv, p.BytesRecv, dt)
 			it.TxBps = rate(it.BytesSent, p.BytesSent, dt)

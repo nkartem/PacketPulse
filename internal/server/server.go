@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/packetpulse/packetpulse/internal/collector"
 )
@@ -16,6 +18,23 @@ func NewAgent(c *collector.Collector, static fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/snapshot", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.Snapshot())
+	})
+	mux.HandleFunc("GET /api/wifi", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, c.WiFi())
+	})
+	// /api/connections?pid=123,456 — соединения выбранных процессов.
+	mux.HandleFunc("GET /api/connections", func(w http.ResponseWriter, r *http.Request) {
+		var pids []int
+		for _, s := range strings.Split(r.URL.Query().Get("pid"), ",") {
+			if pid, err := strconv.Atoi(strings.TrimSpace(s)); err == nil && pid > 0 && len(pids) < 64 {
+				pids = append(pids, pid)
+			}
+		}
+		if len(pids) == 0 {
+			http.Error(w, "нужен параметр pid", http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, c.Connections(pids))
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok"))

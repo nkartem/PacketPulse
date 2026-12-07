@@ -17,19 +17,21 @@ var ErrNotSupported = errors.New("сбор трафика по процесса�
 
 // Interface описывает одну сетевую карту.
 type Interface struct {
-	Name        string   `json:"name"`
-	MAC         string   `json:"mac"`
-	MTU         int      `json:"mtu"`
-	Up          bool     `json:"up"`
-	Loopback    bool     `json:"loopback"`
-	Flags       []string `json:"flags"`
-	Addrs       []string `json:"addrs"`
-	BytesRecv   uint64   `json:"bytesRecv"`
-	BytesSent   uint64   `json:"bytesSent"`
-	PacketsRecv uint64   `json:"packetsRecv"`
-	PacketsSent uint64   `json:"packetsSent"`
-	ErrIn       uint64   `json:"errIn"`
-	ErrOut      uint64   `json:"errOut"`
+	Name         string   `json:"name"`
+	HardwarePort string   `json:"hardwarePort"` // "Wi-Fi", "Ethernet Adapter (en4)"...
+	Default      bool     `json:"default"`      // через неё идёт маршрут по умолчанию
+	MAC          string   `json:"mac"`
+	MTU          int      `json:"mtu"`
+	Up           bool     `json:"up"`
+	Loopback     bool     `json:"loopback"`
+	Flags        []string `json:"flags"`
+	Addrs        []string `json:"addrs"`
+	BytesRecv    uint64   `json:"bytesRecv"`
+	BytesSent    uint64   `json:"bytesSent"`
+	PacketsRecv  uint64   `json:"packetsRecv"`
+	PacketsSent  uint64   `json:"packetsSent"`
+	ErrIn        uint64   `json:"errIn"`
+	ErrOut       uint64   `json:"errOut"`
 	// Скорости считаются по разнице с прошлым замером, в единицах в секунду.
 	RxBps float64 `json:"rxBps"`
 	TxBps float64 `json:"txBps"`
@@ -62,6 +64,8 @@ type Snapshot struct {
 	Interfaces         []Interface `json:"interfaces"`
 	Processes          []Process   `json:"processes"`
 	ProcessesSupported bool        `json:"processesSupported"`
+	WiFiSupported      bool        `json:"wifiSupported"`
+	Network            NetworkInfo `json:"network"`
 	Error              string      `json:"error,omitempty"`
 }
 
