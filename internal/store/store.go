@@ -139,6 +139,9 @@ var Ranges = map[string]Range{
 	"week": {3 * time.Hour, 56},
 }
 
+// Start возвращает начало отрезка (unix-секунды).
+func (r Range) Start(now time.Time) int64 { return r.start(now) }
+
 // start возвращает начало первого столбика отрезка, который заканчивается сейчас.
 func (r Range) start(now time.Time) int64 {
 	step := int64(r.Step / time.Second)
@@ -561,4 +564,58 @@ func (s *Store) Prune(now time.Time) error {
 		}
 	}
 	return nil
+}
+
+// ---------- анализ трафика ----------
+
+// Flow это сводка соединений этого Mac с одним адресатом за отрезок времени.
+type Flow struct {
+	App       string
+	Addr      string
+	Port      string
+	Proto     string
+	Site      string
+	Rx, Tx    uint64
+	Count     int
+	First     time.Time
+	Last      time.Time
+	FirstEver time.Time // когда адресат впервые встретился в журнале
+}
+
+// AnalyzeFlows собирает соединения за отрезок, сгруппированные по программе и
+// адресату, и для каждого адресата добавляет, когда его впервые видели.
+func (s *Store) AnalyzeFlows(now time.Time, r Range) ([]Flow, error) {
+	start := r.start(now)
+	first := map[string]int64{}
+	if rows, err := s.db.Query(`SELECT raddr, MIN(first) FROM conns GROUP BY raddr`); err == nil {
+		for rows.Next() {
+			var addr string
+			var f int64
+			if rows.Scan(&addr, &f) == nil {
+				first[addr] = f
+			}
+		}
+		rows.Close()
+	}
+	rows, err := s.db.Query(`SELECT app, raddr, rport, proto, MAX(site), SUM(rx), SUM(tx), COUNT(*), MIN(first), MAX(last)
+		FROM conns WHERE last >= ?1 AND raddr <> '' GROUP BY app, raddr, rport
+		ORDER BY SUM(rx)+SUM(tx) DESC LIMIT 400`, start)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var res []Flow
+	for rows.Next() {
+		var f Flow
+		var fi, la int64
+		if err := rows.Scan(&f.App, &f.Addr, &f.Port, &f.Proto, &f.Site, &f.Rx, &f.Tx, &f.Count, &fi, &la); err != nil {
+			return nil, err
+		}
+		f.First, f.Last = time.Unix(fi, 0), time.Unix(la, 0)
+		if fe, ok := first[f.Addr]; ok {
+			f.FirstEver = time.Unix(fe, 0)
+		}
+		res = append(res, f)
+	}
+	return res, rows.Err()
 }

@@ -43,7 +43,8 @@ const KIND_WORDS = [
 ];
 function deviceIcon(d) {
   const text = [d.custom, d.name, d.hostname, d.vendor].filter(Boolean).join(" ");
-  const kind = d.isSelf ? "computer" : d.isRouter ? "router" : KIND_WORDS.find(([, re]) => re.test(text))?.[0] || (d.randomMac ? "phone" : "other");
+  const fpKind = { tv: "tv", printer: "printer", camera: "camera", speaker: "speaker", phone: "phone", computer: "computer", router: "router", nas: "other", iot: "other" }[d.fp?.type];
+  const kind = d.isSelf ? "computer" : d.isRouter ? "router" : fpKind || KIND_WORDS.find(([, re]) => re.test(text))?.[0] || (d.randomMac ? "phone" : "other");
   return svg(40, 40, "dev-ico", DEV_ICONS[kind]);
 }
 
