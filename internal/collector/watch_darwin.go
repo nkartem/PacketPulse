@@ -6,11 +6,14 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"os"
 	"os/exec"
+	"os/signal"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/gopacket/gopacket"
@@ -76,6 +79,31 @@ var watch = struct {
 	mu   sync.Mutex
 	sess *watchSession // не больше одного активного перехвата
 }{}
+
+var watchSigOnce sync.Once
+
+// armWatchCleanup один раз вешает восстановление ARP на сигналы завершения.
+// Если агента выключают (Ctrl-C, закрытие терминала, выключение системы),
+// чужое устройство не должно остаться с испорченной таблицей ARP и без связи.
+// От SIGKILL и обесточивания это не спасёт, но там подмена всё равно
+// прекращается, и таблица ARP устройства сама восстановится за несколько минут.
+func armWatchCleanup() {
+	watchSigOnce.Do(func() {
+		ch := make(chan os.Signal, 1)
+		signal.Notify(ch, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		go func() {
+			<-ch
+			watch.mu.Lock()
+			s := watch.sess
+			watch.sess = nil
+			watch.mu.Unlock()
+			if s != nil {
+				s.stop() // снимаем подмену ARP и выключаем переадресацию
+			}
+			signal.Stop(ch) // дальше обычное завершение: main слушает те же сигналы
+		}()
+	})
+}
 
 // WatchStatusFor отдаёт состояние перехвата для устройства ip.
 func (c *Collector) WatchStatusFor(ip string) WatchStatus {
@@ -172,6 +200,7 @@ func (c *Collector) WatchStart(ip string) WatchStatus {
 	s.fwdPrev = enableForwarding()
 	watch.sess = s
 	watch.mu.Unlock()
+	armWatchCleanup()
 
 	go s.spoofLoop(wctx)
 	go s.captureLoop(wctx)
