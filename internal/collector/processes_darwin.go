@@ -25,7 +25,7 @@ func readProcessCounters() ([]processCounters, error) {
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "/usr/bin/nettop",
-		"-P", "-L", "1", "-x",
+		"-P", "-L", "1", "-x", "-n", // -n: без DNS, иначе nettop может зависнуть
 		"-J", "bytes_in,bytes_out,packets_in,packets_out")
 	raw, err := cmd.Output()
 	if err != nil {

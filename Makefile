@@ -1,13 +1,17 @@
-.PHONY: agent agent-sudo build test up down wifi-helper
+.PHONY: token agent agent-sudo build test up down wifi-helper
+
+# Общий секрет агента и Docker. Создаётся один раз, лежит в .env (не в git).
+token:
+	@grep -qs '^PP_TOKEN=.' .env || (umask 077; echo "PP_TOKEN=$$(openssl rand -hex 32)" >> .env)
 
 # Запустить агента на Mac (собирает данные о сети)
-agent: helper-start
-	go run ./cmd/packetpulse -mode=agent
+agent: token helper-start
+	go run ./cmd/packetpulse -mode=agent -env-file=.env
 
 # Запустить агента с правами администратора: включает просмотр отдельных
 # пакетов (libpcap/BPF) и попытку получить имя Wi-Fi через wdutil.
-agent-sudo: build helper-start
-	sudo ./bin/packetpulse -mode=agent
+agent-sudo: token build helper-start
+	sudo ./bin/packetpulse -mode=agent -env-file=.env
 
 # Собрать бинарник в bin/
 build:
@@ -17,7 +21,7 @@ test:
 	go test ./...
 
 # Поднять веб-интерфейс в Docker
-up:
+up: token
 	docker compose up -d --build
 
 down:

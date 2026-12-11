@@ -8,6 +8,8 @@ services:
     environment:
       PP_MODE: ui
       PP_AGENT_URL: http://host.docker.internal:9100
+      # Общий секрет с агентом: make up создаёт его в .env
+      PP_TOKEN: ${PP_TOKEN:-}
     extra_hosts:
       # На Docker Desktop (macOS/Windows) это имя есть и так,
       # а на Linux эта строка делает его доступным.

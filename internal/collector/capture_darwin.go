@@ -5,10 +5,14 @@ package collector
 import (
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"net/netip"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,6 +32,7 @@ const (
 	capMaxFlows     = 400  // соединений в памяти
 	capHexBytes     = 256  // сколько байт показываем в hex
 	capLocalRefresh = 10 * time.Second
+	capRefresh      = 10 * time.Second // как часто искать новые интерфейсы
 )
 
 type flowKey struct {
@@ -42,83 +47,170 @@ type flow struct {
 	seenIn, seen uint64
 }
 
-type capture struct {
-	mu         sync.Mutex
-	started    bool
-	enabled    bool
-	err        string
-	since      time.Time
-	interfaces []string
-	flows      map[flowKey]*flow
-	local      map[netip.Addr]bool
-	localAt    time.Time
-	nextID     uint64
+// packetHandle это открытый на чтение интерфейс (*pcap.Handle).
+type packetHandle interface {
+	ReadPacketData() ([]byte, gopacket.CaptureInfo, error)
+	LinkType() layers.LinkType
+	Close()
 }
 
-var cap0 = &capture{flows: map[flowKey]*flow{}}
+type capture struct {
+	list func() ([]string, error)           // интерфейсы, которые стоит слушать
+	open func(string) (packetHandle, error) // открыть интерфейс на чтение
+
+	mu      sync.Mutex
+	enabled bool
+	err     string
+	since   time.Time
+	handles map[string]packetHandle // что слушаем сейчас
+	flows   map[flowKey]*flow
+	local   map[netip.Addr]bool
+	localAt time.Time
+	nextID  uint64
+}
+
+func newCapture(list func() ([]string, error), open func(string) (packetHandle, error)) *capture {
+	return &capture{list: list, open: open, handles: map[string]packetHandle{}, flows: map[flowKey]*flow{}}
+}
+
+var (
+	cap0      = newCapture(listPcap, openPcap)
+	startOnce sync.Once
+)
 
 const packetsSupported = true
 
-// StartCapture запускает захват на всех активных интерфейсах с адресами.
+// listPcap возвращает интерфейсы с адресами: без адресов они не интересны.
+func listPcap() ([]string, error) {
+	devs, err := pcap.FindAllDevs()
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, d := range devs {
+		if len(d.Addresses) > 0 {
+			names = append(names, d.Name)
+		}
+	}
+	return names, nil
+}
+
+func openPcap(name string) (packetHandle, error) {
+	h, err := pcap.OpenLive(name, capSnaplen, false, 200*time.Millisecond)
+	if err != nil {
+		return nil, err // не возвращаем nil *pcap.Handle внутри интерфейса
+	}
+	return h, nil
+}
+
+// StartCapture запускает захват и раз в capRefresh сверяет список
+// интерфейсов: VPN и адаптеры могут появиться и исчезнуть в любой момент.
 func StartCapture() {
-	c := cap0
-	c.mu.Lock()
-	if c.started {
+	startOnce.Do(func() {
+		c := cap0
+		c.mu.Lock()
+		c.since = time.Now()
+		c.mu.Unlock()
+		c.refresh()
+		if !captureEnabled() && os.Geteuid() != 0 {
+			return // прав нет, и сами они не появятся
+		}
+		go func() {
+			for range time.Tick(capRefresh) {
+				c.refresh()
+			}
+		}()
+	})
+}
+
+// refresh открывает появившиеся интерфейсы и закрывает исчезнувшие.
+func (c *capture) refresh() {
+	before := c.names()
+	names, err := c.list()
+	if err != nil {
+		c.mu.Lock()
+		c.err = err.Error()
 		c.mu.Unlock()
 		return
 	}
-	c.started = true
-	c.since = time.Now()
-	c.mu.Unlock()
 
-	devs, err := pcap.FindAllDevs()
-	if err != nil {
-		c.setErr(err)
-		return
-	}
-	var lastErr error
-	for _, d := range devs {
-		if len(d.Addresses) == 0 {
-			continue // без адресов интерфейс нам не интересен
+	var gone []packetHandle
+	c.mu.Lock()
+	for name, h := range c.handles {
+		if !slices.Contains(names, name) {
+			delete(c.handles, name)
+			gone = append(gone, h)
 		}
-		h, err := pcap.OpenLive(d.Name, capSnaplen, false, 200*time.Millisecond)
+	}
+	c.mu.Unlock()
+	for _, h := range gone {
+		h.Close() // ждёт, пока закончится чтение, поэтому без c.mu
+	}
+
+	var lastErr error
+	for _, name := range names {
+		c.mu.Lock()
+		_, ok := c.handles[name]
+		c.mu.Unlock()
+		if ok {
+			continue
+		}
+		h, err := c.open(name)
 		if err != nil {
 			lastErr = err
 			continue
 		}
 		c.mu.Lock()
-		c.enabled = true
-		c.interfaces = append(c.interfaces, d.Name)
+		c.handles[name] = h
 		c.mu.Unlock()
-		go c.loop(d.Name, h)
+		go c.loop(name, h)
 	}
-	if lastErr != nil {
-		c.mu.Lock()
-		if !c.enabled {
-			c.err = lastErr.Error()
-		}
-		c.mu.Unlock()
-	}
-	if c.enabled {
-		log.Printf("захват пакетов включён: %s", strings.Join(c.interfaces, ", "))
-	} else {
-		log.Printf("захват пакетов недоступен: %s (запустите агента через sudo)", c.err)
-	}
-}
 
-func (c *capture) setErr(err error) {
 	c.mu.Lock()
-	c.err = err.Error()
+	c.enabled = len(c.handles) > 0
+	oldErr := c.err
+	c.err = ""
+	if !c.enabled && lastErr != nil {
+		c.err = lastErr.Error()
+	}
+	enabled, newErr := c.enabled, c.err
 	c.mu.Unlock()
+
+	if after := c.names(); enabled && !slices.Equal(before, after) {
+		log.Printf("захват пакетов включён: %s", strings.Join(after, ", "))
+	} else if newErr != "" && newErr != oldErr {
+		log.Printf("захват пакетов недоступен: %s (запустите агента через sudo)", newErr)
+	}
 }
 
-func (c *capture) loop(iface string, h *pcap.Handle) {
-	defer h.Close()
+// names возвращает интерфейсы, которые сейчас слушаем.
+func (c *capture) names() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.namesLocked()
+}
+
+func (c *capture) namesLocked() []string { return slices.Sorted(maps.Keys(c.handles)) }
+
+// loop читает пакеты, пока интерфейс жив. Если чтение оборвалось, убирает
+// интерфейс из списка, и следующий refresh откроет его заново.
+func (c *capture) loop(iface string, h packetHandle) {
 	src := gopacket.NewPacketSource(h, h.LinkType())
 	src.NoCopy = true
-	for pkt := range src.Packets() {
-		c.handle(iface, pkt)
+	for {
+		pkt, err := src.NextPacket()
+		if err == nil {
+			c.handle(iface, pkt)
+		} else if !errors.Is(err, pcap.NextErrorTimeoutExpired) {
+			break
+		}
 	}
+	c.mu.Lock()
+	if c.handles[iface] == h {
+		delete(c.handles, iface)
+	}
+	c.mu.Unlock()
+	h.Close()
 }
 
 func (c *capture) localAddrs() map[netip.Addr]bool {
@@ -407,7 +499,7 @@ func Packets(q PacketQuery) PacketsResult {
 	c := cap0
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	res := PacketsResult{Supported: true, Enabled: c.enabled, Error: c.err, Interfaces: c.interfaces, Since: c.since, Packets: []PacketInfo{}}
+	res := PacketsResult{Supported: true, Enabled: c.enabled, Error: c.err, Interfaces: c.namesLocked(), Since: c.since, Packets: []PacketInfo{}}
 
 	proto := strings.TrimRight(q.Proto, "46")
 	la, err1 := netip.ParseAddr(stripZone(q.LocalAddr))

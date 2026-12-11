@@ -418,6 +418,8 @@ const I18N_EN = {
   "а macOS даёт это делать только администратору.": "and macOS allows that only to an administrator.",
   "агент": "agent",
   "агент недоступен по адресу": "agent unreachable at",
+  "агент не принял токен, перезапустите make up и агента": "the agent rejected the token, restart make up and the agent",
+  "запрос с чужим именем хоста отклонён": "request with a foreign host name rejected",
   "адаптер Wi-Fi не найден": "Wi-Fi adapter not found",
   "администратор": "administrator",
   "адрес агента (для режима ui)": "agent address (for ui mode)",
