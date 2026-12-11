@@ -4,27 +4,39 @@
 
 > **Quick start:** `make up`, then `make agent-sudo`, then open http://localhost:8080. Details in [How to run it](#how-to-run-it).
 
-A web app that shows your computer's network in the browser, in four tabs:
+A web app that shows in the browser what is happening on your network. The tabs:
 
-- **Map**: the MacBook, its connection (Wi-Fi or cable), the router, the ISP and the internet, with the current speed, and below them a live list of devices on the local network. Clicking the MacBook opens the "Computer" tab, clicking Wi-Fi opens the "Wi-Fi" tab. Clicking the router shows its MAC, manufacturer, ping, DHCP and DNS, open ports and a link to its web interface. Clicking the ISP shows the public IP, who owns it (registry, ASN, contacts) and the route to the internet (traceroute). Clicking a device shows its IP, MAC, manufacturer, name, when it was first and last seen, how many packets it sent to this Mac, and the packets themselves.
+- **Map**: the MacBook, the router, the ISP and the internet, with the other devices on the local network under the router. One line at the top says whether the internet is working well. The dashes on the links run faster when there is more traffic, and a yellow link shows where the problem is. Below are a 2-minute speed chart and the apps that use the network the most right now. Clicking the MacBook opens the "Computer" tab, clicking the Wi-Fi name opens the "Wi-Fi" tab. Clicking the router shows its MAC, manufacturer, ping, DHCP and DNS, open ports and a link to its web interface. Clicking the ISP shows the public IP, who owns it (registry, ASN, contacts) and the route to the internet (traceroute). Clicking a device shows its IP, MAC, manufacturer, name, when it was first and last seen, how many packets it sent to this Mac, and the packets themselves.
 - **Firewall**: how macOS protection works, the application firewall settings (on or off, block all incoming, signed apps, stealth mode, MDM management), per-app rules, the pf packet filter, and which apps are waiting for incoming connections and who can reach them.
 - **Wi-Fi**: everything macOS reports about the adapter and the network: standard, band, channel and width, security, signal and noise, SNR, link speed, MCS, IP settings and DHCP, hardware and private MAC, chip and firmware, supported channels and nearby networks.
 - **Computer**:
   - the computer's **network cards**: name, MAC, IP addresses, MTU, state, download and upload speed, byte and packet counters, a 2-minute mini chart. Clicking a card explains what it is: physical or virtual, who created it and why, and which apps use it right now;
   - **which apps send and receive packets**: process, PID, download/upload speed, total bytes and packets, grouped by app (for example, every "Google Chrome Helper" is grouped under "Google Chrome");
   - **where packets go**: clicking an app opens its window in a new tab with all its connections: server address and name (reverse DNS), port and service (HTTPS, QUIC, DNS…), internet or local network, which card, state, speed, bytes, packets and latency (RTT).
+- **History**: traffic for the last hour, day or week and the apps that used the most.
+- **Log**: every connection, including closed ones, with search by app, site or address.
+- **Connection**: latency and loss to the router and to the internet on a chart, and a verdict on where the problem is.
+
+The bell in the header shows notifications: a new device on the network, an unusually large upload, the internet going down.
 
 Data refreshes every 2 seconds (Wi-Fi every 5–8 seconds). The interface language (Russian or English) is switched with the **EN / RU** button in the top right corner.
+
+Handy things:
+
+- **⌘K** (or `/`) opens quick search across apps, devices, network cards and tabs; the digits **1–7** switch tabs, **Esc** closes windows.
+- The button with a circle, sun or moon changes the theme: same as system, light, dark.
+- The "Computer" tab shows only the cards that carry traffic. The "show unused" checkbox reveals the rest.
+- The page adapts to a narrow window and to a phone.
 
 ### Live device list
 
 The list refreshes itself every 3 seconds. The agent finds devices in three ways:
 
 1. **The Mac's ARP table**: everyone the Mac has recently exchanged packets with.
-2. **Subnet sweep**: every 5 minutes while the map is open (and with the "Find devices now" button), the agent sends an empty UDP packet to port 9 of every address in the subnet, in two passes. To send it, the Mac asks over ARP "who has this address?", and every device that is on answers. A network larger than /22 is cut down to the /24 around the Mac's address.
+2. **Subnet sweep**: every 5 minutes while the map is open (and with the "Find devices" button), the agent sends an empty UDP packet to port 9 of every address in the subnet, in two passes. To send it, the Mac asks over ARP "who has this address?", and every device that is on answers. A network larger than /22 is cut down to the /24 around the Mac's address.
 3. **Listening to the network** (only when the agent runs with `sudo`): ARP requests and replies, Bonjour announcements (mDNS, which gives names like `iPhone-Ivan`) and any packets from neighbors.
 
-A device is marked "new" if it appeared in the last 10 minutes, and "offline" if it dropped out of the ARP table and has shown no sign of life for 3 minutes. After a day without news the agent forgets it. With `sudo`, a "Local network packets" feed appears next to the list: which neighbors send what to this Mac (mDNS, SSDP, ARP, DNS, ping, etc.), and each device card shows a mini chart of packets over the last minute.
+A device is marked "new" if it appeared in the last 10 minutes, and "offline" if it dropped out of the ARP table and has shown no sign of life for 3 minutes. After a day without news the agent forgets it. With `sudo`, a "Local network packets" feed appears below the map: which neighbors send what to this Mac (mDNS, SSDP, ARP, DNS, ping, etc.), and each device card shows a mini chart of packets over the last minute.
 
 On large shared networks (office, building-wide Wi-Fi) the access point may hide other people's devices, so the list shows only part of the network.
 
@@ -48,6 +60,37 @@ macOS asks for Location access: click **"Allow"**. If no prompt appeared or you 
 
 There is also a fallback that works for the current network only (not nearby ones): `sudo ipconfig setverbose 1` (undo with `sudo ipconfig setverbose 0`).
 
+### History, log and notifications
+
+While the agent is running, it writes to a SQLite database at `~/Library/Application Support/PacketPulse/packetpulse.db` (it used to be in `data/` and is moved automatically), even when the page is closed.
+
+- **History**: traffic for an hour, a day or a week, and apps by volume. It counts the internet and the local network; traffic inside the computer (`lo0`) is left out. With a VPN on, traffic may be counted twice: for the app and for the VPN itself.
+- **Log**: every connection with its app, site, duration and volume, including closed ones. Connections are measured twice a second, so the last fraction of a second of a closed connection may be missed. With `sudo`, packet capture adds shorter TCP connections, but their app cannot be determined.
+- **Notifications** (the bell and macOS system notifications):
+  - a new device on the network. Devices are remembered separately for each network (by the router's MAC). On an unfamiliar network the agent silently remembers everyone for the first 10 minutes;
+  - an unusually large upload: an app sent more than 100 MB to the internet in 10 minutes and at least 5 times more than is usual for it (based on 7 days of history). At most once every 6 hours per app;
+  - the internet went down and came back: three failed checks in a row, which is about 20–30 seconds.
+- **Site names** in connections and in the log are read from the start of the TLS connection (SNI) and from DNS answers. This needs `make agent-sudo`; without it only reverse DNS is available. Names appear for connections opened after the agent started. If an app encrypts DNS and SNI, there is no name.
+
+The database shows which sites your apps opened, so the file is readable only by you (mode 0600) and never goes into git. The log is kept for 7 days, history and events for 31 days. To erase everything, stop the agent and delete the `packetpulse.db*` files in `~/Library/Application Support/PacketPulse` (after `make install-agent-sudo` they are in `/Library/Application Support/PacketPulse`). Your custom device names are erased along with the history.
+
+### Connection quality
+
+The "Connection" tab: every 3 seconds the agent pings the router and `1.1.1.1` and charts latency and loss for an hour, a day or a week. From the last 5 minutes it works out where the problem is: between the Mac and the router (Wi-Fi, cable) or further on (the ISP, a VPN). No administrator rights are needed. The data is kept for 31 days.
+
+### Custom device names
+
+Click a device on the map, type a "Custom name" and save it. The name is stored in the database, tied to the MAC address, and shown everywhere, including in notifications. An empty name brings the original one back. If a phone uses a random MAC and changes it, you will have to name it again.
+
+### Export
+
+- "History" → **CSV**: traffic by time and by app for the selected period.
+- "Log" → **CSV**: every entry that matches the search.
+- "Log" → **Packets .pcapng**: the latest packets of all apps (up to 40 MB) for Wireshark. Needs `make agent-sudo`.
+- In a connection's packet window → **Save .pcap**: this connection only.
+
+Packets live only in the agent's memory, and the file gets the first 4096 bytes of each. They may contain private data (for example, unencrypted pages), so do not send such a file to strangers.
+
 ### Viewing individual packets
 
 macOS reports packet counters without administrator rights, but packet contents can only be read through the `/dev/bpf*` devices, which belong to root. So for this feature the agent is started like this:
@@ -56,7 +99,7 @@ macOS reports packet counters without administrator rights, but packet contents 
 make agent-sudo
 ```
 
-The agent still listens only on `127.0.0.1`. Packets are visible from the moment the agent starts: the last 200 packets of each connection are kept in memory (up to 400 connections), and nothing is written to disk. HTTPS and QUIC contents are encrypted, so you see headers, sizes and the site name, but not the data itself.
+The agent still listens only on `127.0.0.1`. It picks up new network cards (for example, a VPN) within 10 seconds. Packets are visible from the moment the agent starts: the last 200 packets of each connection are kept in memory (up to 400 connections), and nothing is written to disk. HTTPS and QUIC contents are encrypted, so you see headers, sizes and the site name, but not the data itself.
 
 ## How it works
 
@@ -79,7 +122,13 @@ Docker Desktop on macOS runs containers inside a Linux virtual machine. A contai
 - The **agent** (`-mode=agent`) runs directly on the Mac. It reads network cards with the Go standard library and [gopsutil](https://github.com/shirou/gopsutil), and per-process traffic with the built-in macOS tool `nettop`. No administrator rights are needed for that. The agent listens only on `127.0.0.1`, so it is not reachable from outside.
 - The **UI** (`-mode=ui`) runs in Docker, serves the web page and forwards `/api/*` requests to the agent.
 
-The agent can also serve the interface itself: open http://127.0.0.1:9100 and skip Docker.
+The agent can also serve the interface itself, without Docker: open the `http://127.0.0.1:9100/?token=…` link it prints in the Terminal at startup.
+
+### API protection
+
+- The agent and the UI answer only requests addressed to `localhost`, `host.docker.internal` or an IP address. A request with any other host name gets 403, so a website in your browser cannot read the data through DNS rebinding.
+- The agent's API requires a token. On the first run `make up`, `make agent` and `make agent-sudo` create it in the `.env` file (not in git), and Docker and the agent read it from there. To change the token, delete `.env` and restart both parts.
+- The page on `localhost:8080` is open without a password to programs on the same computer.
 
 ## Requirements
 
@@ -136,6 +185,24 @@ The agent runs as long as the Terminal window is open. Do not close it.
 
 **Step 3.** Open http://localhost:8080 in the browser.
 
+### Starting the agent automatically
+
+To avoid keeping a Terminal window open, stop the agent (`Ctrl+C`) and pick one option:
+
+```bash
+make install-agent
+```
+
+runs as your user, starts when you log in, needs no password; or
+
+```bash
+make install-agent-sudo
+```
+
+runs as root, starts when the Mac boots, sees packets and site names. It asks for the administrator password. With this option the program and the database are in `/Library/Application Support/PacketPulse`, which only root can write to.
+
+If the agent crashes, it starts again by itself. To update it after code changes, run the same command again. `make agent-status` shows its state, `make uninstall-agent` removes autostart and keeps the history. Logs: `~/Library/Logs/PacketPulse.log` or `/Library/Logs/PacketPulse.log`. macOS may ask to give `packetpulse` access to the local network: allow it, otherwise it will not see any devices. launchd does not start the Wi-Fi helper: add `bin/PacketPulseWiFi.app` to Login Items if you need network names.
+
 ### How to stop
 
 1. In the Terminal window with the agent, press `Ctrl+C`.
@@ -151,7 +218,8 @@ The agent runs as long as the Terminal window is open. Do not close it.
 - **The page says "no connection to the agent":** the agent is not running (step 2). Check: `curl http://127.0.0.1:9100/healthz` should answer `ok`.
 - **"address already in use":** the agent is already running in another window. Stop it there (`Ctrl+C`) or run `pkill -f "packetpulse -mode=agent"` (if the agent runs with sudo, `sudo pkill -f "packetpulse -mode=agent"`).
 - **Wi-Fi network names are hidden:** the Wi-Fi helper is not running or has no Location access. The Wi-Fi tab explains what to do.
-- **Without Docker:** the agent can serve the page itself, open http://127.0.0.1:9100
+- **Without Docker:** the agent can serve the page itself, open the link with the token that it prints at startup.
+- **"the agent rejected the token":** the two parts were started with different tokens. Run `make up` and restart the agent.
 
 ## Settings
 
@@ -160,12 +228,24 @@ The agent runs as long as the Terminal window is open. Do not close it.
 | `-mode` | `PP_MODE` | `agent` | `agent` or `ui` |
 | `-listen` | `PP_LISTEN` | agent: `127.0.0.1:9100`, ui: `:8080` | HTTP server address |
 | `-agent` | `PP_AGENT_URL` | `http://host.docker.internal:9100` | where the UI finds the agent |
+| `-env-file` | `PP_TOKEN` | | file with `PP_TOKEN`, the secret shared by the agent and the UI (without the flag the variable is used) |
+| `-db` | `PP_DB` | `~/Library/Application Support/PacketPulse/packetpulse.db` | history file |
+| `-lan-scan` | | `true` | look for new devices in the background every 5 minutes (only on networks of /24 or smaller) |
 | `-interval` | | `2s` | how often the agent measures |
 
 ## API
 
+Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
+
 - `GET /api/snapshot`: the latest measurement, `interfaces[]`, `processes[]` and `network` (main interface and gateway).
 - `GET /api/wifi`: Wi-Fi details.
+- `GET /api/history?range=hour|day|week`: traffic over time and apps by volume.
+- `GET /api/journal?q=chrome&before=123`: connection log, newest first.
+- `GET /api/events`, `POST /api/events/read`: notifications, mark them as read.
+- `GET /api/quality?range=hour|day|week`: latency and loss to the router and the internet, and the verdict.
+- `GET /api/export/history.csv?range=…`, `GET /api/export/journal.csv?q=…`: CSV tables.
+- `GET /api/export/packets?proto=…&laddr=…&lport=…&raddr=…&rport=…`: pcap of one connection; without parameters, a pcapng with all packets.
+- `POST /api/lan/name` with JSON `{"mac":"…","name":"…"}`: custom device name.
 - `GET /api/connections?pid=123,456`: connections of the selected processes.
 - `GET /api/ipinfo?ip=1.2.3.4`: who owns an address.
 - `GET /api/lan`, `/api/router`, `/api/isp`, `/api/firewall`: network devices, router, ISP, firewall.
@@ -193,11 +273,25 @@ internal/collector/     data collection
   ifacedetail*.go       what each network card is and who uses it
   firewall_darwin.go    macOS firewall, pf and listening ports
   capture_darwin.go     packet capture and decoding (libpcap)
+  export_darwin.go      raw packets in memory and writing .pcap
+  quality.go            pings to the router and the internet, the verdict
+  names.go              custom device names
+  monitor.go            background work: writing history and events
+  sampler.go            per-minute traffic and the log, from connection samples
+  alerts.go             notification rules
+  sites_darwin.go       site names from TLS (SNI) and DNS
   *_other.go            stubs for Linux and Windows
-internal/server/        HTTP: API, proxy, serving the page
+internal/store/         SQLite database
+internal/server/        HTTP: API, proxy, serving the page, host and token checks (guard.go)
 web/                    pages (main and app window), embedded into the binary
+  scheme.js             network map, speed chart, most active apps
+  search.js             quick search and keys
+  theme.js              light and dark theme
   lan.js                live device list, packet feed, device window
+  history.js            history, log, notifications
+  quality.js            connection quality
   i18n.js, i18n-en.js   language switch and the English dictionary
+scripts/agent-service.sh  autostart through launchd
 helper/wifi/            PacketPulse Wi-Fi helper (Swift): Wi-Fi network names
 ```
 
@@ -218,6 +312,9 @@ The code is already split by OS. A new platform needs the `readProcessCounters` 
 
 Everything is computed locally, except:
 
-- the public IP: `api.ipify.org` (for the ISP card);
-- the owner of an IP address: `rdap.org` and the Team Cymru DNS service, only when you click an address or the ISP;
+- connection quality: one ping to `1.1.1.1` every 3 seconds;
+- the connectivity check: every 10 seconds the agent opens and immediately closes a connection to `1.1.1.1:443` and `8.8.8.8:443`, with no data;
+- the public IP: `api.ipify.org` and `api64.ipify.org`, while the map is open, at most once every 2 minutes. Along with it the agent looks up the ISP (`rdap.org` and the Team Cymru DNS service) and the route (traceroute to `1.1.1.1`);
+- the owner of any other IP address: `rdap.org` and the Team Cymru DNS service, only when you click an address;
+- server names: reverse DNS queries to your DNS server;
 - the device manufacturer by MAC: `api.macvendors.com`, which receives only the first 3–4 bytes of the MAC (the vendor code), at most one request per second.

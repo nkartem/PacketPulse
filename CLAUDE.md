@@ -1,0 +1,73 @@
+# CLAUDE.md
+
+Guidance for Claude Code sessions working in this repository.
+
+## What this is
+
+PacketPulse shows, in the browser, what is happening on the owner's home network: network cards, which apps send and receive packets, devices on the LAN, history, alerts. It runs on macOS; Linux and Windows are planned and have stubs only. User documentation is in `README.ru.md` (Russian) and `README.md` (English).
+
+## Architecture
+
+One Go binary (`cmd/packetpulse`) with two modes:
+
+- **agent** (`-mode=agent`) runs on the Mac itself, `127.0.0.1:9100`. It collects data and owns the database. It cannot run in Docker: a container on macOS sees neither the Mac's network cards nor its processes.
+- **ui** (`-mode=ui`) runs in Docker, `127.0.0.1:8080`. It serves the page and proxies `/api/*` to the agent.
+
+Where things are:
+
+- `internal/collector/`: data collection. macOS code is in `*_darwin.go`, stubs are in `*_other.go`. It runs system tools (`nettop`, `arp`, `ping`…) and libpcap.
+- `internal/store/`: SQLite (traffic, connections, devices, events, quality, device names).
+- `internal/server/`: HTTP API, proxy, export. `guard.go` checks the Host header and the token.
+- `web/`: plain JavaScript and CSS, no framework and no build step, embedded into the binary by `embed.go`. `index.html` is the main page, `process.html` is the window of one app.
+- `helper/wifi/`: Swift helper that reads Wi-Fi names (needs Location access).
+- `scripts/agent-service.sh`: launchd autostart.
+
+## Commands
+
+```bash
+make up            # build and start the UI in Docker
+make agent         # run the agent without administrator rights
+make agent-sudo    # run the agent with packet capture (asks for the password)
+make down          # stop the UI
+make test          # go test ./...
+```
+
+Before committing:
+
+```bash
+go vet ./... && GOOS=linux go vet ./... && go test -race ./...
+for f in web/*.js; do node --check "$f"; done
+```
+
+- The page is embedded, so after a change in `web/` run `make up` again (and restart the agent if you open the page from port 9100).
+- After a change in the collector, the store or the agent's API, restart the agent.
+- There are no automated tests for the page. Check it in the browser in Russian and English, in the light and dark themes, and at phone width.
+- `make agent-sudo` and `make install-agent-sudo` need the owner's password: ask the owner to run them. Without `sudo` there are no packets, no site names and no pf rules, so say so when a change there was not checked live.
+
+## Interface text: Russian first, English through the dictionary
+
+- All interface text, including texts sent by the agent, is written in Russian in the source.
+- In English mode `web/i18n.js` replaces text right on the page using `I18N_EN` in `web/i18n-en.js`. Every new or changed Russian string needs an entry there.
+- Keys are pieces of text matched as whole words, longest first. Markup splits a text into separate pieces, and each piece needs its own key. The attributes `title`, `placeholder` and `aria-label` are translated too.
+- Use `tr()` for strings that do not go through the page, such as `alert()`.
+- To check, switch to EN, open every tab and look for leftover Cyrillic.
+
+## Code conventions
+
+- Code comments are in Russian, commit messages are in English.
+- Keep dependencies few. The page loads nothing from the internet: no CDN, no web fonts.
+- Colors come from the CSS variables at the top of `web/style.css`, which has a light and a dark set. Do not hard-code colors.
+- Escape everything that comes from the network with `esc()` before putting it into HTML: device names, host names and SNI are controlled by other people. Update regularly refreshed blocks with `setHTML()`, so that focus and animations survive.
+
+## Security and privacy
+
+- Never commit `.env` (token), `data/`, databases or packet captures. The GitHub repository is public: no real IP or MAC addresses, network names or host names in code, tests, docs or commits.
+- Keep the agent on `127.0.0.1` and keep the Host and token checks. Do not log the token.
+- The database shows which sites the owner opened. Its file mode must stay 0600.
+- If you add a request to the internet, list it in the last section of both READMEs.
+
+## Git
+
+- Work on a new branch from an up-to-date `main`. Do not commit to `main` directly.
+- Ask the owner before pushing, opening a pull request or merging.
+- Keep both READMEs in step: a change in behavior goes into `README.ru.md` and `README.md` in the same commit.
