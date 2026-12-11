@@ -1,0 +1,182 @@
+package store
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func open(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(filepath.Join(t.TempDir(), "data", "pp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+var now = time.Date(2026, 12, 11, 16, 30, 20, 0, time.Local)
+
+func TestDatabaseIsPrivate(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "data", "pp.db")
+	s, err := Open(p)
+	must(t, err)
+	defer s.Close()
+	fi, err := os.Stat(p)
+	must(t, err)
+	if fi.Mode().Perm() != 0o600 {
+		t.Errorf("права %v, нужны 0600: в базе история посещений", fi.Mode().Perm())
+	}
+}
+
+func TestTrafficSumsMinutesAndRanksApps(t *testing.T) {
+	s := open(t)
+	m := now.Truncate(time.Minute)
+	must(t, s.AddTraffic([]Traffic{{Minute: m, App: "Chrome", Rx: 100, Tx: 10}, {Minute: m, App: "Zoom", Rx: 5, Tx: 500}}))
+	must(t, s.AddTraffic([]Traffic{{Minute: m, App: "Chrome", Rx: 50, Tx: 5}}))                          // та же минута складывается
+	must(t, s.AddTraffic([]Traffic{{Minute: m.Add(-2 * time.Hour), App: "Старое", Rx: 9999, Tx: 9999}})) // вне часа
+
+	h, err := s.History(now, Ranges["hour"])
+	must(t, err)
+	if len(h.Apps) != 2 || h.Apps[0].App != "Zoom" || h.Apps[1].Rx != 150 || h.Apps[1].Tx != 15 {
+		t.Fatalf("программы: %+v", h.Apps)
+	}
+	if len(h.Buckets) != 60 {
+		t.Fatalf("столбиков %d, нужно 60 вместе с пустыми", len(h.Buckets))
+	}
+	if b := h.Buckets[59]; b.Rx != 155 || b.Tx != 515 || !b.Time.Equal(m) {
+		t.Errorf("последний столбик: %+v", b)
+	}
+	day, err := s.History(now, Ranges["day"])
+	must(t, err)
+	if len(day.Apps) != 3 || len(day.Buckets) != 48 {
+		t.Errorf("за день: %d программ, %d столбиков", len(day.Apps), len(day.Buckets))
+	}
+}
+
+// Сумма столбиков должна совпадать с суммой по программам на любом масштабе.
+func TestHistoryBucketsMatchTotals(t *testing.T) {
+	s := open(t)
+	for i := range 7 * 24 * 6 {
+		must(t, s.AddTraffic([]Traffic{{Minute: now.Add(-time.Duration(i) * 10 * time.Minute).Truncate(time.Minute), App: "A", Rx: 1, Tx: 2}}))
+	}
+	for name, r := range Ranges {
+		h, err := s.History(now, r)
+		must(t, err)
+		var rx, tx uint64
+		for _, b := range h.Buckets {
+			rx, tx = rx+b.Rx, tx+b.Tx
+		}
+		if rx == 0 || rx != h.Apps[0].Rx || tx != h.Apps[0].Tx {
+			t.Errorf("%s: столбики %d/%d, программы %d/%d", name, rx, tx, h.Apps[0].Rx, h.Apps[0].Tx)
+		}
+	}
+}
+
+func TestTypicalUpload(t *testing.T) {
+	s := open(t)
+	if v, err := s.TypicalUpload("A", now); err != nil || v != 0 {
+		t.Fatalf("без истории: %v %v", v, err)
+	}
+	old := now.Add(-24 * time.Hour).Truncate(10 * time.Minute)
+	must(t, s.AddTraffic([]Traffic{{Minute: old, App: "A", TxInet: 2 << 20}, {Minute: old.Add(20 * time.Minute), App: "A", TxInet: 4 << 20},
+		{Minute: now.Truncate(time.Minute), App: "A", TxInet: 900 << 20}})) // текущая отправка не входит в «обычную»
+	if v, _ := s.TypicalUpload("A", now); v != 3<<20 {
+		t.Errorf("обычно %v, нужно %v", v, 3<<20)
+	}
+}
+
+func TestJournalKeepsAndUpdatesConnection(t *testing.T) {
+	s := open(t)
+	c := &Conn{First: now.Add(-time.Minute), Last: now, App: "Chrome", Process: "Google Chrome Helper", PID: 7, Proto: "tcp4", RemoteAddr: "1.2.3.4", RemotePort: "443", Rx: 10, Open: true}
+	must(t, s.SaveConns([]*Conn{c}))
+	c.Rx, c.Site, c.Open = 99, "example.com", false
+	must(t, s.SaveConns([]*Conn{c, {First: now, Last: now, Proto: "tcp4", RemoteAddr: "5.6.7.8", RemotePort: "80"}}))
+
+	all, err := s.Journal(JournalQuery{Limit: 10})
+	must(t, err)
+	if len(all) != 2 {
+		t.Fatalf("записей %d, нужно 2: обновление не должно создавать новую", len(all))
+	}
+	for _, q := range []string{"EXAMPLE", "chrome", "1.2.3"} {
+		got, err := s.Journal(JournalQuery{Search: q, Limit: 10})
+		must(t, err)
+		if len(got) != 1 || got[0].Rx != 99 || got[0].Open {
+			t.Errorf("поиск %q: %+v", q, got)
+		}
+	}
+	if got, _ := s.Journal(JournalQuery{Search: "100%", Limit: 10}); len(got) != 0 {
+		t.Error("% в поиске это обычный символ")
+	}
+	if got, _ := s.Journal(JournalQuery{Before: all[0].ID, Limit: 10}); len(got) != 1 {
+		t.Errorf("следующая страница: %d записей", len(got))
+	}
+}
+
+// После аварийной остановки агента «открытые» соединения уже закрыты.
+func TestOpenClosesStaleConnections(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "pp.db")
+	s, err := Open(p)
+	must(t, err)
+	must(t, s.SaveConns([]*Conn{{First: now, Last: now, App: "A", Open: true}}))
+	s.Close()
+	s, err = Open(p)
+	must(t, err)
+	defer s.Close()
+	if got, _ := s.Journal(JournalQuery{Limit: 1}); len(got) != 1 || got[0].Open {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestDevicesAreKnownPerNetwork(t *testing.T) {
+	s := open(t)
+	must(t, s.AddDevice("home", "aa", "iPhone", now))
+	must(t, s.AddDevice("home", "aa", "iPhone", now.Add(time.Hour)))
+	home, since, err := s.Devices("home")
+	must(t, err)
+	if !home["aa"] || len(home) != 1 || !since.Equal(now.Truncate(time.Second)) {
+		t.Errorf("home: %v с %v", home, since)
+	}
+	if cafe, _, _ := s.Devices("cafe"); len(cafe) != 0 {
+		t.Errorf("cafe: %v", cafe)
+	}
+}
+
+func TestEventsUnread(t *testing.T) {
+	s := open(t)
+	must(t, s.AddEvent(Event{Time: now, Kind: "device", Title: "Новое устройство", Text: "iPhone"}))
+	ev, unread, err := s.Events(10)
+	must(t, err)
+	if len(ev) != 1 || unread != 1 || ev[0].Text != "iPhone" {
+		t.Fatalf("%+v %d", ev, unread)
+	}
+	must(t, s.MarkRead())
+	if _, unread, _ = s.Events(10); unread != 0 {
+		t.Errorf("непрочитанных %d", unread)
+	}
+}
+
+func TestPrune(t *testing.T) {
+	s := open(t)
+	old := now.Add(-40 * 24 * time.Hour)
+	must(t, s.AddTraffic([]Traffic{{Minute: old, App: "A", Rx: 1}, {Minute: now, App: "B", Rx: 1}}))
+	must(t, s.SaveConns([]*Conn{{First: old, Last: old}, {First: now, Last: now}}))
+	must(t, s.AddEvent(Event{Time: old}))
+	must(t, s.Prune(now))
+	j, _ := s.Journal(JournalQuery{Limit: 10})
+	ev, _, _ := s.Events(10)
+	var n int
+	s.db.QueryRow(`SELECT count(*) FROM traffic`).Scan(&n)
+	if len(j) != 1 || len(ev) != 0 || n != 1 {
+		t.Errorf("осталось: журнал %d, события %d, трафик %d", len(j), len(ev), n)
+	}
+}
