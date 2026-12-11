@@ -104,3 +104,12 @@ func TestNewDeviceOnKnownNetwork(t *testing.T) {
 	router.MAC = "cafe"
 	check(4*time.Hour, lan(tv, phone), 0, "другая сеть: запоминаем молча")
 }
+
+func TestCustomDeviceName(t *testing.T) {
+	c := New(time.Minute)
+	c.SetDeviceNames(map[string]string{"aa:bb:cc:dd:ee:0f": "Телевизор"})
+	mac, ok := ParseMAC("AA:BB:cc:dd:ee:f") // macOS пишет без ведущих нулей
+	if !ok || c.deviceName(mac) != "Телевизор" {
+		t.Errorf("%q %v", mac, ok)
+	}
+}

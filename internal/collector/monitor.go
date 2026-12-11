@@ -34,6 +34,9 @@ func NewMonitor(c *Collector, st *store.Store, lanScan bool) *Monitor {
 
 // Run возвращается после отмены контекста, когда всё записано.
 func (m *Monitor) Run(ctx context.Context) {
+	names, err := m.st.DeviceNames()
+	logErr("имена устройств", err)
+	m.c.SetDeviceNames(names)
 	var wg sync.WaitGroup
 	wg.Go(func() { m.sample(ctx) })
 	wg.Go(func() {
@@ -43,6 +46,7 @@ func (m *Monitor) Run(ctx context.Context) {
 	if lanSupported {
 		wg.Go(func() { m.watchLAN(ctx) })
 	}
+	wg.Go(func() { m.watchQuality(ctx) })
 	wg.Go(func() {
 		every(ctx, time.Hour, func() { logErr("очистка истории", m.st.Prune(time.Now())) })
 	})

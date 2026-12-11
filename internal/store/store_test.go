@@ -180,3 +180,65 @@ func TestPrune(t *testing.T) {
 		t.Errorf("осталось: журнал %d, события %d, трафик %d", len(j), len(ev), n)
 	}
 }
+
+func TestTrafficRowsForExport(t *testing.T) {
+	s := open(t)
+	m := now.Truncate(time.Minute)
+	must(t, s.AddTraffic([]Traffic{{Minute: m, App: "B", Rx: 1}, {Minute: m, App: "A", Rx: 2}, {Minute: m.Add(-time.Minute), App: "B", Rx: 3}, {Minute: m.Add(-2 * time.Hour), App: "B", Rx: 9}}))
+	rows, err := s.TrafficRows(now, Ranges["hour"])
+	must(t, err)
+	if len(rows) != 3 || rows[0].Rx != 3 || rows[1].App != "A" || !rows[2].Minute.Equal(m) {
+		t.Errorf("нужны строки по времени и программе: %+v", rows)
+	}
+}
+
+func TestJournalWithoutLimit(t *testing.T) {
+	s := open(t)
+	for range 300 {
+		must(t, s.SaveConns([]*Conn{{First: now, Last: now}}))
+	}
+	if all, err := s.Journal(JournalQuery{Limit: NoLimit}); err != nil || len(all) != 300 {
+		t.Errorf("%d записей, %v", len(all), err)
+	}
+}
+
+func TestDeviceNamesSurviveRestart(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "pp.db")
+	s, err := Open(p)
+	must(t, err)
+	must(t, s.SetDeviceName("aa", "Телефон"))
+	must(t, s.SetDeviceName("aa", "Телефон Ани"))
+	must(t, s.SetDeviceName("bb", "ТВ"))
+	must(t, s.SetDeviceName("bb", "")) // пустое имя удаляет
+	s.Close()
+	s, err = Open(p)
+	must(t, err)
+	defer s.Close()
+	if n, err := s.DeviceNames(); err != nil || len(n) != 1 || n["aa"] != "Телефон Ани" {
+		t.Errorf("%v %v", n, err)
+	}
+}
+
+func TestQualityBucketsAndRecent(t *testing.T) {
+	s := open(t)
+	m := now.Truncate(time.Minute)
+	must(t, s.AddQuality([]Quality{{Minute: m, Target: "router", Sent: 10, Lost: 0, SumMs: 50, MaxMs: 9}}))
+	must(t, s.AddQuality([]Quality{{Minute: m, Target: "router", Sent: 10, Lost: 10}, // та же минута: складывается
+		{Minute: m, Target: "internet", Sent: 4, Lost: 4},
+		{Minute: m.Add(-30 * time.Minute), Target: "internet", Sent: 2, SumMs: 80, MaxMs: 60}}))
+	q, err := s.QualityHistory(now, Ranges["hour"])
+	must(t, err)
+	if len(q.Buckets) != 60 {
+		t.Fatalf("столбиков %d", len(q.Buckets))
+	}
+	last := q.Buckets[59]
+	if r := last.Router; r.Sent != 20 || r.Lost != 10 || r.AvgMs == nil || *r.AvgMs != 5 || r.MaxMs != 9 {
+		t.Errorf("роутер: %+v", r)
+	}
+	if i := last.Internet; i.Lost != 4 || i.AvgMs != nil {
+		t.Errorf("без ответов задержки нет: %+v", i)
+	}
+	if q.Recent.Internet.Sent != 4 || *q.Buckets[29].Internet.AvgMs != 40 {
+		t.Errorf("за последние минуты: %+v, полчаса назад: %+v", q.Recent, q.Buckets[29])
+	}
+}

@@ -40,7 +40,7 @@ section { margin-top: 20px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .toggle { color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
-input[type=search] {
+input[type=search], .dev-rename input {
   background: var(--panel); border: 1px solid var(--border); color: var(--text);
   border-radius: 6px; padding: 6px 10px; width: 220px; font: inherit;
 }
@@ -353,3 +353,23 @@ table.static th { cursor: default; }
 .event { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: start; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
 .event.unread { border-color: var(--tx); }
 .event-title { font-weight: 600; margin-bottom: 2px; }
+
+/* ---------- качество связи, имена устройств ---------- */
+.k-router, .k-internet { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: #bb8009; }
+.k-internet { background: #388bfd; }
+svg.hchart path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+svg.hchart .q-router { stroke: #bb8009; }
+svg.hchart .q-internet { stroke: #388bfd; }
+svg.hchart .q-router.dot { fill: #bb8009; stroke: none; }
+svg.hchart .q-internet.dot { fill: #388bfd; stroke: none; }
+.tabs button { white-space: nowrap; }
+#tabs button { padding-left: 12px; padding-right: 12px; }
+.q-second { margin-top: 18px; }
+.verdict { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.v-ico { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 700; border: 2px solid var(--muted); }
+.verdict.good .v-ico { border-color: var(--rx); color: var(--rx); }
+.verdict.warn .v-ico { border-color: var(--warn); color: var(--warn); }
+.verdict.bad .v-ico { border-color: var(--bad); color: var(--bad); }
+.dev-rename { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.dev-rename input { width: 240px; }
+.btn2:disabled { opacity: .5; cursor: default; }

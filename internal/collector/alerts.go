@@ -1,6 +1,7 @@
 package collector
 
 import (
+	"cmp"
 	"fmt"
 	"time"
 
@@ -154,10 +155,7 @@ func (w *deviceWatch) check(now time.Time, lan LANInfo) ([]store.Event, error) {
 		if d.IsSelf || !d.Online || d.MAC == "" || known[d.MAC] {
 			continue
 		}
-		name := d.Name
-		if name == "" {
-			name = d.Hostname
-		}
+		name := cmp.Or(d.Custom, d.Name, d.Hostname)
 		if !silent && !w.pending[d.MAC] {
 			pending[d.MAC] = true
 			continue

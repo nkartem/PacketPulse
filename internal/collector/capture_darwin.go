@@ -68,6 +68,10 @@ type capture struct {
 	localAt time.Time
 	nextID  uint64
 
+	// сырые пакеты для .pcap, см. export_darwin.go
+	links      map[string]layers.LinkType
+	raw, rawLo rawRing
+
 	// имена сайтов, см. sites_darwin.go
 	sites    recent[flowKey]
 	dnsNames recent[netip.Addr]
@@ -77,7 +81,8 @@ type capture struct {
 
 func newCapture(list func() ([]string, error), open func(string) (packetHandle, error)) *capture {
 	return &capture{list: list, open: open, handles: map[string]packetHandle{}, flows: map[flowKey]*flow{},
-		hellos: map[flowKey]*hello{}, flights: map[flowKey]*flight{}}
+		hellos: map[flowKey]*hello{}, flights: map[flowKey]*flight{},
+		links: map[string]layers.LinkType{}, raw: rawRing{limit: rawLimit}, rawLo: rawRing{limit: rawLoLimit}}
 }
 
 var (
@@ -168,7 +173,7 @@ func (c *capture) refresh() {
 			continue
 		}
 		c.mu.Lock()
-		c.handles[name] = h
+		c.handles[name], c.links[name] = h, h.LinkType()
 		c.mu.Unlock()
 		go c.loop(name, h)
 	}
@@ -236,8 +241,8 @@ func (c *capture) localAddrs() map[netip.Addr]bool {
 	return m
 }
 
-func (c *capture) handle(iface string, pkt gopacket.Packet) {
-	c.learn(iface, pkt)
+// flowOf возвращает отправителя и получателя TCP- или UDP-пакета.
+func flowOf(pkt gopacket.Packet) (k flowKey, ok bool) {
 	var src, dst netip.Addr
 	switch ip := pkt.NetworkLayer().(type) {
 	case *layers.IPv4:
@@ -259,13 +264,22 @@ func (c *capture) handle(iface string, pkt gopacket.Packet) {
 	default:
 		return
 	}
+	return flowKey{proto, src, dst, sport, dport}, true
+}
+
+func (c *capture) handle(iface string, pkt gopacket.Packet) {
+	c.learn(iface, pkt)
+	outKey, ok := flowOf(pkt)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.keep(iface, outKey, pkt)
+	if !ok {
+		return
+	}
 	local := c.localAddrs()
-	outKey := flowKey{proto, src, dst, sport, dport}
-	inKey := flowKey{proto, dst, src, dport, sport}
-	isOut, isIn := local[src], local[dst]
+	inKey := flowKey{outKey.proto, outKey.rmt, outKey.local, outKey.rport, outKey.lport}
+	isOut, isIn := local[outKey.local], local[outKey.rmt]
 	if !isOut && !isIn {
 		return // чужой или широковещательный пакет
 	}

@@ -24,6 +24,9 @@ type Collector struct {
 	prevProc  map[int]processCounters
 
 	ex extras
+
+	namesMu sync.Mutex
+	names   map[string]string // MAC -> имя, которое дал пользователь
 }
 
 func New(interval time.Duration) *Collector {

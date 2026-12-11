@@ -20,20 +20,20 @@ async function pollHistory() {
   } catch (e) {
     hist.error = e.message;
   }
-  if (!document.querySelector(".chart-tip:not([hidden])")) renderHistory(); // не сбиваем подсказку под курсором
+  if (!document.querySelector("#history .chart-tip:not([hidden])")) renderHistory(); // не сбиваем подсказку под курсором
   clearTimeout(histTimer);
   histTimer = setTimeout(pollHistory, 10000);
 }
 
 const total = (x) => x.rx + x.tx;
 
-function bucketLabel(b, long) {
+function bucketLabel(b, long, range = hist.range, stepSec = hist.data?.stepSec) {
   const t = new Date(b.time);
   const time = (d) => d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
   const day = t.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
-  if (!long) return hist.range === "week" ? day : time(t);
-  const end = new Date(+t + hist.data.stepSec * 1000);
-  return `${hist.range === "hour" ? "" : day + ", "}${time(t)}–${time(end)}`;
+  if (!long) return range === "week" ? day : time(t);
+  const end = new Date(+t + stepSec * 1000);
+  return `${range === "hour" ? "" : day + ", "}${time(t)}–${time(end)}`;
 }
 
 // niceMax округляет верх шкалы: 1, 2 или 5 на степень двойки/тысячи байт.
@@ -100,7 +100,7 @@ function renderHistory() {
 }
 
 $("history").addEventListener("pointermove", (e) => {
-  const tip = document.querySelector(".chart-tip");
+  const tip = document.querySelector("#history .chart-tip");
   if (!tip) return;
   const hit = e.target.closest(".hit");
   tip.hidden = !hit;
@@ -112,7 +112,7 @@ $("history").addEventListener("pointermove", (e) => {
   tip.style.top = e.clientY - box.top + 14 + "px";
 });
 $("history").addEventListener("pointerleave", () => {
-  const tip = document.querySelector(".chart-tip");
+  const tip = document.querySelector("#history .chart-tip");
   if (tip) tip.hidden = true;
 });
 $("histRange").addEventListener("click", (e) => {
@@ -123,6 +123,8 @@ $("histRange").addEventListener("click", (e) => {
   renderHistory();
   pollHistory();
 });
+
+$("histCSV").addEventListener("click", (e) => saveFile("api/export/history.csv?range=" + hist.range, e.target));
 
 // ---------- журнал соединений ----------
 
@@ -203,6 +205,9 @@ $("jourSearch").addEventListener("input", () => {
     loadJournal(0);
   }, 250);
 });
+
+$("jourCSV").addEventListener("click", (e) => saveFile("api/export/journal.csv?" + new URLSearchParams({ q: jour.q }), e.target));
+$("allPcap").addEventListener("click", (e) => saveFile("api/export/packets", e.target));
 
 // ---------- уведомления ----------
 

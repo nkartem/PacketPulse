@@ -17,6 +17,7 @@ const myIP = "192.168.1.10"
 
 func testCapture() *capture {
 	c := newCapture(nil, nil)
+	c.links["en0"] = layers.LinkTypeEthernet
 	c.local = map[netip.Addr]bool{netip.MustParseAddr(myIP): true}
 	c.localAt = time.Now().Add(time.Hour)
 	return c

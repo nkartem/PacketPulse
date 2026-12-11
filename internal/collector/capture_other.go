@@ -2,7 +2,10 @@
 
 package collector
 
-import "time"
+import (
+	"io"
+	"time"
+)
 
 const packetsSupported = false
 
@@ -14,6 +17,8 @@ func Packets(q PacketQuery) PacketsResult {
 }
 
 func captureEnabled() bool { return false }
+
+func ExportPackets(w io.Writer, q *PacketQuery) error { return ErrNoCapture }
 
 func siteName(proto, laddr, lport, raddr, rport string) (string, string) { return "", "" }
 

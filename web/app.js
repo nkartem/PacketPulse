@@ -18,7 +18,7 @@ const hidden = (v) => !v || v === "<redacted>";
 // ---------- вкладки ----------
 
 function setTab(tab) {
-  if (!["scheme", "wifi", "computer", "firewall", "history", "journal"].includes(tab)) tab = "scheme";
+  if (!["scheme", "wifi", "computer", "firewall", "history", "journal", "quality"].includes(tab)) tab = "scheme";
   state.tab = tab;
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
@@ -29,6 +29,7 @@ function setTab(tab) {
   if (tab === "firewall") loadFirewall();
   if (tab === "history") { renderHistory(); pollHistory(); }
   if (tab === "journal") { renderJournal(); pollJournal(); }
+  if (tab === "quality") { renderQuality(); pollQuality(); }
 }
 
 // ---------- загрузка данных ----------

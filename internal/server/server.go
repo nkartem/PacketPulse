@@ -22,6 +22,7 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 		writeJSON(w, c.Snapshot())
 	})
 	historyRoutes(mux, c, st)
+	exportRoutes(mux, st)
 	mux.HandleFunc("GET /api/wifi", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.WiFi())
 	})
@@ -41,11 +42,7 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 	})
 	// /api/packets?proto=tcp4&laddr=..&lport=..&raddr=..&rport=..&dir=in|out
 	mux.HandleFunc("GET /api/packets", func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		writeJSON(w, collector.Packets(collector.PacketQuery{
-			Proto: q.Get("proto"), LocalAddr: q.Get("laddr"), LocalPort: q.Get("lport"),
-			RemoteAddr: q.Get("raddr"), RemotePort: q.Get("rport"), Dir: q.Get("dir"),
-		}))
+		writeJSON(w, collector.Packets(packetQuery(r)))
 	})
 	// /api/ipinfo?ip=1.2.3.4 — кому принадлежит адрес (RDAP, ASN, DNS).
 	mux.HandleFunc("GET /api/ipinfo", func(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +104,14 @@ func NewUI(agentURL *url.URL, static fs.FS, token string) http.Handler {
 	})
 	mux.Handle("/", http.FileServerFS(static))
 	return guardHost(mux)
+}
+
+func packetQuery(r *http.Request) collector.PacketQuery {
+	q := r.URL.Query()
+	return collector.PacketQuery{
+		Proto: q.Get("proto"), LocalAddr: q.Get("laddr"), LocalPort: q.Get("lport"),
+		RemoteAddr: q.Get("raddr"), RemotePort: q.Get("rport"), Dir: q.Get("dir"),
+	}
 }
 
 func writeError(w http.ResponseWriter, code int, msg string) {

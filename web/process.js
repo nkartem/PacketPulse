@@ -157,7 +157,7 @@ async function pollPackets() {
   const v = st.packetView;
   if (!v) return;
   const c = v.conn;
-  const q = new URLSearchParams({ proto: c.proto, laddr: c.localAddr, lport: c.localPort, raddr: c.remoteAddr, rport: c.remotePort, dir: v.dir });
+  const q = new URLSearchParams({ ...packetParams(c), dir: v.dir });
   let data;
   try {
     data = await getJSON("api/packets?" + q);
@@ -179,6 +179,8 @@ function hexDump(hex) {
   }
   return out;
 }
+
+const packetParams = (c) => ({ proto: c.proto, laddr: c.localAddr, lport: c.localPort, raddr: c.remoteAddr, rport: c.remotePort });
 
 function renderPackets(v, data) {
   const body = modalBody();
@@ -208,6 +210,7 @@ function renderPackets(v, data) {
       macOS насчитала ${fmtNum(counted)} пак. с начала соединения. Перехвачено с момента запуска агента (${since}):
       ${fmtNum(v.dir === "in" ? data.seenIn : data.seenOut)}, показаны последние ${pkts.length}. Нажмите на пакет, чтобы раскрыть его.
     </div>
+    <button class="btn2" id="savePcap" style="margin-bottom:10px" title="Последние пакеты этого соединения в обе стороны для Wireshark">⤓ Сохранить .pcap</button>
     ${pkts.length ? "" : `<div class="empty">Пока ни одного пакета. Они появятся, как только программа что-то ${v.dir === "in" ? "получит" : "отправит"} по этому соединению.</div>`}
     <div class="packets">${pkts.slice().reverse().map((p) => {
       const open = st.openPacket.has(p.id);
@@ -232,6 +235,10 @@ function renderPackets(v, data) {
 // ---------- события ----------
 
 document.addEventListener("click", (e) => {
+  if (e.target.id === "savePcap") {
+    saveFile("api/export/packets?" + new URLSearchParams(packetParams(st.packetView.conn)), e.target);
+    return;
+  }
   const ip = e.target.closest("a.ip");
   if (ip) { e.preventDefault(); showIP(ip.dataset.ip); return; }
   const pk = e.target.closest("a.pk");

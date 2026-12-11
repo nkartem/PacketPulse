@@ -1,5 +1,5 @@
 // Package store хранит историю PacketPulse в SQLite: трафик программ по
-// минутам, журнал соединений, знакомые устройства и события.
+// минутам, журнал соединений, устройства и их имена, качество связи и события.
 //
 // Файл лежит только на этом компьютере и доступен только владельцу:
 // в нём видно, какие сайты открывали программы.
@@ -23,6 +23,7 @@ const (
 	keepTraffic = 31 * 24 * time.Hour
 	keepConns   = 7 * 24 * time.Hour
 	keepEvents  = 31 * 24 * time.Hour
+	keepQuality = 31 * 24 * time.Hour
 )
 
 const schema = `
@@ -42,6 +43,11 @@ CREATE TABLE IF NOT EXISTS devices (
 CREATE TABLE IF NOT EXISTS events (
 	id INTEGER PRIMARY KEY, time INTEGER NOT NULL, kind TEXT NOT NULL,
 	title TEXT NOT NULL, text TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS names (mac TEXT PRIMARY KEY, name TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS quality (
+	minute INTEGER NOT NULL, target TEXT NOT NULL,
+	sent INTEGER NOT NULL, lost INTEGER NOT NULL, sum_ms REAL NOT NULL, max_ms REAL NOT NULL,
+	PRIMARY KEY (minute, target)) WITHOUT ROWID;
 UPDATE conns SET open = 0 WHERE open = 1;`
 
 type Store struct{ db *sql.DB }
@@ -133,6 +139,14 @@ var Ranges = map[string]Range{
 	"week": {3 * time.Hour, 56},
 }
 
+// start возвращает начало первого столбика отрезка, который заканчивается сейчас.
+func (r Range) start(now time.Time) int64 {
+	step := int64(r.Step / time.Second)
+	_, off := now.Zone() // столбики по 3 часа выравниваем по местной полуночи
+	last := (now.Unix()+int64(off))/step*step - int64(off)
+	return last - int64(r.N-1)*step
+}
+
 type Bucket struct {
 	Time time.Time `json:"time"`
 	Rx   uint64    `json:"rx"`
@@ -154,10 +168,7 @@ type History struct {
 
 // History возвращает трафик за отрезок, который заканчивается сейчас.
 func (s *Store) History(now time.Time, r Range) (History, error) {
-	step := int64(r.Step / time.Second)
-	_, off := now.Zone() // столбики по 3 часа выравниваем по местной полуночи
-	last := (now.Unix()+int64(off))/step*step - int64(off)
-	from := last - int64(r.N-1)*step
+	step, from := int64(r.Step/time.Second), r.start(now)
 	h := History{StepSec: int(step), Buckets: make([]Bucket, r.N), Apps: []AppTotal{}}
 	for i := range h.Buckets {
 		h.Buckets[i].Time = time.Unix(from+int64(i)*step, 0)
@@ -205,6 +216,28 @@ func (s *Store) History(now time.Time, r Range) (History, error) {
 		h.Apps = append(h.Apps, a)
 	}
 	return h, apps.Err()
+}
+
+// TrafficRows возвращает трафик за отрезок по столбикам и программам, для CSV.
+func (s *Store) TrafficRows(now time.Time, r Range) ([]Traffic, error) {
+	step, from := int64(r.Step/time.Second), r.start(now)
+	rows, err := s.db.Query(`SELECT ?1 + (minute - ?1) / ?2 * ?2, app, sum(rx), sum(tx), sum(tx_inet)
+		FROM traffic WHERE minute >= ?1 GROUP BY 1, app ORDER BY 1, app`, from, step)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var res []Traffic
+	for rows.Next() {
+		var t Traffic
+		var at int64
+		if err := rows.Scan(&at, &t.App, &t.Rx, &t.Tx, &t.TxInet); err != nil {
+			return nil, err
+		}
+		t.Minute = time.Unix(at, 0)
+		res = append(res, t)
+	}
+	return res, rows.Err()
 }
 
 // TypicalUpload: сколько байт программа обычно отправляет в интернет за
@@ -272,6 +305,9 @@ func (s *Store) SaveConns(conns []*Conn) error {
 	return nil
 }
 
+// NoLimit: все записи журнала, без разбивки на страницы.
+const NoLimit = -1
+
 type JournalQuery struct {
 	Search string // программа, сайт или адрес
 	Before int64  // записи старше этого ID (следующая страница)
@@ -336,6 +372,136 @@ func (s *Store) AddDevice(net, mac, name string, at time.Time) error {
 	return err
 }
 
+// DeviceNames возвращает имена, которые дал устройствам пользователь: MAC -> имя.
+func (s *Store) DeviceNames() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT mac, name FROM names`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	res := map[string]string{}
+	for rows.Next() {
+		var mac, name string
+		if err := rows.Scan(&mac, &name); err != nil {
+			return nil, err
+		}
+		res[mac] = name
+	}
+	return res, rows.Err()
+}
+
+// SetDeviceName запоминает имя, пустое имя удаляет запись.
+func (s *Store) SetDeviceName(mac, name string) error {
+	if name == "" {
+		_, err := s.db.Exec(`DELETE FROM names WHERE mac = ?`, mac)
+		return err
+	}
+	_, err := s.db.Exec(`INSERT INTO names VALUES (?,?) ON CONFLICT DO UPDATE SET name = excluded.name`, mac, name)
+	return err
+}
+
+// ---------- качество связи ----------
+
+// Кого проверяем пингом.
+const (
+	TargetRouter   = "router"
+	TargetInternet = "internet"
+)
+
+// Quality это итог проверок одной цели за минуту.
+type Quality struct {
+	Minute       time.Time
+	Target       string
+	Sent, Lost   int
+	SumMs, MaxMs float64 // сумма и максимум задержек по ответам
+}
+
+func (s *Store) AddQuality(rows []Quality) error {
+	return s.tx(func(tx *sql.Tx) error {
+		for _, r := range rows {
+			if _, err := tx.Exec(`INSERT INTO quality VALUES (?,?,?,?,?,?) ON CONFLICT DO UPDATE SET
+				sent = sent + excluded.sent, lost = lost + excluded.lost,
+				sum_ms = sum_ms + excluded.sum_ms, max_ms = max(max_ms, excluded.max_ms)`,
+				r.Minute.Unix(), r.Target, r.Sent, r.Lost, r.SumMs, r.MaxMs); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// Ping это сводка проверок. AvgMs нет, если не пришло ни одного ответа.
+type Ping struct {
+	Sent  int      `json:"sent"`
+	Lost  int      `json:"lost"`
+	AvgMs *float64 `json:"avgMs"`
+	MaxMs float64  `json:"maxMs"`
+
+	sum float64
+}
+
+func (p *Ping) add(sent, lost int, sum, maxMs float64) {
+	p.Sent, p.Lost, p.sum, p.MaxMs = p.Sent+sent, p.Lost+lost, p.sum+sum, max(p.MaxMs, maxMs)
+	if got := p.Sent - p.Lost; got > 0 {
+		avg := p.sum / float64(got)
+		p.AvgMs = &avg
+	}
+}
+
+type Pings struct {
+	Router   Ping `json:"router"`
+	Internet Ping `json:"internet"`
+}
+
+func (p *Pings) target(name string) *Ping {
+	if name == TargetRouter {
+		return &p.Router
+	}
+	return &p.Internet
+}
+
+type QualityBucket struct {
+	Time time.Time `json:"time"`
+	Pings
+}
+
+type QualityHistory struct {
+	StepSec int             `json:"stepSec"`
+	Buckets []QualityBucket `json:"buckets"`
+	Recent  Pings           `json:"recent"` // за последние recentQuality: по ним судим о связи сейчас
+}
+
+const recentQuality = 5 * time.Minute
+
+func (s *Store) QualityHistory(now time.Time, r Range) (QualityHistory, error) {
+	step, from := int64(r.Step/time.Second), r.start(now)
+	h := QualityHistory{StepSec: int(step), Buckets: make([]QualityBucket, r.N)}
+	for i := range h.Buckets {
+		h.Buckets[i].Time = time.Unix(from+int64(i)*step, 0)
+	}
+	rows, err := s.db.Query(`SELECT minute, target, sent, lost, sum_ms, max_ms FROM quality WHERE minute >= ?`, from)
+	if err != nil {
+		return h, err
+	}
+	defer rows.Close()
+	recent := now.Add(-recentQuality).Unix()
+	for rows.Next() {
+		var at int64
+		var target string
+		var sent, lost int
+		var sum, maxMs float64
+		if err := rows.Scan(&at, &target, &sent, &lost, &sum, &maxMs); err != nil {
+			return h, err
+		}
+		i := min(int((at-from)/step), r.N-1) // часы могли перевести назад
+		h.Buckets[i].target(target).add(sent, lost, sum, maxMs)
+		if at >= recent {
+			h.Recent.target(target).add(sent, lost, sum, maxMs)
+		}
+	}
+	return h, rows.Err()
+}
+
 // ---------- события ----------
 
 // Event это уведомление. Kind: device, upload, offline, online.
@@ -388,6 +554,7 @@ func (s *Store) Prune(now time.Time) error {
 		`DELETE FROM traffic WHERE minute < ?`: keepTraffic,
 		`DELETE FROM conns WHERE last < ?`:     keepConns,
 		`DELETE FROM events WHERE time < ?`:    keepEvents,
+		`DELETE FROM quality WHERE minute < ?`: keepQuality,
 	} {
 		if _, err := s.db.Exec(q, now.Add(-keep).Unix()); err != nil {
 			return err
