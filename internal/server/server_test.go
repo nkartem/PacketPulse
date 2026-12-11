@@ -2,16 +2,21 @@ package server
 
 import (
 	"context"
+	"encoding/csv"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/nkartem/PacketPulse/internal/collector"
+	"github.com/nkartem/PacketPulse/internal/store"
 )
 
 const testToken = "secret-token"
@@ -24,7 +29,7 @@ func newAgent(t *testing.T, token string) http.Handler {
 	t.Cleanup(cancel)
 	c := collector.New(time.Minute)
 	go c.Run(ctx)
-	return NewAgent(c, static, token)
+	return NewAgent(c, nil, static, token)
 }
 
 func get(h http.Handler, target, host string, header map[string]string) *httptest.ResponseRecorder {
@@ -106,5 +111,121 @@ func TestUIPassesTokenToAgent(t *testing.T) {
 	body, _ := io.ReadAll(w.Body)
 	if w.Code != http.StatusUnauthorized || !strings.Contains(string(body), `"error"`) {
 		t.Errorf("без токена: код %d, тело %s", w.Code, body)
+	}
+}
+
+func TestHistoryAPI(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "pp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	now := time.Now()
+	st.AddTraffic([]store.Traffic{{Minute: now.Truncate(time.Minute), App: "Chrome", Rx: 7, Tx: 3}})
+	st.SaveConns([]*store.Conn{{First: now, Last: now, App: "Chrome", RemoteAddr: "127.0.0.1", Site: "example.com"}})
+	st.AddEvent(store.Event{Time: now, Kind: "device", Title: "t"})
+	h := NewAgent(collector.New(time.Minute), st, static, "")
+	call := func(method, path string, v any) int {
+		r := httptest.NewRequest(method, path, nil)
+		r.Host = "localhost"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		json.Unmarshal(w.Body.Bytes(), v)
+		return w.Code
+	}
+
+	var hist struct{ Apps []store.AppTotal }
+	if code := call("GET", "/api/history?range=day", &hist); code != 200 || len(hist.Apps) != 1 || hist.Apps[0].Rx != 7 {
+		t.Errorf("история: %d %+v", code, hist)
+	}
+	if code := call("GET", "/api/history?range=year", &hist); code != http.StatusBadRequest {
+		t.Errorf("неизвестный отрезок: %d", code)
+	}
+	var j struct{ Connections []store.Conn }
+	if call("GET", "/api/journal?q=example", &j); len(j.Connections) != 1 {
+		t.Errorf("журнал: %+v", j)
+	}
+	if call("GET", "/api/journal?q=nothing", &j); len(j.Connections) != 0 {
+		t.Errorf("поиск в журнале: %+v", j)
+	}
+	var ev struct{ Unread int }
+	if call("GET", "/api/events", &ev); ev.Unread != 1 {
+		t.Errorf("события: %+v", ev)
+	}
+	call("POST", "/api/events/read", &ev)
+	if call("GET", "/api/events", &ev); ev.Unread != 0 {
+		t.Errorf("после прочтения: %+v", ev)
+	}
+}
+
+func TestHistoryAPIWithoutDatabase(t *testing.T) {
+	h := newAgent(t, "")
+	for _, p := range []string{"/api/history?range=hour", "/api/journal", "/api/events"} {
+		if w := get(h, p, "localhost", nil); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"error"`) {
+			t.Errorf("%s: %d %s", p, w.Code, w.Body)
+		}
+	}
+}
+
+func TestCSVExport(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "pp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	now := time.Now()
+	st.AddTraffic([]store.Traffic{{Minute: now.Truncate(time.Minute), App: `Say "hi", app`, Rx: 7, Tx: 3}})
+	st.SaveConns([]*store.Conn{{First: now, Last: now, App: "Chrome", Site: "=HYPERLINK(1)", RemoteAddr: "1.2.3.4"}})
+	h := NewAgent(collector.New(time.Minute), st, static, "")
+	read := func(path string) [][]string {
+		t.Helper()
+		w := get(h, path, "localhost", nil)
+		if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Disposition"), ".csv") {
+			t.Fatalf("%s: %d %v", path, w.Code, w.Header())
+		}
+		rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(w.Body.String(), "\ufeff"))).ReadAll()
+		if err != nil || len(rows) != 2 {
+			t.Fatalf("%s: %v %v", path, rows, err)
+		}
+		return rows
+	}
+	if r := read("/api/export/history.csv?range=hour"); r[1][1] != `Say "hi", app` || r[1][2] != "7" {
+		t.Errorf("%v", r)
+	}
+	// Имя сайта приходит из сети: таблица не должна выполнить его как формулу.
+	if r := read("/api/export/journal.csv?q=chrome"); !slices.Contains(r[1], "'=HYPERLINK(1)") {
+		t.Errorf("%v", r)
+	}
+}
+
+func TestRenameDevice(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "pp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	h := NewAgent(collector.New(time.Minute), st, static, "")
+	post := func(contentType, body string) int {
+		r := httptest.NewRequest("POST", "/api/lan/name", strings.NewReader(body))
+		r.Host = "localhost"
+		r.Header.Set("Content-Type", contentType)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := post("application/json", `{"mac":"AA:bb:cc:dd:ee:0f","name":"  Телевизор "}`); code != 200 {
+		t.Fatalf("код %d", code)
+	}
+	if n, _ := st.DeviceNames(); n["aa:bb:cc:dd:ee:0f"] != "Телевизор" {
+		t.Errorf("%v", n)
+	}
+	for _, bad := range []string{`{"mac":"nope","name":"x"}`, `{`, `{"mac":"aa:bb:cc:dd:ee:0f","name":"` + strings.Repeat("я", 65) + `"}`} {
+		if code := post("application/json", bad); code != http.StatusBadRequest {
+			t.Errorf("%.40s: код %d", bad, code)
+		}
+	}
+	// Обычная форма с чужого сайта может отправить только text/plain.
+	if code := post("text/plain", `{"mac":"aa:bb:cc:dd:ee:0f","name":"взлом"}`); code != http.StatusBadRequest {
+		t.Errorf("text/plain: код %d", code)
 	}
 }

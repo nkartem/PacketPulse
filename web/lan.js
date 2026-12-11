@@ -50,8 +50,8 @@ const clock = (t) => new Date(t).toLocaleTimeString(LOCALE);
 const secsSince = (t) => (t ? (Date.now() - new Date(t).getTime()) / 1000 : Infinity);
 
 function devTitle(d) {
-  if (d.isSelf) return "Этот Mac";
-  return d.name || d.hostname || (d.isRouter ? "Роутер" : d.vendor || "Устройство");
+  if (d.isSelf) return d.custom || "Этот Mac";
+  return d.custom || d.name || d.hostname || (d.isRouter ? "Роутер" : d.vendor || "Устройство");
 }
 function devByIP(ip) { return (state.lan?.devices || []).find((d) => d.ip === ip); }
 
@@ -152,9 +152,17 @@ function feedHTML() {
 
 // ---------- окно устройства ----------
 
+const devModalTitle = (d) => (d.isSelf && !d.custom ? "Этот Mac" : devTitle(d) + " · " + d.ip);
+
 function deviceModal(d) {
   if (!d) return;
-  openModal(d.isRouter ? "Роутер " + d.ip : d.isSelf ? "Этот Mac" : devTitle(d) + " · " + d.ip, `<div id="dev-info"></div><div id="dev-pkts"></div>`, true);
+  openModal(devModalTitle(d), `${d.mac ? `
+    <form id="dev-name" class="dev-rename" data-mac="${esc(d.mac)}">
+      <label for="dev-name-in">Своё имя</label>
+      <input id="dev-name-in" maxlength="64" value="${esc(d.custom || "")}" placeholder="${esc(devTitle({ ...d, custom: "" }))}" autocomplete="off">
+      <button class="btn2">Сохранить</button>
+      <span class="muted small" id="dev-name-note">${d.randomMac ? "MAC у этого устройства случайный: если оно его сменит, имя придётся дать заново" : "Пустое имя вернёт прежнее"}</span>
+    </form>` : ""}<div id="dev-info"></div><div id="dev-pkts"></div>`, true);
   state.devModal = d.ip; // после openModal: он закрывает прошлое окно и сбрасывает devModal
   refreshDeviceModal();
 }
@@ -209,6 +217,25 @@ async function refreshDeviceModal() {
           <td class="mono">${esc(p.src)} → ${esc(p.dst)}</td><td class="num">${p.size} Б</td><td class="wrap">${esc(p.summary)}</td></tr>`;
       }).join("") || `<tr><td colspan="6" class="empty">Пакетов пока не было</td></tr>`}</tbody></table></div>`;
 }
+
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "dev-name") return;
+  e.preventDefault();
+  const note = $("dev-name-note");
+  try {
+    const res = await fetch("api/lan/name", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mac: e.target.dataset.mac, name: $("dev-name-in").value }),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+    note.textContent = "Сохранено";
+    await pollLAN();
+    const d = devByIP(state.devModal), head = document.querySelector("#modal .modal-head h2");
+    if (d && head) head.textContent = devModalTitle(d);
+  } catch (err) {
+    note.textContent = err.message;
+  }
+});
 
 // ---------- события ----------
 

@@ -2,6 +2,11 @@
 
 package collector
 
+import (
+	"io"
+	"time"
+)
+
 const packetsSupported = false
 
 // StartCapture: на Linux и Windows захват пока не реализован.
@@ -12,3 +17,9 @@ func Packets(q PacketQuery) PacketsResult {
 }
 
 func captureEnabled() bool { return false }
+
+func ExportPackets(w io.Writer, q *PacketQuery) error { return ErrNoCapture }
+
+func siteName(proto, laddr, lport, raddr, rport string) (string, string) { return "", "" }
+
+func takeFinishedFlows(now time.Time) []shortFlow { return nil }

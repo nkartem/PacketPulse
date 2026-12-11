@@ -1,17 +1,37 @@
-.PHONY: token agent agent-sudo build test up down wifi-helper
+.PHONY: token agent agent-sudo build test up down wifi-helper helper-start migrate install-agent install-agent-sudo uninstall-agent agent-status
 
 # Общий секрет агента и Docker. Создаётся один раз, лежит в .env (не в git).
 token:
 	@grep -qs '^PP_TOKEN=.' .env || (umask 077; echo "PP_TOKEN=$$(openssl rand -hex 32)" >> .env)
 
 # Запустить агента на Mac (собирает данные о сети)
-agent: token helper-start
+agent: token migrate helper-start
 	go run ./cmd/packetpulse -mode=agent -env-file=.env
 
 # Запустить агента с правами администратора: включает просмотр отдельных
 # пакетов (libpcap/BPF) и попытку получить имя Wi-Fi через wdutil.
-agent-sudo: token build helper-start
+agent-sudo: token build migrate helper-start
 	sudo ./bin/packetpulse -mode=agent -env-file=.env
+
+# Автозапуск через launchd: агент работает без окна терминала и сам
+# стартует при входе в систему. Повторный запуск обновляет установленного.
+install-agent: token build
+	@scripts/agent-service.sh install
+
+# То же от root (спросит пароль): видны пакеты и имена сайтов, старт при включении Mac.
+install-agent-sudo: token build
+	@scripts/agent-service.sh install-sudo
+
+# Убрать автозапуск (любой из двух). История сохраняется.
+uninstall-agent:
+	@scripts/agent-service.sh uninstall
+
+agent-status:
+	@scripts/agent-service.sh status
+
+# История из старых версий лежала в data/: переносим один раз.
+migrate:
+	@if [ "$$(uname)" = Darwin ]; then scripts/agent-service.sh migrate; fi
 
 # Собрать бинарник в bin/
 build:

@@ -7,8 +7,10 @@ import (
 	"context"
 	"encoding/csv"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -24,6 +26,65 @@ func readConnections(pid int) ([]Connection, error) {
 		return nil, fmt.Errorf("nettop: %w", err)
 	}
 	return parseNettopConns([]byte(out))
+}
+
+// readAllConnections возвращает соединения всех процессов одним вызовом.
+func readAllConnections() ([]Connection, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := run(ctx, "/usr/bin/nettop", "-L", "1", "-x", "-n", "-J", "interface,state,bytes_in,bytes_out")
+	if err != nil {
+		return nil, fmt.Errorf("nettop: %w", err)
+	}
+	conns, err := parseNettopConns([]byte(out))
+	if err != nil {
+		return nil, err
+	}
+	nameProcesses(ctx, conns)
+	return conns, nil
+}
+
+// procNames помнит полные имена процессов, чтобы не запускать ps каждую секунду.
+var procNames struct {
+	mu sync.Mutex
+	m  map[procID]procName
+}
+
+// В ключе есть имя от nettop: PID может достаться другой программе.
+type procID struct {
+	pid   int
+	short string
+}
+
+type procName struct{ name, app string }
+
+func nameProcesses(ctx context.Context, conns []Connection) {
+	p := &procNames
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, c := range conns {
+		if _, ok := p.m[procID{c.PID, c.Process}]; ok {
+			continue
+		}
+		// Появился новый процесс: перечитываем всех, закрытые забываются.
+		paths := readProcessPaths(ctx)
+		p.m = map[procID]procName{}
+		for _, c := range conns {
+			n := procName{c.Process, c.Process}
+			if path, ok := paths[c.PID]; ok {
+				n.name = filepath.Base(path)
+				if n.app = appName(path); n.app == "" {
+					n.app = n.name
+				}
+			}
+			p.m[procID{c.PID, c.Process}] = n
+		}
+		break
+	}
+	for i := range conns {
+		n := p.m[procID{conns[i].PID, conns[i].Process}]
+		conns[i].Process, conns[i].App = n.name, n.app
+	}
 }
 
 func parseNettopConns(raw []byte) ([]Connection, error) {

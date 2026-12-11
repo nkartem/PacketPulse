@@ -23,6 +23,7 @@ type Device struct {
 	Permanent bool   `json:"permanent"`
 	Expire    string `json:"expire,omitempty"`
 
+	Custom    string      `json:"custom,omitempty"`  // имя, которое дал пользователь
 	Name      string      `json:"name,omitempty"`    // имя из mDNS (iPhone-Ivan.local)
 	Online    bool        `json:"online"`            // есть в ARP-таблице или был слышен недавно
 	New       bool        `json:"new"`               // появилось недавно

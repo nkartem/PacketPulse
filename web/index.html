@@ -17,9 +17,13 @@
       <button data-tab="wifi">Wi-Fi</button>
       <button data-tab="computer">Компьютер</button>
       <button data-tab="firewall">Фаервол</button>
+      <button data-tab="history">История</button>
+      <button data-tab="journal">Журнал</button>
+      <button data-tab="quality">Связь</button>
     </nav>
     <div class="head-right">
       <div class="host" id="host">подключение…</div>
+      <button class="bell" id="bell" title="Уведомления" aria-label="Уведомления">🔔<span id="bellCount" hidden></span></button>
       <button class="lang" id="lang"></button>
     </div>
   </header>
@@ -41,6 +45,44 @@
     <!-- Фаервол -->
     <section class="tab" id="tab-firewall">
       <div id="firewall"></div>
+    </section>
+
+    <!-- История трафика -->
+    <section class="tab" id="tab-history">
+      <div class="section-head">
+        <h2>История трафика</h2>
+        <div class="controls">
+          <button class="btn2" id="histCSV" title="Скачать таблицу за выбранный отрезок">⤓ CSV</button>
+          <div class="tabs seg" id="histRange">
+            <button data-range="hour">Час</button><button data-range="day">День</button><button data-range="week">Неделя</button>
+          </div>
+        </div>
+      </div>
+      <div id="history"></div>
+    </section>
+
+    <!-- Журнал соединений -->
+    <section class="tab" id="tab-journal">
+      <div class="section-head">
+        <h2>Журнал соединений <span class="muted small">· хранится 7 дней, вместе с уже закрытыми</span></h2>
+        <div class="controls">
+          <input type="search" id="jourSearch" placeholder="Программа, сайт или адрес">
+          <button class="btn2" id="jourCSV" title="Скачать все записи журнала, которые подходят под поиск">⤓ CSV</button>
+          <button class="btn2" id="allPcap" title="Скачать последние перехваченные пакеты всех программ для Wireshark. В файле будет содержимое пакетов: не отправляйте его незнакомым">⤓ Пакеты .pcapng</button>
+        </div>
+      </div>
+      <div id="journal"></div>
+    </section>
+
+    <!-- Качество связи -->
+    <section class="tab" id="tab-quality">
+      <div class="section-head">
+        <h2>Качество связи</h2>
+        <div class="tabs seg" id="qualRange">
+          <button data-range="hour">Час</button><button data-range="day">День</button><button data-range="week">Неделя</button>
+        </div>
+      </div>
+      <div id="quality"></div>
     </section>
 
     <!-- Компьютер: сетевые карты и программы -->
@@ -84,5 +126,7 @@
   <script src="common.js"></script>
   <script src="app.js"></script>
   <script src="lan.js"></script>
+  <script src="history.js"></script>
+  <script src="quality.js"></script>
 </body>
 </html>

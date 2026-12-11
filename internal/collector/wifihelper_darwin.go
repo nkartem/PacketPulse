@@ -36,6 +36,9 @@ type helperOut struct {
 	Error     string      `json:"error"`
 }
 
+// DataDir это папка, где лежит история, если не указать другую.
+func DataDir() string { return helperDir() }
+
 // helperDir это папка помощника в домашней папке того, кто запустил агента.
 func helperDir() string {
 	home := ""
@@ -60,7 +63,8 @@ func applyHelper(info *WiFiInfo) {
 	// Просим помощника отсканировать эфир (он смотрит на время изменения файла).
 	now := time.Now()
 	if err := os.Chtimes(filepath.Join(dir, "wifi-request"), now, now); err != nil {
-		if f, err := os.Create(filepath.Join(dir, "wifi-request")); err == nil {
+		// O_EXCL не идёт по ссылкам: агент может работать от root, а папка принадлежит пользователю.
+		if f, err := os.OpenFile(filepath.Join(dir, "wifi-request"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644); err == nil {
 			f.Close()
 		}
 	}

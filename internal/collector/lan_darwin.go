@@ -86,11 +86,12 @@ func (c *Collector) LAN() LANInfo {
 	info.Devices = mergeLAN(info.Devices, inARP, pfx, snap.Network.Gateway)
 	for i := range info.Devices {
 		d := &info.Devices[i]
+		d.Custom = c.deviceName(d.MAC)
 		if d.Vendor == "" {
 			d.Vendor = vendorOf(d.MAC)
 		}
 		if d.Hostname == "" {
-			d.Hostname = c.reverseDNS(d.IP)
+			d.Hostname = c.ReverseDNS(d.IP)
 		}
 		if d.Online {
 			info.Online++
