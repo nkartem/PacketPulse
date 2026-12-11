@@ -94,6 +94,7 @@ func (c *Collector) LAN() LANInfo {
 			d.Hostname = c.ReverseDNS(d.IP)
 		}
 		d.FP = fingerprintOf(d.MAC)
+		applyDevID(d) // то, что выведено по трафику устройства (если есть)
 		if d.Online {
 			info.Online++
 		}

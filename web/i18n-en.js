@@ -5,6 +5,21 @@
 // Новую строку интерфейса добавьте сюда, иначе в английском режиме она
 // останется на русском.
 const I18N_EN = {
+  "Смотрим трафик:": "Showing traffic for:",
+  "Адресаты этого устройства сохраняются в базе 7 дней (как журнал) и копятся, пока включён «Смотреть трафик».": "This device's destinations are kept in the database for 7 days (like the log) and accumulate while «Watch traffic» is on.",
+  "По этому устройству пока нет сохранённого трафика. Откройте его окно и включите «Смотреть трафик», тогда адресаты запишутся сюда.": "There is no saved traffic for this device yet. Open its window and turn on «Watch traffic», and its destinations will be recorded here.",
+  "У устройства случайный (частный) MAC-адрес, по нему производителя не узнать, а открытых сервисов нет. Включите «Смотреть трафик» ниже — тип и бренд часто видно по доменам, к которым оно ходит.": "The device has a random (private) MAC address, so the vendor can't be read from it, and it has no open services. Turn on «Watch traffic» below — the type and brand are often visible from the domains it talks to.",
+  "по трафику:": "from traffic:",
+  "по трафику": "from traffic",
+  "домены HeyTap/ColorOS": "HeyTap/ColorOS domains",
+  "домены Samsung": "Samsung domains",
+  "домены Xiaomi": "Xiaomi domains",
+  "домены Huawei": "Huawei domains",
+  "домены vivo": "vivo domains",
+  "домены Apple": "Apple domains",
+  "домены Windows": "Windows domains",
+  "сервисы Google/Android": "Google/Android services",
+  "MAC случайный — по нему производителя не узнать, поэтому смотрим на трафик": "MAC is random — the vendor can't be read from it, so we look at the traffic",
   "Анализ": "Analysis",
   "Анализ трафика": "Traffic analysis",
   "куда ходит этот Mac и что из этого необычно": "where this Mac goes and what of it is unusual",

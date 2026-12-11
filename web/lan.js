@@ -275,9 +275,13 @@ function passportPanel(d) {
     ["Модель", fp.model || ""],
     ["Имена", (fp.names || []).map(esc).join(", ")],
   ].filter((r) => r[1]);
+  const randHint = d.randomMac && !fp.type
+    ? `<div class="muted small" style="margin-top:8px">У устройства случайный (частный) MAC-адрес, по нему производителя не узнать, а открытых сервисов нет. Включите «Смотреть трафик» ниже — тип и бренд часто видно по доменам, к которым оно ходит.</div>`
+    : "";
   return `<div class="panel pass"><h3>Что это за устройство</h3>
     ${kv(rows)}
     ${svc ? `<div class="label muted small" style="margin-top:10px">Открытые сервисы</div><div class="chips">${svc}</div>` : `<div class="muted small" style="margin-top:8px">Открытых сетевых сервисов не нашли.</div>`}
+    ${randHint}
     ${(fp.why || []).length ? `<div class="muted small" style="margin-top:10px">Как определили: ${fp.why.map(esc).join("; ")}.</div>` : ""}
     ${fp.probed ? `<div class="muted small">Проверено ${agoSpan(fp.probed)}.</div>` : ""}</div>`;
 }

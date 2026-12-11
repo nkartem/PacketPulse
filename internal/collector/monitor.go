@@ -29,6 +29,7 @@ type Monitor struct {
 
 // NewMonitor. lanScan разрешает самому искать устройства в сети.
 func NewMonitor(c *Collector, st *store.Store, lanScan bool) *Monitor {
+	watchStore = st // база для записи перехвата трафика устройств
 	return &Monitor{c: c, st: st, lanScan: lanScan}
 }
 

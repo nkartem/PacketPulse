@@ -48,6 +48,15 @@ CREATE TABLE IF NOT EXISTS quality (
 	minute INTEGER NOT NULL, target TEXT NOT NULL,
 	sent INTEGER NOT NULL, lost INTEGER NOT NULL, sum_ms REAL NOT NULL, max_ms REAL NOT NULL,
 	PRIMARY KEY (minute, target)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS devflow (
+	mac TEXT NOT NULL, raddr TEXT NOT NULL, rport TEXT NOT NULL, proto TEXT NOT NULL,
+	site TEXT NOT NULL, rx INTEGER NOT NULL, tx INTEGER NOT NULL, pkts INTEGER NOT NULL,
+	first INTEGER NOT NULL, last INTEGER NOT NULL,
+	PRIMARY KEY (mac, raddr, rport)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS devflow_last ON devflow (last);
+CREATE TABLE IF NOT EXISTS devid (
+	mac TEXT PRIMARY KEY, type TEXT NOT NULL, os TEXT NOT NULL, brand TEXT NOT NULL,
+	why TEXT NOT NULL, updated INTEGER NOT NULL) WITHOUT ROWID;
 UPDATE conns SET open = 0 WHERE open = 1;`
 
 type Store struct{ db *sql.DB }
@@ -556,6 +565,8 @@ func (s *Store) Prune(now time.Time) error {
 	for q, keep := range map[string]time.Duration{
 		`DELETE FROM traffic WHERE minute < ?`: keepTraffic,
 		`DELETE FROM conns WHERE last < ?`:     keepConns,
+		`DELETE FROM devflow WHERE last < ?`:   keepConns,
+		`DELETE FROM devid WHERE updated < ?`:  keepConns,
 		`DELETE FROM events WHERE time < ?`:    keepEvents,
 		`DELETE FROM quality WHERE minute < ?`: keepQuality,
 	} {
@@ -618,4 +629,132 @@ func (s *Store) AnalyzeFlows(now time.Time, r Range) ([]Flow, error) {
 		res = append(res, f)
 	}
 	return res, rows.Err()
+}
+
+// ---------- трафик отдельных устройств (перехват «Смотреть трафик») ----------
+
+// DevFlow это один адресат чужого устройства за время перехвата.
+type DevFlow struct {
+	Addr, Port, Proto, Site string
+	Rx, Tx, Packets         uint64
+	First, Last             time.Time
+}
+
+// SaveDevFlows сохраняет адресатов устройства mac, накапливая счётчики. Данные
+// хранятся столько же, сколько журнал (7 дней), и потом удаляются Prune.
+func (s *Store) SaveDevFlows(mac string, flows []DevFlow) error {
+	if mac == "" || len(flows) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, f := range flows {
+		if _, err := tx.Exec(`INSERT INTO devflow (mac,raddr,rport,proto,site,rx,tx,pkts,first,last)
+			VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
+			ON CONFLICT(mac,raddr,rport) DO UPDATE SET
+				rx=rx+?6, tx=tx+?7, pkts=pkts+?8, last=max(last,?10),
+				site=CASE WHEN ?5<>'' THEN ?5 ELSE site END,
+				proto=CASE WHEN ?4<>'' THEN ?4 ELSE proto END`,
+			mac, f.Addr, f.Port, f.Proto, f.Site, f.Rx, f.Tx, f.Packets, f.First.Unix(), f.Last.Unix()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// AnalyzeDeviceFlows отдаёт сохранённые адресаты устройства mac за отрезок, в том
+// же виде, что AnalyzeFlows для самого Mac; FirstEver — когда адресат впервые
+// встретился у этого устройства.
+func (s *Store) AnalyzeDeviceFlows(mac string, now time.Time, r Range) ([]Flow, error) {
+	start := r.Start(now)
+	first := map[string]int64{}
+	if rows, err := s.db.Query(`SELECT raddr, MIN(first) FROM devflow WHERE mac = ? GROUP BY raddr`, mac); err == nil {
+		for rows.Next() {
+			var a string
+			var f int64
+			if rows.Scan(&a, &f) == nil {
+				first[a] = f
+			}
+		}
+		rows.Close()
+	}
+	rows, err := s.db.Query(`SELECT raddr, rport, proto, site, rx, tx, pkts, first, last
+		FROM devflow WHERE mac = ?1 AND last >= ?2
+		ORDER BY rx+tx DESC LIMIT 400`, mac, start)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var res []Flow
+	for rows.Next() {
+		var f Flow
+		var fi, la int64
+		var pkts uint64 // у чужого устройства считаем пакеты, а не соединения:
+		if err := rows.Scan(&f.Addr, &f.Port, &f.Proto, &f.Site, &f.Rx, &f.Tx, &pkts, &fi, &la); err != nil {
+			return nil, err
+		}
+		// f.Count (число соединений) оставляем 0: признак «частые соединения»
+		// для чужого устройства недоступен, его не применяем.
+		f.First, f.Last = time.Unix(fi, 0), time.Unix(la, 0)
+		if fe, ok := first[f.Addr]; ok {
+			f.FirstEver = time.Unix(fe, 0)
+		}
+		res = append(res, f)
+	}
+	return res, rows.Err()
+}
+
+// DevicesWithFlows возвращает MAC-адреса, по которым есть сохранённый трафик.
+func (s *Store) DevicesWithFlows() ([]string, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT mac FROM devflow ORDER BY mac`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var macs []string
+	for rows.Next() {
+		var m string
+		if rows.Scan(&m) == nil {
+			macs = append(macs, m)
+		}
+	}
+	return macs, rows.Err()
+}
+
+// DevIdent это тип/ОС/бренд устройства, выведенные из его трафика.
+type DevIdent struct {
+	Type, OS, Brand string
+	Why             []string
+	Updated         time.Time
+}
+
+// SaveDevID сохраняет выведенную по трафику опознавалку устройства.
+func (s *Store) SaveDevID(mac, typ, os, brand string, why string, now time.Time) error {
+	if mac == "" {
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO devid (mac,type,os,brand,why,updated) VALUES (?1,?2,?3,?4,?5,?6)
+		ON CONFLICT(mac) DO UPDATE SET type=?2, os=?3, brand=?4, why=?5, updated=?6`,
+		mac, typ, os, brand, why, now.Unix())
+	return err
+}
+
+// DevID читает сохранённую опознавалку устройства; why разделён символом '|'.
+func (s *Store) DevID(mac string) (DevIdent, bool) {
+	var d DevIdent
+	var why string
+	var upd int64
+	err := s.db.QueryRow(`SELECT type, os, brand, why, updated FROM devid WHERE mac = ?`, mac).
+		Scan(&d.Type, &d.OS, &d.Brand, &why, &upd)
+	if err != nil {
+		return DevIdent{}, false
+	}
+	if why != "" {
+		d.Why = strings.Split(why, "|")
+	}
+	d.Updated = time.Unix(upd, 0)
+	return d, true
 }
