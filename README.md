@@ -46,6 +46,12 @@ In the app window:
 - the **connection state** (Established, etc.) has a tooltip explaining it;
 - clicking the **number of incoming or outgoing packets** shows every captured packet: time, from and to, size, TCP flags, sequence numbers, window, TTL, which site the connection goes to (SNI from TLS), DNS queries and answers, and the first bytes in hex. This needs administrator rights for the agent (see below).
 
+### Device passport and watching its traffic
+
+While the map tab is open, the agent builds a "passport" for each device: it gently probes a few common TCP ports, listens for UPnP/SSDP, and asks for the NetBIOS name. From the open services, the vendor and the replies it infers the device **type** (phone, computer, printer, camera, speaker, router…), the **operating system** and the model — and the device window explains which clue each came from. A quiet device (modern phones usually open nothing) is honestly shown as "type unknown".
+
+The device window has a **"Watch traffic"** button — a manual, clearly warned way to see where another device goes (the agent must run under `sudo`). Such traffic is normally invisible; on the button the Mac briefly becomes a **middleman** between the device and the router (ARP) and shows the destinations: IP, site names (SNI and DNS), services and volume. This is intrusive: the device may have brief connection drops, and it only works on your home network. ARP is restored on stop, the watch turns itself off after 10 minutes, and if the agent is stopped (Ctrl-C, terminal closed) ARP is restored on the termination signal.
+
 ### Wi-Fi network names (SSID and BSSID)
 
 Since macOS 14.4 the system shows Wi-Fi names and access point addresses only to apps with Location access; everyone else gets `<redacted>`. The agent runs in the Terminal and cannot get that access, so the names come from a small helper, **PacketPulse Wi-Fi** (`helper/wifi`, written in Swift, with no window or Dock icon). It asks for Location access, scans the air with CoreWLAN and writes the result to `~/Library/Application Support/PacketPulse/wifi.json`, and the agent reads that file. Your location is not used, and the helper scans only while the agent asks for it, at most once every 10 seconds.
@@ -73,6 +79,10 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
 - **Site names** in connections and in the log are read from the start of the TLS connection (SNI) and from DNS answers. This needs `make agent-sudo`; without it only reverse DNS is available. Names appear for connections opened after the agent started. If an app encrypts DNS and SNI, there is no name.
 
 The database shows which sites your apps opened, so the file is readable only by you (mode 0600) and never goes into git. The log is kept for 7 days, history and events for 31 days. To erase everything, stop the agent and delete the `packetpulse.db*` files in `~/Library/Application Support/PacketPulse` (after `make install-agent-sudo` they are in `/Library/Application Support/PacketPulse`). Your custom device names are erased along with the history.
+
+### Traffic analysis
+
+The **"Analysis"** tab looks at the Mac's own connections over an hour, a day or a week and labels each destination **normal**, **needs attention** or **suspicious**, with a plain reason: a new destination, an unusual or unsafe port, a large upload, or frequent repeated connections. Alongside are charts of apps by volume and which countries traffic goes to (country and network come from ASN lookups for the larger internet destinations). It is a hint, not a verdict: you can see why a flow is labeled that way.
 
 ### Connection quality
 
