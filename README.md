@@ -52,6 +52,8 @@ While the map tab is open, the agent builds a "passport" for each device: it gen
 
 The device window has a **"Watch traffic"** button — a manual, clearly warned way to see where another device goes (the agent must run under `sudo`). Such traffic is normally invisible; on the button the Mac briefly becomes a **middleman** between the device and the router (ARP) and shows the destinations: IP, site names (SNI and DNS), services and volume. This is intrusive: the device may have brief connection drops, and it only works on your home network. ARP is restored on stop, the watch turns itself off after 10 minutes, and if the agent is stopped (Ctrl-C, terminal closed) ARP is restored on the termination signal.
 
+While the watch is on, the device's destinations are **saved to the database** (a table like the journal, the same 7 days), and from the domains it talks to the agent infers the **type, OS and brand** even for a device with a randomized MAC and no open ports: HeyTap/ColorOS → OPPO/Realme/OnePlus, Samsung, Xiaomi, Huawei, Apple domains, Google/Android services, Windows. This shows in the device passport with the reason.
+
 ### Wi-Fi network names (SSID and BSSID)
 
 Since macOS 14.4 the system shows Wi-Fi names and access point addresses only to apps with Location access; everyone else gets `<redacted>`. The agent runs in the Terminal and cannot get that access, so the names come from a small helper, **PacketPulse Wi-Fi** (`helper/wifi`, written in Swift, with no window or Dock icon). It asks for Location access, scans the air with CoreWLAN and writes the result to `~/Library/Application Support/PacketPulse/wifi.json`, and the agent reads that file. Your location is not used, and the helper scans only while the agent asks for it, at most once every 10 seconds.
@@ -82,7 +84,7 @@ The database shows which sites your apps opened, so the file is readable only by
 
 ### Traffic analysis
 
-The **"Analysis"** tab looks at the Mac's own connections over an hour, a day or a week and labels each destination **normal**, **needs attention** or **suspicious**, with a plain reason: a new destination, an unusual or unsafe port, a large upload, or frequent repeated connections. Alongside are charts of apps by volume and which countries traffic goes to (country and network come from ASN lookups for the larger internet destinations). It is a hint, not a verdict: you can see why a flow is labeled that way.
+The **"Analysis"** tab looks at the Mac's own connections over an hour, a day or a week and labels each destination **normal**, **needs attention** or **suspicious**, with a plain reason: a new destination, an unusual or unsafe port, a large upload, or frequent repeated connections. Alongside are charts of apps by volume and which countries traffic goes to (country and network come from ASN lookups for the larger internet destinations). At the top you can pick a **device**: not only the Mac itself, but any device whose destinations have already been saved through "Watch traffic". It is a hint, not a verdict: you can see why a flow is labeled that way.
 
 ### Connection quality
 
