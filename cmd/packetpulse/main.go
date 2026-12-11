@@ -23,6 +23,7 @@ import (
 	packetpulse "github.com/nkartem/PacketPulse"
 	"github.com/nkartem/PacketPulse/internal/collector"
 	"github.com/nkartem/PacketPulse/internal/server"
+	"github.com/nkartem/PacketPulse/internal/store"
 )
 
 func main() {
@@ -31,6 +32,8 @@ func main() {
 	agent := flag.String("agent", env("PP_AGENT_URL", "http://host.docker.internal:9100"), "адрес агента (для режима ui)")
 	interval := flag.Duration("interval", 2*time.Second, "как часто делать замер (для режима agent)")
 	envFile := flag.String("env-file", "", "файл с PP_TOKEN (по умолчанию токен берётся из окружения)")
+	dbFile := flag.String("db", env("PP_DB", "data/packetpulse.db"), "файл с историей (для режима agent)")
+	lanScan := flag.Bool("lan-scan", true, "искать новые устройства в фоне (для режима agent)")
 	flag.Parse()
 
 	token, err := readToken(*envFile)
@@ -38,11 +41,12 @@ func main() {
 		log.Fatalf("токен: %v", err)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP) // SIGHUP: закрыли окно терминала
 	defer stop()
 
 	static := packetpulse.WebFS()
 	var handler http.Handler
+	finish := func() {} // дождаться записи истории перед выходом
 
 	switch *mode {
 	case "agent":
@@ -52,7 +56,22 @@ func main() {
 		collector.StartCapture()
 		c := collector.New(*interval)
 		go c.Run(ctx)
-		handler = server.NewAgent(c, static, token)
+		st, err := store.Open(*dbFile)
+		if err != nil {
+			log.Printf("история и уведомления выключены: %v", err)
+		} else {
+			done := make(chan struct{})
+			go func() {
+				collector.NewMonitor(c, st, *lanScan).Run(ctx)
+				close(done)
+			}()
+			finish = func() {
+				stop()
+				<-done
+				st.Close()
+			}
+		}
+		handler = server.NewAgent(c, st, static, token)
 		if token == "" {
 			log.Print("внимание: PP_TOKEN не задан, API доступен любой программе на этом компьютере")
 		} else {
@@ -81,7 +100,9 @@ func main() {
 	}()
 
 	log.Printf("PacketPulse (%s) слушает http://%s", *mode, *listen)
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	err = srv.ListenAndServe()
+	finish()
+	if err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 }

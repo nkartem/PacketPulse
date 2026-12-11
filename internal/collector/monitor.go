@@ -1,0 +1,179 @@
+package collector
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net"
+	"net/netip"
+	"sync"
+	"time"
+
+	"github.com/nkartem/PacketPulse/internal/store"
+)
+
+const (
+	sampleEvery = 500 * time.Millisecond
+	flushEvery  = 10 * time.Second
+	onlineEvery = 10 * time.Second
+	lanEvery    = 20 * time.Second
+)
+
+// Monitor работает всё время, пока запущен агент, даже если страницу никто
+// не смотрит: пишет историю и журнал в базу и следит за событиями.
+type Monitor struct {
+	c       *Collector
+	st      *store.Store
+	lanScan bool
+}
+
+// NewMonitor. lanScan разрешает самому искать устройства в сети.
+func NewMonitor(c *Collector, st *store.Store, lanScan bool) *Monitor {
+	return &Monitor{c: c, st: st, lanScan: lanScan}
+}
+
+// Run возвращается после отмены контекста, когда всё записано.
+func (m *Monitor) Run(ctx context.Context) {
+	var wg sync.WaitGroup
+	wg.Go(func() { m.sample(ctx) })
+	wg.Go(func() {
+		var w netWatch
+		every(ctx, onlineEvery, func() { m.emit(w.observe(online(ctx), time.Now())) })
+	})
+	if lanSupported {
+		wg.Go(func() { m.watchLAN(ctx) })
+	}
+	wg.Go(func() {
+		every(ctx, time.Hour, func() { logErr("очистка истории", m.st.Prune(time.Now())) })
+	})
+	wg.Wait()
+}
+
+// every вызывает f сразу и затем каждые d.
+func every(ctx context.Context, d time.Duration, f func()) {
+	t := time.NewTicker(d)
+	defer t.Stop()
+	for {
+		f()
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func logErr(what string, err error) {
+	if err != nil {
+		log.Printf("%s: %v", what, err)
+	}
+}
+
+// emit сохраняет событие и показывает системное уведомление.
+func (m *Monitor) emit(e *store.Event) {
+	if e == nil {
+		return
+	}
+	logErr("событие", m.st.AddEvent(*e))
+	go notify(e.Title, e.Text)
+}
+
+func (m *Monitor) sample(ctx context.Context) {
+	s, up := newSampler(), newUploadWatch()
+	lastFlush, lastErr := time.Now(), ""
+	flush := func(now time.Time) {
+		s.addShort(takeFinishedFlows(now))
+		traffic, conns := s.take(now)
+		if len(traffic) > 0 {
+			logErr("история трафика", m.st.AddTraffic(traffic))
+		}
+		if len(conns) > 0 {
+			logErr("журнал соединений", m.st.SaveConns(conns))
+		}
+		up.add(traffic)
+		for _, e := range up.check(now, func(app string) float64 {
+			v, err := m.st.TypicalUpload(app, now)
+			logErr("обычная отправка", err)
+			return v
+		}) {
+			m.emit(&e)
+		}
+	}
+	every(ctx, sampleEvery, func() {
+		conns, err := readAllConnections()
+		if errors.Is(err, ErrNotSupported) {
+			return
+		}
+		now := time.Now()
+		if err == nil {
+			s.add(now, conns)
+			lastErr = ""
+		} else if err.Error() != lastErr { // одну и ту же ошибку пишем один раз
+			lastErr = err.Error()
+			log.Printf("замер соединений: %v", err)
+		}
+		if now.Sub(lastFlush) >= flushEvery {
+			lastFlush = now
+			flush(now)
+		}
+	})
+	flush(time.Now())
+}
+
+// onlineAddrs: серверы, по которым проверяем связь.
+var onlineAddrs = []string{"1.1.1.1:443", "8.8.8.8:443"}
+
+// online проверяет связь: достаточно, чтобы ответил один из адресов.
+func online(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	res := make(chan bool, len(onlineAddrs))
+	for _, a := range onlineAddrs {
+		go func() {
+			conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", a)
+			if err == nil {
+				conn.Close()
+			}
+			res <- err == nil
+		}()
+	}
+	for range onlineAddrs {
+		if <-res {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Monitor) watchLAN(ctx context.Context) {
+	w := deviceWatch{st: m.st}
+	current := ""
+	every(ctx, lanEvery, func() {
+		lan := m.c.LAN()
+		id := networkID(lan)
+		if id == "" {
+			return
+		}
+		if current != "" && id != current {
+			resetLAN() // другая сеть: прежние устройства к ней не относятся
+			current = id
+			return
+		}
+		current = id
+		// Большие сети (офис, отель) сами не опрашиваем.
+		p, err := netip.ParsePrefix(lan.Subnet)
+		if m.lanScan && err == nil && p.Bits() >= 24 {
+			if wantAutoScan() {
+				m.c.ScanLAN()
+			}
+			if lan.LastScan == nil {
+				return // ждём первый поиск, чтобы запомнить всех сразу
+			}
+		}
+		events, err := w.check(time.Now(), lan)
+		logErr("устройства", err)
+		for _, e := range events {
+			m.emit(&e)
+		}
+	})
+}

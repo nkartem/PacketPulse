@@ -27,7 +27,7 @@ import (
 // администратора: агента запускают через sudo (см. README).
 
 const (
-	capSnaplen      = 2048 // сколько байт пакета читаем (чтобы найти имя сайта в TLS)
+	capSnaplen      = 4096 // сколько байт пакета читаем (чтобы найти имя сайта в TLS)
 	capPerFlow      = 200  // последних пакетов на одно соединение
 	capMaxFlows     = 400  // соединений в памяти
 	capHexBytes     = 256  // сколько байт показываем в hex
@@ -67,10 +67,17 @@ type capture struct {
 	local   map[netip.Addr]bool
 	localAt time.Time
 	nextID  uint64
+
+	// имена сайтов, см. sites_darwin.go
+	sites    recent[flowKey]
+	dnsNames recent[netip.Addr]
+	hellos   map[flowKey]*hello
+	flights  map[flowKey]*flight
 }
 
 func newCapture(list func() ([]string, error), open func(string) (packetHandle, error)) *capture {
-	return &capture{list: list, open: open, handles: map[string]packetHandle{}, flows: map[flowKey]*flow{}}
+	return &capture{list: list, open: open, handles: map[string]packetHandle{}, flows: map[flowKey]*flow{},
+		hellos: map[flowKey]*hello{}, flights: map[flowKey]*flight{}}
 }
 
 var (
@@ -261,6 +268,12 @@ func (c *capture) handle(iface string, pkt gopacket.Packet) {
 	isOut, isIn := local[src], local[dst]
 	if !isOut && !isIn {
 		return // чужой или широковещательный пакет
+	}
+
+	if isOut && !isIn {
+		c.observe(iface, outKey, true, pkt)
+	} else if isIn && !isOut {
+		c.observe(iface, inKey, false, pkt)
 	}
 
 	c.nextID++

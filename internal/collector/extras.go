@@ -120,6 +120,7 @@ func (c *Collector) Connections(pids []int) ConnectionsResult {
 		c.ex.connPrev[key] = connSample{t: now, bytesIn: cn.BytesIn, bytesOut: cn.BytesOut}
 		cn.Scope = scopeOf(cn.RemoteAddr)
 		cn.Service = serviceName(cn.Proto, cn.RemotePort, cn.LocalPort)
+		cn.Site, cn.SiteSource = siteName(cn.Proto, cn.LocalAddr, cn.LocalPort, cn.RemoteAddr, cn.RemotePort)
 	}
 	for k, v := range c.ex.connPrev {
 		if now.Sub(v.t) > time.Minute {
@@ -131,7 +132,7 @@ func (c *Collector) Connections(pids []int) ConnectionsResult {
 	for i := range res.Connections {
 		cn := &res.Connections[i]
 		if cn.Scope == "internet" || cn.Scope == "lan" {
-			cn.RemoteHost = c.reverseDNS(cn.RemoteAddr)
+			cn.RemoteHost = c.ReverseDNS(cn.RemoteAddr)
 		}
 	}
 
@@ -145,9 +146,9 @@ func (c *Collector) Connections(pids []int) ConnectionsResult {
 	return res
 }
 
-// reverseDNS отдаёт имя из кеша, а если его нет, ищет в фоне:
+// ReverseDNS отдаёт имя из кеша, а если его нет, ищет в фоне:
 // имя появится при следующем обновлении окна.
-func (c *Collector) reverseDNS(ip string) string {
+func (c *Collector) ReverseDNS(ip string) string {
 	c.ex.mu.Lock()
 	defer c.ex.mu.Unlock()
 	if c.ex.dns == nil {

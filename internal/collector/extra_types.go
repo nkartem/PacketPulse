@@ -83,12 +83,15 @@ type WiFiInfo struct {
 type Connection struct {
 	PID        int     `json:"pid"`
 	Process    string  `json:"process"`
+	App        string  `json:"app,omitempty"`
 	Proto      string  `json:"proto"`
 	LocalAddr  string  `json:"localAddr"`
 	LocalPort  string  `json:"localPort"`
 	RemoteAddr string  `json:"remoteAddr"`
 	RemotePort string  `json:"remotePort"`
 	RemoteHost string  `json:"remoteHost"` // обратный DNS, если удалось
+	Site       string  `json:"site"`       // настоящее имя сайта, если видели (sudo)
+	SiteSource string  `json:"siteSource"` // sni: из этого соединения, dns: по адресу
 	Scope      string  `json:"scope"`      // internet, lan, local, multicast, any
 	Service    string  `json:"service"`
 	Interface  string  `json:"interface"`

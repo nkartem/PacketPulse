@@ -90,7 +90,7 @@ func (c *Collector) LAN() LANInfo {
 			d.Vendor = vendorOf(d.MAC)
 		}
 		if d.Hostname == "" {
-			d.Hostname = c.reverseDNS(d.IP)
+			d.Hostname = c.ReverseDNS(d.IP)
 		}
 		if d.Online {
 			info.Online++

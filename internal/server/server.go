@@ -11,15 +11,17 @@ import (
 	"strings"
 
 	"github.com/nkartem/PacketPulse/internal/collector"
+	"github.com/nkartem/PacketPulse/internal/store"
 )
 
 // NewAgent собирает HTTP-обработчик агента: API с данными и веб-интерфейс.
-// API отвечает только тем, кто знает token.
-func NewAgent(c *collector.Collector, static fs.FS, token string) http.Handler {
+// API отвечает только тем, кто знает token. st может быть nil: без истории.
+func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/snapshot", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.Snapshot())
 	})
+	historyRoutes(mux, c, st)
 	mux.HandleFunc("GET /api/wifi", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.WiFi())
 	})

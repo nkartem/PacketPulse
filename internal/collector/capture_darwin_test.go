@@ -47,7 +47,7 @@ func clientHello(host string) []byte {
 }
 
 func TestCaptureFlowAndTLS(t *testing.T) {
-	c := &capture{flows: map[flowKey]*flow{}}
+	c := newCapture(nil, nil)
 	c.local = map[netip.Addr]bool{netip.MustParseAddr("192.168.1.10"): true}
 	c.localAt = time.Now()
 

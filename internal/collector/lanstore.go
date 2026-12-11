@@ -164,6 +164,14 @@ func scanInfo(info *LANInfo) {
 	info.Passive = captureEnabled()
 }
 
+// resetLAN забывает устройства: Mac подключился к другой сети.
+func resetLAN() {
+	lanMem.mu.Lock()
+	defer lanMem.mu.Unlock()
+	lanMem.devs = map[string]*devRec{}
+	lanMem.scanEnd, lanMem.baseline = time.Time{}, time.Time{}
+}
+
 // wantAutoScan вызывается при каждом запросе списка: если пора, запускает поиск.
 func wantAutoScan() bool {
 	lanMem.mu.Lock()
