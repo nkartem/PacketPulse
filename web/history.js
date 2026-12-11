@@ -211,7 +211,10 @@ $("allPcap").addEventListener("click", (e) => saveFile("api/export/packets", e.t
 
 // ---------- уведомления ----------
 
-const EVENT_ICON = { device: "📱", upload: "⬆️", offline: "🔴", online: "🟢" };
+const EVENT_ICON = {
+  device: `<rect x="6" y="2.500" width="8" height="15" rx="2"/><path d="M9 15h2"/>`, upload: `<path d="M10 16.500v-12M5 9l5-5 5 5"/>`,
+  offline: `<circle cx="10" cy="10" r="7"/><path d="m5 5 10 10"/>`, online: `<circle cx="10" cy="10" r="7"/><path d="m6.800 10.200 2.200 2.200 4.200-4.600"/>`,
+};
 
 async function pollEvents() {
   try {
@@ -227,7 +230,7 @@ $("bell").addEventListener("click", async () => {
   try {
     const d = await getJSON("api/events");
     body.innerHTML = d.events.length ? `<div class="events">${d.events.map((e) => `
-      <div class="event ${e.read ? "" : "unread"}"><span class="event-ico">${EVENT_ICON[e.kind] || "•"}</span>
+      <div class="event ${e.read ? "" : "unread"}"><svg viewBox="0 0 20 20" class="ui-ico event-ico e-${esc(e.kind)}" aria-hidden="true">${EVENT_ICON[e.kind] || ""}</svg>
         <div><div class="event-title">${esc(e.title)}</div><div class="muted">${esc(e.text)}</div></div>
         <span class="muted small">${esc(new Date(e.time).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span></div>`).join("")}</div>`
       : `<div class="empty">Пока ничего не случилось. Здесь появятся новые устройства в сети, необычно большая отправка данных и пропажа интернета.</div>`;

@@ -14,6 +14,15 @@ const fmtRate = (n) => (n > 0 ? fmtBytes(n) + "/s" : "—");
 const fmtNum = (n) => (n || 0).toLocaleString(LOCALE);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+// setHTML меняет содержимое, только если оно другое: так не сбиваются фокус,
+// анимации и выделение. Тексты «5 с назад» обновляются сами и не в счёт.
+function setHTML(el, html) {
+  const key = html.replace(/(data-ago="[^"]*">)[^<]*/g, "$1");
+  if (el._html === key) return;
+  el._html = key;
+  el.innerHTML = html;
+}
+
 async function getJSON(url) {
   const res = await fetch(url, { cache: "no-store" });
   const data = await res.json().catch(() => ({ error: res.statusText }));
@@ -46,7 +55,7 @@ function openModal(title, html, wide) {
   const bg = document.createElement("div");
   bg.className = "modal-backdrop";
   bg.id = "modal";
-  bg.innerHTML = `<div class="modal ${wide ? "wide" : ""}" role="dialog">
+  bg.innerHTML = `<div class="modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true" tabindex="-1">
       <div class="modal-head"><h2></h2><button class="close" title="Закрыть (Esc)">✕</button></div>
       <div class="modal-body"></div>
     </div>`;
@@ -55,12 +64,15 @@ function openModal(title, html, wide) {
   bg.addEventListener("click", (e) => {
     if (e.target === bg || e.target.closest(".modal-head .close")) closeModal();
   });
+  const back = document.activeElement;
+  bg.restore = () => back?.isConnected && back.focus();
   document.body.appendChild(bg);
+  bg.querySelector(".modal").focus();
   return bg.querySelector(".modal-body");
 }
 function closeModal() {
   const m = $("modal");
-  if (m) m.remove();
+  if (m) { m.remove(); m.restore(); }
   if (typeof onModalClose === "function") onModalClose();
 }
 const modalBody = () => document.querySelector("#modal .modal-body");
