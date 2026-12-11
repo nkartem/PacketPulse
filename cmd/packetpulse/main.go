@@ -10,11 +10,13 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -28,7 +30,13 @@ func main() {
 	listen := flag.String("listen", "", "адрес для HTTP (по умолчанию agent: 127.0.0.1:9100, ui: :8080)")
 	agent := flag.String("agent", env("PP_AGENT_URL", "http://host.docker.internal:9100"), "адрес агента (для режима ui)")
 	interval := flag.Duration("interval", 2*time.Second, "как часто делать замер (для режима agent)")
+	envFile := flag.String("env-file", "", "файл с PP_TOKEN (по умолчанию токен берётся из окружения)")
 	flag.Parse()
+
+	token, err := readToken(*envFile)
+	if err != nil {
+		log.Fatalf("токен: %v", err)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -44,7 +52,12 @@ func main() {
 		collector.StartCapture()
 		c := collector.New(*interval)
 		go c.Run(ctx)
-		handler = server.NewAgent(c, static)
+		handler = server.NewAgent(c, static, token)
+		if token == "" {
+			log.Print("внимание: PP_TOKEN не задан, API доступен любой программе на этом компьютере")
+		} else {
+			log.Printf("страница без Docker: http://%s/?token=%s", *listen, token)
+		}
 	case "ui":
 		if *listen == "" {
 			*listen = env("PP_LISTEN", ":8080")
@@ -53,7 +66,7 @@ func main() {
 		if err != nil {
 			log.Fatalf("неверный адрес агента: %v", err)
 		}
-		handler = server.NewUI(u, static)
+		handler = server.NewUI(u, static, token)
 		log.Printf("агент: %s", u)
 	default:
 		log.Fatalf("неизвестный режим %q, нужен agent или ui", *mode)
@@ -71,6 +84,24 @@ func main() {
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
+}
+
+// readToken берёт PP_TOKEN из файла вида .env, а если файл не указан, из
+// окружения. Файл нужен для sudo: он не передаёт переменные окружения.
+func readToken(file string) (string, error) {
+	if file == "" {
+		return os.Getenv("PP_TOKEN"), nil
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	for line := range strings.Lines(string(b)) {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "PP_TOKEN="); ok && v != "" {
+			return v, nil
+		}
+	}
+	return "", fmt.Errorf("в файле %s нет PP_TOKEN", file)
 }
 
 func env(key, def string) string {

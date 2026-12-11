@@ -14,7 +14,8 @@ import (
 )
 
 // NewAgent собирает HTTP-обработчик агента: API с данными и веб-интерфейс.
-func NewAgent(c *collector.Collector, static fs.FS) http.Handler {
+// API отвечает только тем, кто знает token.
+func NewAgent(c *collector.Collector, static fs.FS, token string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/snapshot", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.Snapshot())
@@ -78,19 +79,24 @@ func NewAgent(c *collector.Collector, static fs.FS) http.Handler {
 		w.Write([]byte("ok"))
 	})
 	mux.Handle("/", http.FileServerFS(static))
-	return mux
+	return guardHost(guardToken(mux, token))
 }
 
 // NewUI собирает обработчик для Docker-контейнера: отдаёт веб-интерфейс,
-// а запросы /api/* проксирует агенту, который работает на хосте.
-func NewUI(agentURL *url.URL, static fs.FS) http.Handler {
-	proxy := httputil.NewSingleHostReverseProxy(agentURL)
-	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusBadGateway)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "агент недоступен по адресу " + agentURL.String() + ": " + err.Error(),
-		})
+// а запросы /api/* проксирует агенту, который работает на хосте, и
+// подписывает их токеном.
+func NewUI(agentURL *url.URL, static fs.FS, token string) http.Handler {
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(agentURL)
+			r.Out.Header.Del("Authorization")
+			if token != "" {
+				r.Out.Header.Set("Authorization", "Bearer "+token)
+			}
+		},
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			writeError(w, http.StatusBadGateway, "агент недоступен по адресу "+agentURL.String()+": "+err.Error())
+		},
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/api/", proxy)
@@ -98,7 +104,14 @@ func NewUI(agentURL *url.URL, static fs.FS) http.Handler {
 		w.Write([]byte("ok"))
 	})
 	mux.Handle("/", http.FileServerFS(static))
-	return mux
+	return guardHost(mux)
+}
+
+func writeError(w http.ResponseWriter, code int, msg string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
