@@ -14,6 +14,8 @@ import (
 type Collector struct {
 	interval time.Duration
 
+	ready chan struct{} // закрыт, когда готов первый замер
+
 	mu       sync.RWMutex
 	snapshot Snapshot
 
@@ -25,12 +27,13 @@ type Collector struct {
 }
 
 func New(interval time.Duration) *Collector {
-	return &Collector{interval: interval}
+	return &Collector{interval: interval, ready: make(chan struct{})}
 }
 
 // Run собирает данные, пока не отменят контекст.
 func (c *Collector) Run(ctx context.Context) {
 	c.collect()
+	close(c.ready)
 	t := time.NewTicker(c.interval)
 	defer t.Stop()
 	for {
@@ -43,8 +46,10 @@ func (c *Collector) Run(ctx context.Context) {
 	}
 }
 
-// Snapshot возвращает последний замер.
+// Snapshot возвращает последний замер. Сразу после запуска ждёт первый:
+// иначе страница получила бы пустой снимок без сетевых карт.
 func (c *Collector) Snapshot() Snapshot {
+	<-c.ready
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.snapshot
