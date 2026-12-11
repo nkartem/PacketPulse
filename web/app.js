@@ -18,7 +18,7 @@ const hidden = (v) => !v || v === "<redacted>";
 // ---------- вкладки ----------
 
 function setTab(tab) {
-  if (!["scheme", "wifi", "computer", "firewall"].includes(tab)) tab = "scheme";
+  if (!["scheme", "wifi", "computer", "firewall", "history", "journal"].includes(tab)) tab = "scheme";
   state.tab = tab;
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
@@ -27,6 +27,8 @@ function setTab(tab) {
   if (tab === "scheme" || tab === "wifi") pollWiFi(true);
   if (tab === "scheme") { pollExtras(); pollLAN(); }
   if (tab === "firewall") loadFirewall();
+  if (tab === "history") { renderHistory(); pollHistory(); }
+  if (tab === "journal") { renderJournal(); pollJournal(); }
 }
 
 // ---------- загрузка данных ----------
@@ -734,7 +736,7 @@ $("ifaces").addEventListener("keydown", (e) => {
 });
 for (const id of ["showDown", "groupApp", "onlyActive"]) $(id).addEventListener("change", render);
 $("filter").addEventListener("input", render);
-window.addEventListener("resize", render);
+window.addEventListener("resize", () => { render(); if (state.tab === "history") renderHistory(); });
 
 // lan.js подключается после app.js: стартуем, когда загружены все скрипты.
 document.addEventListener("DOMContentLoaded", () => {

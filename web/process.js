@@ -53,6 +53,15 @@ function showBanner(text, err, html) {
 
 // ---------- отрисовка ----------
 
+const SITE_HINT = { sni: "Имя сайта из начала этого соединения (SNI)", dns: "Имя, которое запрашивали в DNS для этого адреса" };
+
+// Настоящее имя сайта, если агент его видел, иначе обратный DNS.
+function siteCell(c) {
+  if (!c.site) return c.remoteHost ? `<div title="Техническое имя сервера (обратный DNS)">${esc(c.remoteHost)}</div>` : "";
+  return `<div class="site" title="${esc(SITE_HINT[c.siteSource] || "")}">${esc(c.site)}</div>
+    ${c.remoteHost && c.remoteHost !== c.site ? `<div class="muted small">${esc(c.remoteHost)}</div>` : ""}`;
+}
+
 function render() {
   const conns = st.conns;
   if (st.error && !conns.length) {
@@ -63,9 +72,9 @@ function render() {
   const dest = new Map();
   for (const c of conns) {
     if (c.scope === "any") continue;
-    const e = dest.get(c.remoteAddr) || { addr: c.remoteAddr, host: c.remoteHost, scope: c.scope, bytesIn: 0, bytesOut: 0, rx: 0, tx: 0, n: 0, services: new Set() };
+    const e = dest.get(c.remoteAddr) || { addr: c.remoteAddr, host: c.site || c.remoteHost, scope: c.scope, bytesIn: 0, bytesOut: 0, rx: 0, tx: 0, n: 0, services: new Set() };
     e.bytesIn += c.bytesIn; e.bytesOut += c.bytesOut; e.rx += c.rxBps; e.tx += c.txBps; e.n++;
-    if (c.remoteHost) e.host = c.remoteHost;
+    if (c.site || c.remoteHost) e.host = c.site || c.remoteHost;
     if (c.service) e.services.add(c.service);
     dest.set(c.remoteAddr, e);
   }
@@ -94,7 +103,7 @@ function render() {
 
   $("conns").innerHTML = conns.map((c, i) => `<tr>
     <td>${esc(c.proto.toUpperCase())}</td>
-    <td>${c.remoteHost ? `<div>${esc(c.remoteHost)}</div>` : ""}<span class="mono">${ipLink(c.remoteAddr)}${c.remotePort && c.remotePort !== "*" ? ":" + esc(c.remotePort) : ""}</span> ${scope(c.scope)}</td>
+    <td>${siteCell(c)}<span class="mono">${ipLink(c.remoteAddr)}${c.remotePort && c.remotePort !== "*" ? ":" + esc(c.remotePort) : ""}</span> ${scope(c.scope)}</td>
     <td>${esc(c.service || "")}</td>
     <td class="mono">${esc(c.localAddr)}:${esc(c.localPort)}</td>
     <td>${esc(c.interface || "")}</td>
