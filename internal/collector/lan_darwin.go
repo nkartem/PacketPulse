@@ -93,6 +93,7 @@ func (c *Collector) LAN() LANInfo {
 		if d.Hostname == "" {
 			d.Hostname = c.ReverseDNS(d.IP)
 		}
+		d.FP = fingerprintOf(d.MAC)
 		if d.Online {
 			info.Online++
 		}
@@ -116,7 +117,9 @@ func (c *Collector) LANAuto() LANInfo {
 	if wantAutoScan() {
 		c.ScanLAN()
 	}
-	return c.LAN()
+	info := c.LAN()
+	go c.FingerprintLAN(info.Devices) // в фоне опрашиваем устройства, у которых паспорт устарел
+	return info
 }
 
 // readARPTable читает ARP-таблицу прямо из ядра (sysctl NET_RT_FLAGS).
