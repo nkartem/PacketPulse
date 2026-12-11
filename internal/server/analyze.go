@@ -1,0 +1,202 @@
+package server
+
+import (
+	"net/http"
+	"net/netip"
+	"sort"
+	"strconv"
+	"time"
+
+	"github.com/nkartem/PacketPulse/internal/collector"
+	"github.com/nkartem/PacketPulse/internal/store"
+)
+
+// Разбор трафика этого Mac: берём соединения за отрезок, помечаем каждый поток
+// как обычный / требующий внимания / подозрительный с понятными причинами и
+// собираем сводки для графиков. Правила простые и объяснимые, без «магии».
+
+type reason struct {
+	Code string `json:"code"`
+	Text string `json:"text"`
+}
+
+type flowView struct {
+	App     string   `json:"app"`
+	Host    string   `json:"host,omitempty"`
+	Addr    string   `json:"addr"`
+	Port    string   `json:"port"`
+	Proto   string   `json:"proto"`
+	Scope   string   `json:"scope"`
+	Country string   `json:"country,omitempty"`
+	ASName  string   `json:"asName,omitempty"`
+	Rx      uint64   `json:"rx"`
+	Tx      uint64   `json:"tx"`
+	Count   int      `json:"count"`
+	Last    int64    `json:"last"`
+	Label   string   `json:"label"` // normal | standard | suspicious
+	Reasons []reason `json:"reasons"`
+}
+
+type nameTotal struct {
+	Name  string `json:"name"`
+	Bytes uint64 `json:"bytes"`
+}
+
+type analysis struct {
+	Range   string         `json:"range"`
+	Start   int64          `json:"start"`
+	Counts  map[string]int `json:"counts"`
+	Flows   []flowView     `json:"flows"`
+	Apps    []nameTotal    `json:"apps"`
+	Lands   []nameTotal    `json:"countries"`
+	TotalRx uint64         `json:"totalRx"`
+	TotalTx uint64         `json:"totalTx"`
+}
+
+// порты, которые для устройства в быту обычны
+var commonPorts = map[int]bool{
+	80: true, 443: true, 53: true, 123: true, 853: true,
+	993: true, 995: true, 587: true, 465: true, 143: true,
+}
+
+// порты, открытый текст которых наружу — повод насторожиться
+var riskyPorts = map[int]string{
+	23: "Telnet (открытый вход без шифрования)", 21: "FTP (передача файлов открытым текстом)",
+	445: "SMB (общий доступ Windows наружу)", 139: "NetBIOS наружу",
+	3389: "RDP (удалённый рабочий стол наружу)", 3306: "база данных наружу", 5432: "база данных наружу",
+}
+
+func analysisRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store) {
+	if st == nil {
+		return
+	}
+	mux.HandleFunc("GET /api/analysis", func(w http.ResponseWriter, r *http.Request) {
+		key := r.URL.Query().Get("range")
+		rng, ok := store.Ranges[key]
+		if !ok {
+			key, rng = "day", store.Ranges["day"]
+		}
+		now := time.Now()
+		flows, err := st.AnalyzeFlows(now, rng)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "не удалось разобрать трафик")
+			return
+		}
+		writeJSON(w, buildAnalysis(key, rng.Start(now), now, flows))
+	})
+}
+
+func buildAnalysis(key string, start int64, now time.Time, flows []store.Flow) analysis {
+	a := analysis{Range: key, Start: start, Counts: map[string]int{"normal": 0, "standard": 0, "suspicious": 0}, Flows: []flowView{}}
+	winStart := time.Unix(start, 0)
+	apps := map[string]uint64{}
+	lands := map[string]uint64{}
+	resolved := 0
+	for _, f := range flows {
+		port, _ := strconv.Atoi(f.Port)
+		scope := "internet"
+		if a4, err := netip.ParseAddr(f.Addr); err == nil {
+			if a4.IsPrivate() || a4.IsLoopback() || a4.IsLinkLocalUnicast() {
+				scope = "lan"
+			}
+		}
+		v := flowView{
+			App: f.App, Host: f.Site, Addr: f.Addr, Port: f.Port, Proto: f.Proto,
+			Scope: scope, Rx: f.Rx, Tx: f.Tx, Count: f.Count, Last: f.Last.Unix(),
+		}
+		// страну и сеть смотрим только для интернета и только у крупных потоков (экономим запросы)
+		if scope == "internet" && resolved < 40 && (f.Rx+f.Tx) > 64*1024 {
+			if info := collector.LookupASN(f.Addr); info.ASN != "" {
+				v.Country, v.ASName = info.ASCountry, info.ASName
+				resolved++
+			}
+		}
+		v.Label, v.Reasons = classify(f, port, scope, winStart)
+		a.Counts[v.Label]++
+		apps[f.App] += f.Rx + f.Tx
+		if v.Country != "" {
+			lands[v.Country] += f.Rx + f.Tx
+		}
+		a.TotalRx += f.Rx
+		a.TotalTx += f.Tx
+		a.Flows = append(a.Flows, v)
+	}
+	// подозрительные и требующие внимания — наверх
+	rank := map[string]int{"suspicious": 0, "standard": 1, "normal": 2}
+	sort.SliceStable(a.Flows, func(i, j int) bool {
+		if rank[a.Flows[i].Label] != rank[a.Flows[j].Label] {
+			return rank[a.Flows[i].Label] < rank[a.Flows[j].Label]
+		}
+		return a.Flows[i].Rx+a.Flows[i].Tx > a.Flows[j].Rx+a.Flows[j].Tx
+	})
+	a.Apps = topNames(apps, 8)
+	a.Lands = topNames(lands, 8)
+	return a
+}
+
+func classify(f store.Flow, port int, scope string, winStart time.Time) (string, []reason) {
+	var rs []reason
+	newDest := scope == "internet" && !f.FirstEver.IsZero() && !f.FirstEver.Before(winStart)
+	if newDest {
+		rs = append(rs, reason{"new", "Новый адресат — раньше это устройство к нему не ходило"})
+	}
+	risky := false
+	if scope == "internet" {
+		if txt, bad := riskyPorts[port]; bad {
+			rs = append(rs, reason{"risky", "Небезопасный порт: " + txt})
+			risky = true
+		} else if port > 0 && !commonPorts[port] {
+			rs = append(rs, reason{"port", "Необычный порт " + strconv.Itoa(port)})
+		}
+	}
+	bigUp := f.Tx > 100*1024*1024
+	if bigUp {
+		rs = append(rs, reason{"upload", "Крупная отправка данных: " + humanBytes(f.Tx)})
+	}
+	beacon := f.Count >= 20
+	if beacon {
+		rs = append(rs, reason{"beacon", "Частые повторяющиеся соединения (" + strconv.Itoa(f.Count) + ")"})
+	}
+
+	switch {
+	case risky,
+		newDest && bigUp,
+		newDest && port > 0 && !commonPorts[port] && scope == "internet",
+		beacon && newDest:
+		return "suspicious", rs
+	case len(rs) > 0:
+		return "standard", rs
+	default:
+		return "normal", []reason{{"ok", "Известный адресат на обычном порту"}}
+	}
+}
+
+func topNames(m map[string]uint64, n int) []nameTotal {
+	out := make([]nameTotal, 0, len(m))
+	for k, v := range m {
+		if k == "" {
+			continue
+		}
+		out = append(out, nameTotal{k, v})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Bytes > out[j].Bytes })
+	if len(out) > n {
+		out = out[:n]
+	}
+	return out
+}
+
+func humanBytes(b uint64) string {
+	const u = 1024
+	if b < u {
+		return strconv.FormatUint(b, 10) + " Б"
+	}
+	exp, n := 0, b
+	for n >= u*u {
+		n /= u
+		exp++
+	}
+	units := []string{"КБ", "МБ", "ГБ", "ТБ"}
+	val := float64(b) / float64(uint64(1)<<(10*(exp+1)))
+	return strconv.FormatFloat(val, 'f', 1, 64) + " " + units[exp]
+}

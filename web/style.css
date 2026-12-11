@@ -478,3 +478,34 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .btn2.danger { border-color: color-mix(in srgb, var(--warn) 55%, transparent); color: var(--warn); }
 .btn2.danger:hover { border-color: var(--warn); background: var(--warn-bg); }
 .banner.inline.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+
+/* вкладка «Анализ» */
+.an-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0; }
+.an-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+.an-card .an-num { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.an-card.bad { border-color: color-mix(in srgb, var(--bad) 55%, var(--border)); }
+.an-card.bad .an-num { color: var(--bad); }
+.an-card.warn .an-num { color: var(--warn); }
+.an-card.ok .an-num { color: var(--rx); }
+.an-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+.an-chart { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+.bar-row { display: grid; grid-template-columns: 140px 1fr auto; gap: 10px; align-items: center; margin: 6px 0; }
+.bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.bar-track { background: var(--panel-2); border-radius: 5px; height: 10px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--tx); border-radius: 5px; }
+.bar-val { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.an-note { margin: 0 0 12px; }
+.tag { font-size: 12px; padding: 2px 9px; border-radius: 20px; white-space: nowrap; }
+.tag.bad { background: var(--bad-bg); color: var(--bad-ink); }
+.tag.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.tag.ok { background: color-mix(in srgb, var(--rx) 18%, transparent); color: var(--rx); }
+.an-table td { vertical-align: top; }
+.why-cell { white-space: normal; max-width: 320px; }
+.an-why { display: inline-block; font-size: 12px; padding: 2px 8px; margin: 2px 4px 2px 0; border-radius: 6px; background: var(--warn-bg); color: var(--warn-ink); }
+.an-why.ok { background: var(--panel-2); color: var(--muted); }
+.mono { font-family: ui-monospace, Menlo, monospace; }
+@media (max-width: 760px) {
+  .an-cards { grid-template-columns: 1fr 1fr; }
+  .an-charts { grid-template-columns: 1fr; }
+  .bar-row { grid-template-columns: 100px 1fr auto; }
+}
