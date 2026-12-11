@@ -3,7 +3,9 @@ package server
 
 import (
 	"encoding/json"
+	"io"
 	"io/fs"
+	"mime"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -61,6 +63,30 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 		started := c.ScanLAN()
 		info := c.LAN()
 		writeJSON(w, map[string]any{"started": started, "lan": info})
+	})
+	// GET /api/lan/watch?ip= — состояние перехвата трафика устройства.
+	mux.HandleFunc("GET /api/lan/watch", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, c.WatchStatusFor(r.URL.Query().Get("ip")))
+	})
+	// POST /api/lan/watch {ip, on} — включить/выключить перехват (вариант B).
+	mux.HandleFunc("POST /api/lan/watch", func(w http.ResponseWriter, r *http.Request) {
+		var v struct {
+			IP string `json:"ip"`
+			On bool   `json:"on"`
+		}
+		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
+			writeError(w, http.StatusBadRequest, "нужен JSON {ip, on}")
+			return
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&v) != nil || v.IP == "" {
+			writeError(w, http.StatusBadRequest, "нужен JSON {ip, on}")
+			return
+		}
+		if v.On {
+			writeJSON(w, c.WatchStart(v.IP))
+		} else {
+			writeJSON(w, c.WatchStop(v.IP))
+		}
 	})
 	mux.HandleFunc("GET /api/router", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.Router())
