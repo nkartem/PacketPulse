@@ -52,4 +52,6 @@ func (c *Collector) IfaceDetail(name string) IfaceDetail {
 
 func readAllConnections() ([]Connection, error) { return nil, ErrNotSupported }
 
+func DataDir() string { return "data" }
+
 func notify(title, text string) {}

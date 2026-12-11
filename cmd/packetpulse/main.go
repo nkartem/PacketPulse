@@ -12,10 +12,12 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -32,7 +34,7 @@ func main() {
 	agent := flag.String("agent", env("PP_AGENT_URL", "http://host.docker.internal:9100"), "адрес агента (для режима ui)")
 	interval := flag.Duration("interval", 2*time.Second, "как часто делать замер (для режима agent)")
 	envFile := flag.String("env-file", "", "файл с PP_TOKEN (по умолчанию токен берётся из окружения)")
-	dbFile := flag.String("db", env("PP_DB", "data/packetpulse.db"), "файл с историей (для режима agent)")
+	dbFile := flag.String("db", env("PP_DB", filepath.Join(collector.DataDir(), "packetpulse.db")), "файл с историей (для режима agent)")
 	lanScan := flag.Bool("lan-scan", true, "искать новые устройства в фоне (для режима agent)")
 	flag.Parse()
 
@@ -44,15 +46,25 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP) // SIGHUP: закрыли окно терминала
 	defer stop()
 
+	if *listen == "" {
+		def := ":8080"
+		if *mode == "agent" {
+			def = "127.0.0.1:9100"
+		}
+		*listen = env("PP_LISTEN", def)
+	}
+	// Порт занимаем первым: если агент уже запущен, второй не должен трогать базу.
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		log.Fatalf("не удалось занять %s (PacketPulse уже запущен?): %v", *listen, err)
+	}
+
 	static := packetpulse.WebFS()
 	var handler http.Handler
 	finish := func() {} // дождаться записи истории перед выходом
 
 	switch *mode {
 	case "agent":
-		if *listen == "" {
-			*listen = env("PP_LISTEN", "127.0.0.1:9100")
-		}
 		collector.StartCapture()
 		c := collector.New(*interval)
 		go c.Run(ctx)
@@ -74,13 +86,10 @@ func main() {
 		handler = server.NewAgent(c, st, static, token)
 		if token == "" {
 			log.Print("внимание: PP_TOKEN не задан, API доступен любой программе на этом компьютере")
-		} else {
+		} else if isTerminal(os.Stderr) { // в файл журнала токен не пишем
 			log.Printf("страница без Docker: http://%s/?token=%s", *listen, token)
 		}
 	case "ui":
-		if *listen == "" {
-			*listen = env("PP_LISTEN", ":8080")
-		}
 		u, err := url.Parse(*agent)
 		if err != nil {
 			log.Fatalf("неверный адрес агента: %v", err)
@@ -91,7 +100,7 @@ func main() {
 		log.Fatalf("неизвестный режим %q, нужен agent или ui", *mode)
 	}
 
-	srv := &http.Server{Addr: *listen, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -100,7 +109,7 @@ func main() {
 	}()
 
 	log.Printf("PacketPulse (%s) слушает http://%s", *mode, *listen)
-	err = srv.ListenAndServe()
+	err = srv.Serve(ln)
 	finish()
 	if err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
@@ -123,6 +132,11 @@ func readToken(file string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("в файле %s нет PP_TOKEN", file)
+}
+
+func isTerminal(f *os.File) bool {
+	fi, err := f.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
 func env(key, def string) string {
