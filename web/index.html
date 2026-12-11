@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PacketPulse</title>
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -23,8 +24,10 @@
     </nav>
     <div class="head-right">
       <div class="host" id="host">подключение…</div>
-      <button class="bell" id="bell" title="Уведомления" aria-label="Уведомления">🔔<span id="bellCount" hidden></span></button>
-      <button class="lang" id="lang"></button>
+      <button class="icon-btn find" id="find" title="Быстрый поиск (⌘K)" aria-label="Быстрый поиск"><svg viewBox="0 0 20 20" class="ui-ico" aria-hidden="true"><circle cx="9" cy="9" r="5"/><path d="m13 13 4 4"/></svg><kbd>⌘K</kbd></button>
+      <button class="icon-btn bell" id="bell" title="Уведомления" aria-label="Уведомления"><svg viewBox="0 0 20 20" class="ui-ico" aria-hidden="true"><path d="M4.500 14h11l-1.500-2.200V8.500a4 4 0 0 0-8 0v3.300zM8.300 16.500a1.800 1.800 0 0 0 3.400 0"/></svg><span id="bellCount" hidden></span></button>
+      <button class="icon-btn" id="theme"></button>
+      <button class="icon-btn lang" id="lang"></button>
     </div>
   </header>
 
@@ -33,8 +36,19 @@
   <main>
     <!-- Схема подключения -->
     <section class="tab" id="tab-scheme">
-      <div class="scheme" id="scheme"></div>
-      <div id="lan"></div>
+      <div class="now" id="now"></div>
+      <div class="map">
+        <div class="path" id="scheme"></div>
+        <div class="region" id="lan"></div>
+      </div>
+      <div class="below">
+        <div class="panel chart-box">
+          <div class="legend"><h3>Скорость за 2 минуты</h3><span><i class="k-rx"></i>Принято</span><span><i class="k-tx"></i>Отправлено</span></div>
+          <div id="speed"></div><div class="chart-tip" id="speedTip" hidden></div>
+        </div>
+        <div class="panel"><h3>Кто сейчас пользуется сетью</h3><div id="topApps"></div></div>
+      </div>
+      <div id="feed"></div>
     </section>
 
     <!-- Wi-Fi -->
@@ -88,12 +102,6 @@
     <!-- Компьютер: сетевые карты и программы -->
     <section class="tab" id="tab-computer">
       <div class="section-head">
-        <h2>Сетевые карты</h2>
-        <label class="toggle"><input type="checkbox" id="showDown"> показывать неактивные</label>
-      </div>
-      <div class="cards" id="ifaces"></div>
-
-      <div class="section-head" style="margin-top:24px">
         <h2>Программы и трафик <span class="muted small">· нажмите на программу, чтобы открыть её соединения в новом окне</span></h2>
         <div class="controls">
           <input type="search" id="filter" placeholder="Поиск по имени или PID">
@@ -118,6 +126,12 @@
         </table>
         <div class="empty" id="procsEmpty" hidden></div>
       </div>
+
+      <div class="section-head second">
+        <h2>Сетевые карты</h2>
+        <label class="toggle"><input type="checkbox" id="showDown"> показать неиспользуемые <span id="downCount"></span></label>
+      </div>
+      <div class="cards" id="ifaces"></div>
     </section>
   </main>
 
@@ -125,8 +139,10 @@
   <script src="i18n.js"></script>
   <script src="common.js"></script>
   <script src="app.js"></script>
+  <script src="scheme.js"></script>
   <script src="lan.js"></script>
   <script src="history.js"></script>
   <script src="quality.js"></script>
+  <script src="search.js"></script>
 </body>
 </html>

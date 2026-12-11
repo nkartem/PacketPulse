@@ -74,42 +74,38 @@ const SOURCES = { arp: "ARP-таблица Mac", capture: "слышали его
 function renderLAN() {
   const el = $("lan");
   const lan = state.lan;
-  if (!lan) { el.innerHTML = ""; return; }
-  const devs = lan.devices || [];
+  if (!lan) { setHTML(el, ""); return; }
+  const devs = (lan.devices || []).filter((d) => !d.isSelf && !d.isRouter); // Mac и роутер уже есть на карте выше
   const shown = state.lanShowOffline ? devs : devs.filter((d) => d.online);
-  const offline = devs.length - (lan.online || 0);
-  const feed = feedHTML();
+  const offline = devs.filter((d) => !d.online).length;
 
   const scan = lan.scanning
     ? `<div class="scan"><div class="scanbar"><span style="width:${lan.scanTotal ? Math.round((100 * lan.scanSent) / lan.scanTotal) : 0}%"></span></div>
-        <span class="muted small">Ищу устройства в ${esc(lan.scanNet)}: ${lan.scanSent} из ${lan.scanTotal} (2 прохода)</span></div>`
-    : `<button class="btn2" data-act="scan" title="Постучаться на каждый адрес подсети: все включённые устройства ответят">⟳ Найти устройства сейчас</button>`;
+        <span class="muted small">Ищу устройства: ${lan.scanSent} из ${lan.scanTotal}</span></div>`
+    : `<button class="btn2" data-act="scan" title="Постучаться на каждый адрес подсети: все включённые устройства ответят">Найти устройства</button>`;
 
-  el.innerHTML = `
+  setHTML(el, `
     <div class="lan-head">
       <div>
-        <h2>Локальная сеть <span class="live-dot" title="обновляется само каждые 3 секунды"></span></h2>
-        <div class="muted small">${esc(lan.subnet || "")} · <b class="rx">${lan.online || 0} в сети</b>${offline ? ` · ${offline} не в сети` : ""}
-          · обновлено ${agoSpan(state.lanAt)}${lan.lastScan ? ` · последний поиск ${agoSpan(lan.lastScan)}` : ""}</div>
+        <h2>Другие устройства в вашей сети</h2>
+        <div class="muted small">${esc(lan.subnet || "")}${lan.lastScan ? `, последний поиск ${agoSpan(lan.lastScan)}` : ""}</div>
       </div>
       <div class="lan-tools">
-        <label class="small muted"><input type="checkbox" data-act="offline" ${state.lanShowOffline ? "checked" : ""}> показывать не в сети</label>
+        ${offline ? `<label class="small muted"><input type="checkbox" data-act="offline" ${state.lanShowOffline ? "checked" : ""}> показывать не в сети (${offline})</label>` : ""}
         ${scan}
       </div>
     </div>
     ${lan.error ? `<div class="banner inline">${esc(lan.error)}</div>` : ""}
-    ${lan.passive ? "" : `<div class="banner inline">Агент запущен без <code>sudo</code>: устройства видно, а пакеты от них нет.
-      Чтобы видеть, кто и какие пакеты шлёт на этот Mac, остановите агента (Ctrl+C) и запустите <code>make agent-sudo</code>.</div>`}
-    <div class="lan-layout ${feed ? "" : "solo"}">
-      <div class="devices">${shown.map(deviceCard).join("") || `<div class="empty">Пока никого не нашли</div>`}</div>
-      ${feed}
-    </div>`;
+    <div class="devices">${shown.map(deviceCard).join("") || `<div class="empty">Пока никого не нашли</div>`}</div>
+    ${lan.passive || localStorage.getItem("ppHideSudo") ? "" : `<div class="note"><span>Агент запущен без <code>sudo</code>: устройства видно, а пакеты от них нет.
+      Чтобы видеть, кто и какие пакеты шлёт на этот Mac, остановите агента (Ctrl+C) и запустите <code>make agent-sudo</code>.</span>
+      <button class="btn2" data-act="hide-note">Скрыть</button></div>`}`);
+  setHTML($("feed"), feedHTML());
 }
 
 function deviceCard(d) {
   const t = d.traffic;
   const hot = t && secsSince(t.lastIn) < 4;
-  const icon = d.isRouter ? MORE_ICONS.routerSmall : d.isSelf ? MORE_ICONS.macSmall : MORE_ICONS.device;
   const act = t && (t.inPkts || t.outPkts || t.bcastPkts)
     ? `<div class="dev-act"><span class="rx" title="пакетов от устройства этому Mac (и всем)">↓ ${fmtNum(t.inPkts + t.bcastPkts)}</span>
          <span class="tx" title="пакетов от Mac устройству">↑ ${fmtNum(t.outPkts)}</span>
@@ -118,12 +114,12 @@ function deviceCard(d) {
        <div class="dev-kinds">${(t.top || []).slice(0, 3).map((k) => `<span class="kind">${esc(k)}</span>`).join("")}</div>`
     : !d.online && d.lastSeen ? `<div class="muted small">не в сети · был ${agoSpan(d.lastSeen)}</div>` : "";
   return `
-    <div class="device ${d.isRouter ? "is-router" : ""} ${d.isSelf ? "is-self" : ""} ${d.online ? "" : "offline"} ${hot ? "hot" : ""}" data-dev="${esc(d.ip)}" tabindex="0">
-      <div class="dev-left">${icon}<span class="status ${d.online ? "on" : ""}" title="${d.online ? "в сети" : "не в сети"}"></span></div>
+    <div role="button" class="device ${d.isRouter ? "is-router" : ""} ${d.isSelf ? "is-self" : ""} ${d.online ? "" : "offline"} ${hot ? "hot" : ""}" data-dev="${esc(d.ip)}" tabindex="0">
+      <div class="dev-left">${deviceIcon(d)}<span class="status ${d.online ? "on" : ""}" title="${d.online ? "в сети" : "не в сети"}"></span></div>
       <div class="dev-text">
         <div class="dev-name">${esc(devTitle(d))}${d.new ? ` <span class="new">новое</span>` : ""}</div>
         <div class="mono">${esc(d.ip)}</div>
-        <div class="muted small ell">${esc(d.isSelf ? d.hostname || "" : d.vendor && d.vendor !== devTitle(d) ? d.vendor : d.randomMac ? "частный MAC" : d.mac || "")}</div>
+        <div class="muted small ell">${esc(d.isSelf ? d.hostname || "" : d.vendor && d.vendor !== devTitle(d) ? shortVendor(d.vendor) : d.randomMac ? "частный MAC" : d.mac || "")}</div>
         ${act}
       </div>
     </div>`;
@@ -242,9 +238,14 @@ document.addEventListener("submit", async (e) => {
 $("lan").addEventListener("click", (e) => {
   const a = e.target.closest("[data-act]");
   if (a?.dataset.act === "scan") { startScan(); return; }
+  if (a?.dataset.act === "hide-note") { localStorage.setItem("ppHideSudo", "1"); renderLAN(); return; }
   if (a?.dataset.act === "offline") {
     state.lanShowOffline = a.checked;
     localStorage.setItem("ppShowOffline", a.checked ? "1" : "0");
     renderLAN();
   }
+});
+$("lan").addEventListener("keydown", (e) => {
+  const d = e.target.closest("[data-dev]");
+  if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); schemeAction(d); }
 });

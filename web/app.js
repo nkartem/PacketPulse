@@ -21,11 +21,15 @@ function setTab(tab) {
   if (!["scheme", "wifi", "computer", "firewall", "history", "journal", "quality"].includes(tab)) tab = "scheme";
   state.tab = tab;
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
-  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll("#tabs button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tab === tab);
+    b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false");
+    if (b.dataset.tab === tab) b.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
   document.querySelectorAll(".tab").forEach((s) => (s.hidden = s.id !== "tab-" + tab));
   render();
   if (tab === "scheme" || tab === "wifi") pollWiFi(true);
-  if (tab === "scheme") { pollExtras(); pollLAN(); }
+  if (tab === "scheme") { pollExtras(); pollLAN(); pollSchemeQuality(); }
   if (tab === "firewall") loadFirewall();
   if (tab === "history") { renderHistory(); pollHistory(); }
   if (tab === "journal") { renderJournal(); pollJournal(); }
@@ -43,6 +47,7 @@ async function poll() {
       h.push({ rx: it.rxBps, tx: it.txBps });
       if (h.length > HISTORY) h.shift();
     }
+    trackApps(data);
     setStatus(true, data);
     render();
   } catch (e) {
@@ -71,7 +76,8 @@ function setStatus(ok, snap, err) {
   $("pulse").className = "pulse " + (ok ? "ok" : "err");
   const banner = $("banner");
   if (ok) {
-    $("host").textContent = `${snap.hostname} · ${snap.os} · ${new Date(snap.time).toLocaleTimeString(LOCALE)}`;
+    $("host").textContent = snap.hostname;
+    $("host").title = `${snap.os} · ${new Date(snap.time).toLocaleTimeString(LOCALE)}`;
     if (!snap.processesSupported) {
       banner.hidden = false;
       banner.className = "banner";
@@ -93,19 +99,6 @@ function setStatus(ok, snap, err) {
 
 // ---------- иконки ----------
 
-const ICONS = {
-  laptop: `<svg viewBox="0 0 120 80" class="ico"><rect x="18" y="6" width="84" height="56" rx="5" class="ico-frame"/>
-    <rect x="23" y="11" width="74" height="46" rx="2" class="ico-screen"/>
-    <path d="M6 64h108l-6 9H12z" class="ico-frame"/><rect x="50" y="64" width="20" height="3" rx="1.5" class="ico-notch"/></svg>`,
-  router: `<svg viewBox="0 0 120 80" class="ico"><path d="M34 40 L28 12 M86 40 L92 12" class="ico-line"/>
-    <rect x="14" y="40" width="92" height="26" rx="6" class="ico-frame"/>
-    <circle cx="30" cy="53" r="3" class="ico-led"/><circle cx="42" cy="53" r="3" class="ico-led"/><circle cx="54" cy="53" r="3" class="ico-led"/></svg>`,
-  globe: `<svg viewBox="0 0 120 80" class="ico"><circle cx="60" cy="40" r="30" class="ico-frame"/>
-    <ellipse cx="60" cy="40" rx="13" ry="30" class="ico-line"/><path d="M30 40h60M35 24h50M35 56h50" class="ico-line"/></svg>`,
-  cable: `<svg viewBox="0 0 120 80" class="ico"><rect x="40" y="14" width="40" height="36" rx="4" class="ico-frame"/>
-    <path d="M48 50v10h24V50M60 60v14" class="ico-line"/><path d="M50 24h4M58 24h4M66 24h4" class="ico-line"/></svg>`,
-};
-
 // Значок Wi-Fi: горят дуги в зависимости от качества сигнала.
 function wifiSVG(quality, off) {
   const lit = off ? 0 : quality == null ? 3 : quality > 66 ? 3 : quality > 33 ? 2 : 1;
@@ -121,14 +114,6 @@ function wifiSVG(quality, off) {
 
 // ---------- вкладка "Схема" ----------
 
-const MORE_ICONS = {
-  isp: `<svg viewBox="0 0 120 80" class="ico"><rect x="30" y="8" width="60" height="64" rx="5" class="ico-frame"/>
-    <path d="M40 22h40M40 34h40M40 46h40M40 58h40" class="ico-line"/><circle cx="82" cy="22" r="2.5" class="ico-led"/><circle cx="82" cy="34" r="2.5" class="ico-led"/></svg>`,
-  device: `<svg viewBox="0 0 40 40" class="dev-ico"><rect x="11" y="4" width="18" height="32" rx="4" class="ico-frame"/><circle cx="20" cy="31" r="1.6" class="ico-notch"/></svg>`,
-  routerSmall: `<svg viewBox="0 0 40 40" class="dev-ico"><path d="M12 20 L10 8 M28 20 L30 8" class="ico-line"/><rect x="5" y="20" width="30" height="12" rx="3" class="ico-frame"/><circle cx="12" cy="26" r="1.6" class="ico-led"/></svg>`,
-  macSmall: `<svg viewBox="0 0 40 40" class="dev-ico"><rect x="7" y="8" width="26" height="18" rx="2" class="ico-frame"/><path d="M3 28h34l-2 4H5z" class="ico-frame"/></svg>`,
-};
-
 // Короткое имя провайдера: "EXAMPLE TELECOM S.A., ES" и т.п.
 function ispName(isp) {
   if (!isp || !isp.ip) return "";
@@ -136,62 +121,6 @@ function ispName(isp) {
   let n = isp.ip.asName || owner?.org || owner?.name || isp.ip.netName || "";
   if (n.includes(" - ")) n = n.split(" - ").slice(1).join(" - ");
   return n.replace(/, [A-Z]{2}$/, "");
-}
-
-function renderScheme() {
-  const s = state.snap, w = state.wifi;
-  if (!s) return;
-  const net = s.network || {};
-  const def = s.interfaces.find((i) => i.name === net.defaultInterface);
-  const isWiFi = net.defaultPort === "Wi-Fi" || (w && w.interface && w.interface === net.defaultInterface);
-  const ipv4 = def ? def.addrs.filter((a) => a.includes(".")).map((a) => a.split("/")[0]) : [];
-  const r = state.router, isp = state.isp, lan = state.lan;
-
-  const linkLabel = isWiFi
-    ? (w && w.connected
-        ? `${hidden(w.ssid) ? "Сеть Wi-Fi" : esc(w.ssid)}<br><span class="muted">${esc(w.band)} · канал ${esc(w.channel)} · ${w.rssi ?? "?"} dBm</span>`
-        : w ? "Wi-Fi не подключён" : "Wi-Fi…")
-    : def ? esc(net.defaultPort || def.name) : "нет подключения";
-
-  const node = (id, icon, title, sub) => `
-    <div class="node clickable" data-go="${id}" tabindex="0">
-      <div class="node-icon">${icon}</div>
-      <div class="node-title">${title}</div>
-      <div class="node-sub">${sub}</div>
-    </div>`;
-  // Провод: точки бегут к Mac (↓ получено) и от Mac (↑ отправлено), чем больше трафик, тем быстрее.
-  const speed = (bps) => !bps ? 0 : bps > 1e6 ? 0.7 : bps > 1e5 ? 1.1 : bps > 1e4 ? 1.7 : 2.6;
-  const link = (rx, tx, showRates) => {
-    const rs = speed(def?.rxBps), ts = speed(def?.txBps);
-    return `
-    <div class="link ${rs || ts ? "active" : ""}">
-      <div class="wire">
-        ${ts ? `<i class="d tx" style="animation-duration:${ts}s"></i><i class="d tx" style="animation-duration:${ts}s;animation-delay:-${ts / 2}s"></i>` : ""}
-        ${rs ? `<i class="d rx" style="animation-duration:${rs}s"></i><i class="d rx" style="animation-duration:${rs}s;animation-delay:-${rs / 2}s"></i>` : ""}
-      </div>
-      ${showRates ? `<div class="link-rates"><span class="rx">↓ ${fmtRate(rx)}</span><span class="tx">↑ ${fmtRate(tx)}</span></div>` : ""}
-    </div>`;
-  };
-
-  const routerSub = [esc(net.gateway || "—"),
-    r?.vendor ? `<span class="muted">${esc(r.vendor)}</span>` : "",
-    r?.pingRecv ? `<span class="muted">пинг ${r.pingAvg.toFixed(1)} мс</span>` : ""].filter(Boolean).join("<br>");
-  const ispSub = isp
-    ? (isp.publicIp ? `${esc(ispName(isp)) || "—"}<br><span class="muted">${esc(isp.publicIp)}</span>` : `<span class="muted">${esc(isp.error || "нет данных")}</span>`)
-    : `<span class="muted">определяю…</span>`;
-
-  $("scheme").innerHTML =
-    node("computer", ICONS.laptop, esc(s.hostname), `${ipv4.map(esc).join("<br>") || "нет IP"}<br><span class="muted">${esc(net.defaultInterface || "")}</span>`) +
-    link(def?.rxBps, def?.txBps, true) +
-    node(isWiFi ? "wifi" : "computer", isWiFi ? wifiSVG(w?.quality, w && !w.connected) : ICONS.cable, isWiFi ? "Wi-Fi" : "Кабель", linkLabel) +
-    link(null, null, false) +
-    node("router", ICONS.router, "Роутер", routerSub) +
-    link(null, null, false) +
-    node("isp", MORE_ICONS.isp, "Провайдер", ispSub) +
-    link(null, null, false) +
-    node("isp", ICONS.globe, "Интернет", isp?.ip?.country || isp?.ip?.asCountry ? `<span class="muted">${esc(isp.ip.country || isp.ip.asCountry)}</span>` : "");
-
-  renderLAN();
 }
 
 async function routerModal() {
@@ -208,7 +137,8 @@ async function routerModal() {
       <b>${esc((isp.hops || []).filter((h) => h.scope === "lan").map((h) => h.ip).slice(1).join(", "))}</b>.
       Обычно это модем или роутер провайдера, а ваш роутер подключён к нему (двойной NAT).</div>` : ""}
     <div class="owner"><div class="label">Шлюз в интернет</div><div class="owner-name">${esc(r.vendor || "Роутер")} · ${esc(r.ip || "")}</div>
-      ${r.webUrl ? `<a class="btn" href="${esc(r.webUrl)}" target="_blank" rel="noopener">Открыть веб-интерфейс роутера</a>` : ""}</div>
+      ${r.webUrl ? `<a class="btn" href="${esc(r.webUrl)}" target="_blank" rel="noopener">Открыть веб-интерфейс роутера</a>` : ""}
+      ${devByIP(r.ip) ? `<button class="btn2" id="routerDev">Имя и пакеты роутера</button>` : ""}</div>
     <div class="grid2">
       <div class="panel"><h3>Устройство</h3>${kv([
         ["IP-адрес", r.ip],
@@ -234,6 +164,7 @@ async function routerModal() {
         <div class="muted small" style="margin-top:8px">Подсвечены открытые. Telnet (23) открытым быть не должен: это небезопасно.</div>
       </div>
     </div>`;
+  $("routerDev")?.addEventListener("click", () => deviceModal(devByIP(r.ip)));
 }
 
 async function ispModal() {
@@ -284,8 +215,9 @@ async function pollExtras() {
 // ---------- вкладка "Фаервол" ----------
 
 async function loadFirewall() {
+  renderFirewall();
   try { state.fw = await getJSON("api/firewall"); } catch (e) { state.fw = { error: e.message }; }
-  render();
+  renderFirewall(); // не при каждом замере: иначе закрывалось бы раскрытое пояснение
 }
 
 function onOff(on, good) {
@@ -300,7 +232,7 @@ function renderFirewall() {
   const exposed = (fw.listening || []).filter((l) => l.exposed);
   root.innerHTML = `
     <div class="fw-hero ${fw.enabled ? "on" : "off"}">
-      <div class="fw-shield">${fw.enabled ? "🛡" : "⚠️"}</div>
+      <div class="fw-shield"><svg viewBox="0 0 40 44" aria-hidden="true"><path d="M20 3 36 9v12c0 10-7 17-16 20C11 38 4 31 4 21V9z"/>${fw.enabled ? `<path d="m12.500 22 5.500 5.500 10-11"/>` : `<path d="M20 13v11M20 30v.500"/>`}</svg></div>
       <div>
         <div class="wifi-hero-title">Брандмауэр macOS ${fw.enabled ? "включён" : "выключен"}</div>
         <div class="muted">${fw.blockAll ? "Блокируются все входящие подключения." : fw.enabled ? "Входящие подключения проверяются по правилам программ." : "Любая программа может принимать подключения из сети."}
@@ -308,7 +240,7 @@ function renderFirewall() {
       </div>
     </div>
 
-    <div class="panel explain"><h3>Как это работает</h3>
+    <details class="panel explain"><summary>Как это работает</summary>
       <p>В macOS два уровня защиты.</p>
       <p><b>1. Брандмауэр приложений</b> (Системные настройки → Сеть → Брандмауэр). Он следит только за <b>входящими</b> подключениями и решает по программе, а не по порту:
       когда программа впервые хочет принимать подключения из сети, macOS спрашивает «Разрешить?», и ответ запоминается как правило.
@@ -316,7 +248,7 @@ function renderFirewall() {
       <p><b>2. pf</b> (packet filter) это фильтр пакетов в ядре, тот же, что в BSD. Он работает по адресам и портам, в обе стороны, но по умолчанию почти пустой:
       его включают VPN, Docker, системы защиты или администратор.</p>
       <p>Ниже видно, какие порты сейчас ждут подключений. Порт, открытый только на 127.0.0.1, доступен лишь с этого Mac, а порт на «*» доступен из сети, если его пропустит брандмауэр.</p>
-    </div>
+    </details>
 
     <div class="grid2">
       <div class="panel"><h3>Брандмауэр приложений</h3>${kv([
@@ -476,9 +408,12 @@ function wifiHelperBanner(w, nearby) {
 // ---------- вкладка "Компьютер": сетевые карты ----------
 
 function renderInterfaces() {
+  // Обычно нужны одна-две карты, а у Mac их больше двадцати.
+  const used = (it) => it.default || (it.up && (it.bytesRecv + it.bytesSent > 1 << 20 || it.rxBps + it.txBps > 0));
   const showDown = $("showDown").checked;
+  $("downCount").textContent = `(${state.snap.interfaces.filter((it) => !used(it)).length})`;
   const list = state.snap.interfaces
-    .filter((it) => showDown || it.up)
+    .filter((it) => showDown || used(it))
     .sort((a, b) => (b.default - a.default) || (b.up - a.up) || (b.bytesRecv + b.bytesSent) - (a.bytesRecv + a.bytesSent));
 
   const root = $("ifaces");
@@ -506,6 +441,7 @@ function renderInterfaces() {
 }
 
 function drawSpark(cv, pts) {
+  const css = getComputedStyle(document.documentElement);
   const dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth, h = cv.clientHeight;
   cv.width = w * dpr; cv.height = h * dpr;
@@ -514,7 +450,7 @@ function drawSpark(cv, pts) {
   const max = Math.max(1, ...pts.map((p) => Math.max(p.rx, p.tx)));
   const step = w / (HISTORY - 1);
   const offset = (HISTORY - pts.length) * step;
-  for (const [key, color] of [["rx", "#3fb950"], ["tx", "#58a6ff"]]) {
+  for (const [key, color] of [["rx", css.getPropertyValue("--c-rx")], ["tx", css.getPropertyValue("--c-tx")]]) {
     ctx.beginPath();
     pts.forEach((p, i) => {
       const x = offset + i * step, y = h - 2 - (p[key] / max) * (h - 4);
@@ -680,7 +616,6 @@ function openProcess(label, pids) {
 
 function render() {
   if (state.tab === "wifi") renderWiFi();
-  if (state.tab === "firewall") renderFirewall();
   if (!state.snap) return;
   if (state.tab === "scheme") renderScheme();
   if (state.tab === "computer") {
@@ -706,10 +641,7 @@ function schemeAction(target) {
   const d = target.closest("[data-dev]");
   if (d && state.lan) deviceModal(devByIP(d.dataset.dev));
 }
-for (const id of ["scheme", "lan"]) {
-  $(id).addEventListener("click", (e) => !e.target.closest("[data-act]") && schemeAction(e.target));
-  $(id).addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && schemeAction(e.target));
-}
+for (const id of ["now", "scheme", "lan", "feed"]) $(id).addEventListener("click", (e) => !e.target.closest("[data-act]") && schemeAction(e.target));
 
 document.querySelectorAll("#procs th").forEach((th) => th.addEventListener("click", () => {
   const key = th.dataset.sort;
@@ -735,9 +667,14 @@ $("ifaces").addEventListener("keydown", (e) => {
   const c = e.target.closest("[data-iface]");
   if (c && (e.key === "Enter" || e.key === " ")) ifaceModal(c.dataset.iface);
 });
-for (const id of ["showDown", "groupApp", "onlyActive"]) $(id).addEventListener("change", render);
+for (const id of ["showDown", "groupApp", "onlyActive"]) {
+  const saved = localStorage.getItem("pp-" + id);
+  if (saved !== null) $(id).checked = saved === "1";
+  $(id).addEventListener("change", () => { localStorage.setItem("pp-" + id, $(id).checked ? "1" : "0"); render(); });
+}
+window.addEventListener("themechange", render);
 $("filter").addEventListener("input", render);
-window.addEventListener("resize", () => { render(); if (state.tab === "history") renderHistory(); });
+window.addEventListener("resize", () => { render(); if (state.tab === "history") renderHistory(); if (state.tab === "quality") renderQuality(); });
 
 // lan.js подключается после app.js: стартуем, когда загружены все скрипты.
 document.addEventListener("DOMContentLoaded", () => {
