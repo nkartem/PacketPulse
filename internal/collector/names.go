@@ -26,3 +26,33 @@ func (c *Collector) deviceName(mac string) string {
 	defer c.namesMu.Unlock()
 	return c.names[mac]
 }
+
+// SetDeviceTypes задаёт все типы устройств сразу: их читают из базы при запуске.
+func (c *Collector) SetDeviceTypes(types map[string]string) {
+	c.namesMu.Lock()
+	defer c.namesMu.Unlock()
+	c.types = maps.Clone(types)
+}
+
+func (c *Collector) deviceType(mac string) string {
+	c.namesMu.Lock()
+	defer c.namesMu.Unlock()
+	return c.types[mac]
+}
+
+// deviceTypeKeys — типы, которые можно задать вручную (ключ -> русское название).
+// Пустой ключ означает «сбросить ручной тип».
+var deviceTypeKeys = []string{"phone", "computer", "tv", "speaker", "printer", "camera", "nas", "router", "iot"}
+
+// ValidDeviceType проверяет, что тип известен (или пустой — сброс).
+func ValidDeviceType(typ string) bool {
+	if typ == "" {
+		return true
+	}
+	for _, k := range deviceTypeKeys {
+		if k == typ {
+			return true
+		}
+	}
+	return false
+}

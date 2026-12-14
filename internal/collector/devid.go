@@ -112,3 +112,48 @@ func applyDevID(d *Device) {
 		fp.Why = append(fp.Why, "MAC случайный — по нему производителя не узнать, поэтому смотрим на трафик")
 	}
 }
+
+// applyManualType ставит тип устройства, заданный пользователем вручную. Он
+// важнее любого автоопределения, поэтому перекрывает тип из портов и трафика.
+func applyManualType(d *Device, typ string) {
+	if d.FP == nil {
+		d.FP = &Fingerprint{}
+	}
+	d.FP.Type = typ
+	d.FP.TypeLabel = typeLabels[typ]
+	d.FP.Confidence = "вручную"
+}
+
+// applyDHCPVendor достаёт подсказку об ОС/типе из vendor class (DHCP option 60):
+// например "android-dhcp-14" или "MSFT 5.0". Не трогает то, что уже известно
+// точнее (ручной тип, опознавалку по трафику).
+func applyDHCPVendor(d *Device, vendor string) {
+	if vendor == "" {
+		return
+	}
+	if d.FP == nil {
+		d.FP = &Fingerprint{}
+	}
+	fp := d.FP
+	low := strings.ToLower(vendor)
+	typ, os := "", ""
+	switch {
+	case strings.Contains(low, "android"):
+		typ, os = "phone", "Android"
+	case strings.Contains(low, "msft"):
+		typ, os = "computer", "Windows"
+	case strings.Contains(low, "dhcpcd") || strings.Contains(low, "udhcp"):
+		os = "Linux"
+	}
+	if fp.Type == "" && typ != "" {
+		fp.Type = typ
+		fp.TypeLabel = typeLabels[typ]
+		if fp.Confidence == "" {
+			fp.Confidence = "по DHCP"
+		}
+	}
+	if fp.OS == "" && os != "" {
+		fp.OS = os
+	}
+	fp.Why = append(fp.Why, "DHCP vendor: "+vendor)
+}

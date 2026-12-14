@@ -34,7 +34,7 @@ The list refreshes itself every 3 seconds. The agent finds devices in three ways
 
 1. **The Mac's ARP table**: everyone the Mac has recently exchanged packets with.
 2. **Subnet sweep**: every 5 minutes while the map is open (and with the "Find devices" button), the agent sends an empty UDP packet to port 9 of every address in the subnet, in two passes. To send it, the Mac asks over ARP "who has this address?", and every device that is on answers. A network larger than /22 is cut down to the /24 around the Mac's address.
-3. **Listening to the network** (only when the agent runs with `sudo`): ARP requests and replies, Bonjour announcements (mDNS, which gives names like `iPhone-Ivan`) and any packets from neighbors.
+3. **Listening to the network** (only when the agent runs with `sudo`): ARP requests and replies, Bonjour announcements (mDNS, which gives names like `iPhone-Ivan`), DHCP requests (a device names itself when it gets an address — this is how we learn phones with a randomized MAC, for example `realme-GT-NEO-3T` or `POCO-F5`, the same name the router's client list shows) and any packets from neighbors.
 
 A device is marked "new" if it appeared in the last 10 minutes, and "offline" if it dropped out of the ARP table and has shown no sign of life for 3 minutes. After a day without news the agent forgets it. With `sudo`, a "Local network packets" feed appears below the map: which neighbors send what to this Mac (mDNS, SSDP, ARP, DNS, ping, etc.), and each device card shows a mini chart of packets over the last minute.
 
@@ -48,7 +48,7 @@ In the app window:
 
 ### Device passport and watching its traffic
 
-While the map tab is open, the agent builds a "passport" for each device: it gently probes a few common TCP ports, listens for UPnP/SSDP, and asks for the NetBIOS name. From the open services, the vendor and the replies it infers the device **type** (phone, computer, printer, camera, speaker, router…), the **operating system** and the model — and the device window explains which clue each came from. A quiet device (modern phones usually open nothing) is honestly shown as "type unknown".
+While the map tab is open, the agent builds a "passport" for each device: it gently probes a few common TCP ports, listens for UPnP/SSDP, and asks for the NetBIOS name. From the open services, the vendor, the replies and the DHCP vendor class (option 60, e.g. `android-dhcp-14` → Android, `MSFT 5.0` → Windows) it infers the device **type** (phone, computer, printer, camera, speaker, router…), the **operating system** and the model — and the device window explains which clue each came from. A quiet device (modern phones usually open nothing) is honestly shown as "type unknown". You can also set the type by hand in the device window — a manual type wins over the detected one.
 
 The device window has a **"Watch traffic"** button — a manual, clearly warned way to see where another device goes (the agent must run under `sudo`). Such traffic is normally invisible; on the button the Mac briefly becomes a **middleman** between the device and the router (ARP) and shows the destinations: IP, site names (SNI and DNS), services and volume. This is intrusive: the device may have brief connection drops, and it only works on your home network. ARP is restored on stop, the watch turns itself off after 10 minutes, and if the agent is stopped (Ctrl-C, terminal closed) ARP is restored on the termination signal.
 
@@ -92,7 +92,7 @@ The "Connection" tab: every 3 seconds the agent pings the router and `1.1.1.1` a
 
 ### Custom device names
 
-Click a device on the map, type a "Custom name" and save it. The name is stored in the database, tied to the MAC address, and shown everywhere, including in notifications. An empty name brings the original one back. If a phone uses a random MAC and changes it, you will have to name it again.
+Click a device on the map, type a "Custom name" and save it. The name is stored in the database, tied to the MAC address, and shown everywhere, including in notifications. An empty name brings the original one back. If a phone uses a random MAC and changes it, you will have to name it again. In the same window you can pick the device **type** (phone, camera, speaker…) — it is tied to the MAC too and wins over the detected one. A name is also filled in automatically: from DHCP (the same one the router's client list shows), and when there is none, from mDNS, NetBIOS and reverse DNS; a custom name beats them all.
 
 ### Export
 
@@ -258,6 +258,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/export/history.csv?range=…`, `GET /api/export/journal.csv?q=…`: CSV tables.
 - `GET /api/export/packets?proto=…&laddr=…&lport=…&raddr=…&rport=…`: pcap of one connection; without parameters, a pcapng with all packets.
 - `POST /api/lan/name` with JSON `{"mac":"…","name":"…"}`: custom device name.
+- `POST /api/lan/type` with JSON `{"mac":"…","type":"…"}`: manual device type (empty clears it).
 - `GET /api/connections?pid=123,456`: connections of the selected processes.
 - `GET /api/ipinfo?ip=1.2.3.4`: who owns an address.
 - `GET /api/lan`, `/api/router`, `/api/isp`, `/api/firewall`: network devices, router, ISP, firewall.

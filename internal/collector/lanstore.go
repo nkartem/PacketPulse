@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/nkartem/PacketPulse/internal/store"
 )
 
 // Живой список устройств в сети.
@@ -422,4 +424,68 @@ func LANPackets(ip string, limit int) LANPacketsResult {
 		res.Packets = append(res.Packets, src[i])
 	}
 	return res
+}
+
+// ---------- имена, услышанные по DHCP ----------
+
+// Телефоны со случайным MAC обычно молчат в mDNS и NetBIOS, но при получении
+// адреса сообщают роутеру своё имя по DHCP (option 12) и класс поставщика
+// (option 60). Агент под sudo слушает эти пакеты и подставляет имя по MAC —
+// так устройство называется так же, как в списке клиентов роутера.
+
+type dhcpRec struct {
+	host, vendor string
+	at           time.Time
+}
+
+var dhcpMem = struct {
+	mu   sync.Mutex
+	byID map[string]dhcpRec // MAC -> имя/vendor
+}{byID: map[string]dhcpRec{}}
+
+// noteDHCP запоминает имя и vendor class устройства и сохраняет их в базу.
+func noteDHCP(mac, host, vendor string) {
+	mac = normMAC(mac)
+	if mac == "" || mac == "ff:ff:ff:ff:ff:ff" || mac == "00:00:00:00:00:00" {
+		return
+	}
+	host, vendor = strings.TrimSpace(host), strings.TrimSpace(vendor)
+	if host == "" && vendor == "" {
+		return
+	}
+	dhcpMem.mu.Lock()
+	r := dhcpMem.byID[mac]
+	if host != "" {
+		r.host = host
+	}
+	if vendor != "" {
+		r.vendor = vendor
+	}
+	r.at = time.Now()
+	dhcpMem.byID[mac] = r
+	dhcpMem.mu.Unlock()
+	if watchStore != nil {
+		watchStore.SaveAutoName(mac, host, vendor, time.Now())
+	}
+}
+
+// SetAutoNames загружает имена из DHCP, сохранённые в базе (при запуске агента).
+func (c *Collector) SetAutoNames(names map[string]store.AutoName) {
+	dhcpMem.mu.Lock()
+	defer dhcpMem.mu.Unlock()
+	for mac, a := range names {
+		dhcpMem.byID[mac] = dhcpRec{host: a.Host, vendor: a.Vendor, at: a.At}
+	}
+}
+
+// dhcpInfo возвращает имя и vendor class устройства по MAC, если они известны.
+func dhcpInfo(mac string) (host, vendor string) {
+	mac = normMAC(mac)
+	if mac == "" {
+		return "", ""
+	}
+	dhcpMem.mu.Lock()
+	defer dhcpMem.mu.Unlock()
+	r := dhcpMem.byID[mac]
+	return r.host, r.vendor
 }

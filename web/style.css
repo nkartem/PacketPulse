@@ -513,3 +513,7 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .an-pick { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 16px 0 4px; }
 .an-pick label { font-size: 13px; color: var(--muted); }
 .an-pick select { background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+
+/* выбор типа устройства в окне устройства */
+.dev-rename .dev-type-lbl { color: var(--muted); font-size: 13px; margin-left: 8px; }
+.dev-rename #dev-type { background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 6px 8px; font-size: 13px; }

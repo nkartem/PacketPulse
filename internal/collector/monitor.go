@@ -38,6 +38,12 @@ func (m *Monitor) Run(ctx context.Context) {
 	names, err := m.st.DeviceNames()
 	logErr("имена устройств", err)
 	m.c.SetDeviceNames(names)
+	auto, err := m.st.AutoNames()
+	logErr("имена из DHCP", err)
+	m.c.SetAutoNames(auto)
+	types, err := m.st.DeviceTypes()
+	logErr("типы устройств", err)
+	m.c.SetDeviceTypes(types)
 	var wg sync.WaitGroup
 	wg.Go(func() { m.sample(ctx) })
 	wg.Go(func() {

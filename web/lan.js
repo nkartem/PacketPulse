@@ -167,6 +167,8 @@ function deviceModal(d) {
       <label for="dev-name-in">Своё имя</label>
       <input id="dev-name-in" maxlength="64" value="${esc(d.custom || "")}" placeholder="${esc(devTitle({ ...d, custom: "" }))}" autocomplete="off">
       <button class="btn2">Сохранить</button>
+      <label for="dev-type" class="dev-type-lbl">Тип</label>
+      <select id="dev-type" data-mac="${esc(d.mac)}">${typeOptions(d)}</select>
       <span class="muted small" id="dev-name-note">${d.randomMac ? "MAC у этого устройства случайный: если оно его сменит, имя придётся дать заново" : "Пустое имя вернёт прежнее"}</span>
     </form>` : ""}<div id="dev-info"></div><div id="dev-watch"></div><div id="dev-pkts"></div>`, true);
   state.devModal = d.ip; // после openModal: он закрывает прошлое окно и сбрасывает devModal
@@ -188,7 +190,7 @@ async function refreshDeviceModal() {
         ["IP-адрес", d.ip],
         ["MAC-адрес", d.mac],
         ["Производитель", d.vendor || (d.randomMac ? "неизвестен (частный MAC)" : "не найден")],
-        ["Имя (Bonjour)", d.name || "не объявлял"],
+        ["Имя (из сети)", d.name || "не объявлял", false, "mDNS/Bonjour или DHCP"],
         ["Имя (обратный DNS)", d.hostname || "не отвечает"],
         ["Роль", d.isRouter ? "роутер (шлюз по умолчанию)" : d.isSelf ? "этот компьютер" : "устройство в локальной сети"],
         ["Впервые замечен", d.firstSeen && !d.firstSeen.startsWith("0001") ? agoSpan(d.firstSeen) : "—", true],
@@ -357,4 +359,37 @@ document.addEventListener("click", async (e) => {
     b.disabled = false;
     b.textContent = on ? "Смотреть трафик этого устройства" : "Остановить";
   }
+});
+
+
+// ---------- ручной тип устройства ----------
+
+const DEV_TYPES = [
+  ["", "— определять самому —"],
+  ["phone", "Телефон или планшет"], ["computer", "Компьютер"], ["tv", "ТВ или приставка"],
+  ["speaker", "Колонка"], ["printer", "Принтер"], ["camera", "Камера"],
+  ["nas", "Сетевое хранилище"], ["router", "Роутер или точка доступа"], ["iot", "Умное устройство"],
+];
+
+function currentManualType(d) {
+  return d.fp && d.fp.confidence === "вручную" ? d.fp.type || "" : "";
+}
+
+function typeOptions(d) {
+  const cur = currentManualType(d);
+  return DEV_TYPES.map(([k, label]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${esc(label)}</option>`).join("");
+}
+
+document.addEventListener("change", async (e) => {
+  const sel = e.target.closest("#dev-type");
+  if (!sel) return;
+  const mac = sel.dataset.mac, type = sel.value;
+  try {
+    await fetch("api/lan/type", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mac, type }),
+    });
+    pollLAN();
+    refreshDeviceModal();
+  } catch (err) { /* тип не сохранился — покажется прежний при обновлении */ }
 });

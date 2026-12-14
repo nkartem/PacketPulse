@@ -57,6 +57,9 @@ CREATE INDEX IF NOT EXISTS devflow_last ON devflow (last);
 CREATE TABLE IF NOT EXISTS devid (
 	mac TEXT PRIMARY KEY, type TEXT NOT NULL, os TEXT NOT NULL, brand TEXT NOT NULL,
 	why TEXT NOT NULL, updated INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS autoname (
+	mac TEXT PRIMARY KEY, host TEXT NOT NULL, vendor TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS devtype (mac TEXT PRIMARY KEY, type TEXT NOT NULL) WITHOUT ROWID;
 UPDATE conns SET open = 0 WHERE open = 1;`
 
 type Store struct{ db *sql.DB }
@@ -569,6 +572,7 @@ func (s *Store) Prune(now time.Time) error {
 		`DELETE FROM devid WHERE updated < ?`:  keepConns,
 		`DELETE FROM events WHERE time < ?`:    keepEvents,
 		`DELETE FROM quality WHERE minute < ?`: keepQuality,
+		`DELETE FROM autoname WHERE at < ?`:    keepTraffic,
 	} {
 		if _, err := s.db.Exec(q, now.Add(-keep).Unix()); err != nil {
 			return err
@@ -757,4 +761,74 @@ func (s *Store) DevID(mac string) (DevIdent, bool) {
 	}
 	d.Updated = time.Unix(upd, 0)
 	return d, true
+}
+
+// ---------- имена из DHCP и ручной тип устройства ----------
+
+// AutoName это имя и класс поставщика, которые устройство сообщило по DHCP.
+type AutoName struct {
+	Host, Vendor string
+	At           time.Time
+}
+
+// SaveAutoName запоминает имя устройства, услышанное по DHCP (option 12) и его
+// vendor class (option 60). Пустые значения не затирают уже известные.
+func (s *Store) SaveAutoName(mac, host, vendor string, at time.Time) error {
+	if mac == "" || (host == "" && vendor == "") {
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO autoname (mac,host,vendor,at) VALUES (?1,?2,?3,?4)
+		ON CONFLICT(mac) DO UPDATE SET
+			host=CASE WHEN ?2<>'' THEN ?2 ELSE host END,
+			vendor=CASE WHEN ?3<>'' THEN ?3 ELSE vendor END,
+			at=?4`,
+		mac, host, vendor, at.Unix())
+	return err
+}
+
+// AutoNames возвращает все имена из DHCP: MAC -> имя и vendor class.
+func (s *Store) AutoNames() (map[string]AutoName, error) {
+	rows, err := s.db.Query(`SELECT mac, host, vendor, at FROM autoname`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	res := map[string]AutoName{}
+	for rows.Next() {
+		var mac, host, vendor string
+		var at int64
+		if err := rows.Scan(&mac, &host, &vendor, &at); err != nil {
+			return nil, err
+		}
+		res[mac] = AutoName{Host: host, Vendor: vendor, At: time.Unix(at, 0)}
+	}
+	return res, rows.Err()
+}
+
+// SetDeviceType запоминает тип устройства, заданный пользователем; пустой удаляет.
+func (s *Store) SetDeviceType(mac, typ string) error {
+	if typ == "" {
+		_, err := s.db.Exec(`DELETE FROM devtype WHERE mac = ?`, mac)
+		return err
+	}
+	_, err := s.db.Exec(`INSERT INTO devtype VALUES (?,?) ON CONFLICT DO UPDATE SET type = excluded.type`, mac, typ)
+	return err
+}
+
+// DeviceTypes возвращает заданные пользователем типы устройств: MAC -> тип.
+func (s *Store) DeviceTypes() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT mac, type FROM devtype`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	res := map[string]string{}
+	for rows.Next() {
+		var mac, typ string
+		if err := rows.Scan(&mac, &typ); err != nil {
+			return nil, err
+		}
+		res[mac] = typ
+	}
+	return res, rows.Err()
 }

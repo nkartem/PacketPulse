@@ -242,3 +242,39 @@ func TestQualityBucketsAndRecent(t *testing.T) {
 		t.Errorf("за последние минуты: %+v, полчаса назад: %+v", q.Recent, q.Buckets[29])
 	}
 }
+
+func TestAutoNameRoundTrip(t *testing.T) {
+	s := open(t)
+	if err := s.SaveAutoName("aa:bb:cc:dd:ee:ff", "POCO-F5", "android-dhcp-14", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// Пустые значения не затирают уже известные.
+	if err := s.SaveAutoName("aa:bb:cc:dd:ee:ff", "", "android-dhcp-15", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.AutoNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := got["aa:bb:cc:dd:ee:ff"]
+	if a.Host != "POCO-F5" || a.Vendor != "android-dhcp-15" {
+		t.Errorf("round-trip: имя=%q vendor=%q", a.Host, a.Vendor)
+	}
+}
+
+func TestDeviceTypeRoundTrip(t *testing.T) {
+	s := open(t)
+	if err := s.SetDeviceType("aa:bb:cc:dd:ee:ff", "camera"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.DeviceTypes(); got["aa:bb:cc:dd:ee:ff"] != "camera" {
+		t.Errorf("тип не сохранился: %v", got)
+	}
+	// Пустой тип удаляет запись.
+	if err := s.SetDeviceType("aa:bb:cc:dd:ee:ff", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.DeviceTypes(); len(got) != 0 {
+		t.Errorf("пустой тип должен был удалить запись: %v", got)
+	}
+}

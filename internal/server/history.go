@@ -25,6 +25,7 @@ const (
 var (
 	errBadRange = errors.New("range: нужен hour, day или week")
 	errBadName  = errors.New("нужен JSON вида {mac, name}, имя не длиннее 64 символов")
+	errBadType  = errors.New("нужен JSON вида {mac, type} с известным типом")
 )
 
 // historyRoutes добавляет API поверх базы: историю, журнал и события.
@@ -106,6 +107,29 @@ func historyRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store) 
 		names, err := st.DeviceNames()
 		if err == nil {
 			c.SetDeviceNames(names)
+		}
+		return map[string]any{}, err
+	})
+	// POST /api/lan/type {mac, type} — тип устройства вручную, пустой сбрасывает.
+	handle("POST /api/lan/type", func(r *http.Request) (any, error) {
+		var v struct{ MAC, Type string }
+		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
+			return nil, errBadType
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&v) != nil {
+			return nil, errBadType
+		}
+		mac, ok := collector.ParseMAC(v.MAC)
+		typ := strings.TrimSpace(v.Type)
+		if !ok || !collector.ValidDeviceType(typ) {
+			return nil, errBadType
+		}
+		if err := st.SetDeviceType(mac, typ); err != nil {
+			return nil, err
+		}
+		types, err := st.DeviceTypes()
+		if err == nil {
+			c.SetDeviceTypes(types)
 		}
 		return map[string]any{}, err
 	})

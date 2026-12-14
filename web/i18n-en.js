@@ -5,6 +5,11 @@
 // Новую строку интерфейса добавьте сюда, иначе в английском режиме она
 // останется на русском.
 const I18N_EN = {
+  "— определять самому —": "— detect automatically —",
+  "Имя (из сети)": "Name (from the network)",
+  "вручную": "manual",
+  "по DHCP": "from DHCP",
+  "DHCP vendor:": "DHCP vendor:",
   "Смотрим трафик:": "Showing traffic for:",
   "Адресаты этого устройства сохраняются в базе 7 дней (как журнал) и копятся, пока включён «Смотреть трафик».": "This device's destinations are kept in the database for 7 days (like the log) and accumulate while «Watch traffic» is on.",
   "По этому устройству пока нет сохранённого трафика. Откройте его окно и включите «Смотреть трафик», тогда адресаты запишутся сюда.": "There is no saved traffic for this device yet. Open its window and turn on «Watch traffic», and its destinations will be recorded here.",

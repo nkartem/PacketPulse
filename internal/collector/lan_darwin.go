@@ -95,6 +95,15 @@ func (c *Collector) LAN() LANInfo {
 		}
 		d.FP = fingerprintOf(d.MAC)
 		applyDevID(d) // то, что выведено по трафику устройства (если есть)
+		if host, vendor := dhcpInfo(d.MAC); host != "" || vendor != "" {
+			if d.Name == "" {
+				d.Name = host // имя из DHCP, как в списке клиентов роутера
+			}
+			applyDHCPVendor(d, vendor) // vendor class помогает с типом/ОС
+		}
+		if t := c.deviceType(d.MAC); t != "" {
+			applyManualType(d, t) // тип, заданный вручную, важнее автоопределённого
+		}
 		if d.Online {
 			info.Online++
 		}
