@@ -32,6 +32,7 @@ type Device struct {
 	Sources   []string     `json:"sources,omitempty"` // arp, scan, capture, mdns
 	Traffic   *DevTraffic  `json:"traffic,omitempty"` // обмен пакетами с Mac (агент под sudo)
 	FP        *Fingerprint `json:"fp,omitempty"`      // паспорт: тип, ОС, сервисы, имена
+	Check     *CheckBrief  `json:"check,omitempty"`   // итог проверки портов и уязвимостей
 }
 
 // LANInfo это устройства в сети.
@@ -49,6 +50,9 @@ type LANInfo struct {
 	LastScan  *time.Time `json:"lastScan,omitempty"` // когда закончился последний поиск
 	Passive   bool       `json:"passive"`            // агент слушает сеть (sudo): ARP и mDNS
 	Online    int        `json:"online"`             // сколько устройств в сети сейчас
+
+	AutoCheckCan bool `json:"autoCheckCan"` // в этой сети можно включить автопроверку
+	AutoCheck    bool `json:"autoCheck"`    // она включена
 }
 
 // RouterInfo это сведения о роутере (шлюзе по умолчанию).

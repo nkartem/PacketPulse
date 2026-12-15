@@ -69,15 +69,15 @@ function chartSVG(buckets, w) {
 function renderHistory() {
   document.querySelectorAll("#histRange button").forEach((b) => b.classList.toggle("active", b.dataset.range === hist.range));
   const root = $("history"), d = hist.data;
-  if (hist.error) { root.innerHTML = `<div class="banner inline err">${esc(hist.error)}</div>`; return; }
-  if (!d) { root.innerHTML = `<div class="empty">Загружаю историю…</div>`; return; }
+  if (hist.error) { setHTML(root, `<div class="banner inline err">${esc(hist.error)}</div>`); return; }
+  if (!d) { setHTML(root, `<div class="empty">Загружаю историю…</div>`); return; }
   const sum = d.apps.reduce((s, a) => ({ rx: s.rx + a.rx, tx: s.tx + a.tx }), { rx: 0, tx: 0 });
   if (!total(sum)) {
-    root.innerHTML = `<div class="panel empty">За это время трафика пока нет. Агент записывает его, пока запущен.</div>`;
+    setHTML(root, `<div class="panel empty">За это время трафика пока нет. Агент записывает его, пока запущен.</div>`);
     return;
   }
   const top = d.apps[0], share = (a) => (total(a) / total(sum)) * 100;
-  root.innerHTML = `
+  setHTML(root, `
     <div class="stats hstats">
       <div><div class="label">Больше всего расходует</div><div class="value ell">${esc(top.app)}</div><div class="label">${fmtBytes(total(top))} · ${share(top).toFixed(0)}%</div></div>
       <div><div class="label">Всего</div><div class="value">${fmtBytes(total(sum))}</div></div>
@@ -95,8 +95,8 @@ function renderHistory() {
         <td><span class="share"><span style="width:${(total(a) / total(top)) * 100}%"></span></span> ${share(a) < 1 ? "<1" : share(a).toFixed(0)}%</td>
         <td class="num">${fmtBytes(a.rx)}</td><td class="num">${fmtBytes(a.tx)}</td><td class="num">${fmtBytes(total(a))}</td></tr>`).join("")}</tbody>
     </table></div>
-    <p class="muted small">Считаются интернет и локальная сеть, обмен внутри компьютера не учитывается. При включённом VPN один и тот же трафик может попасть в счёт дважды: у программы и у самого VPN.</p>`;
-  $("chart").innerHTML = chartSVG(d.buckets, Math.max(320, $("chart").clientWidth));
+    <p class="muted small">Считаются интернет и локальная сеть, обмен внутри компьютера не учитывается. При включённом VPN один и тот же трафик может попасть в счёт дважды: у программы и у самого VPN.</p>`);
+  if ($("chart")) setHTML($("chart"), chartSVG(d.buckets, Math.max(320, $("chart").clientWidth)));
 }
 
 $("history").addEventListener("pointermove", (e) => {
@@ -163,13 +163,13 @@ function fmtDuration(ms) {
 
 function renderJournal() {
   const root = $("journal");
-  if (jour.error) { root.innerHTML = `<div class="banner inline err">${esc(jour.error)}</div>`; return; }
-  if (!jour.loaded) { root.innerHTML = `<div class="empty">Загружаю журнал…</div>`; return; }
+  if (jour.error) { setHTML(root, `<div class="banner inline err">${esc(jour.error)}</div>`); return; }
+  if (!jour.loaded) { setHTML(root, `<div class="empty">Загружаю журнал…</div>`); return; }
   const note = state.snap && !state.snap.agentRoot
     ? `<div class="banner inline">Агент запущен без прав администратора: вместо имён сайтов видны технические имена серверов, а очень короткие соединения могут не попасть в журнал. Чтобы видеть всё, запустите <code>make agent-sudo</code>.</div>` : "";
   const today = new Date().toDateString();
   const when = (s) => { const t = new Date(s); return (t.toDateString() === today ? "" : t.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }) + " ") + t.toLocaleTimeString(LOCALE); };
-  root.innerHTML = note + (jour.rows.length ? `<div class="table-wrap"><table class="static conns">
+  setHTML(root, note + (jour.rows.length ? `<div class="table-wrap"><table class="static conns">
     <thead><tr><th>Начало</th><th>Программа</th><th>Куда</th><th>Протокол</th><th class="num">Длилось</th><th class="num">↓ Принято</th><th class="num">↑ Отправлено</th><th>Состояние</th></tr></thead>
     <tbody>${jour.rows.map((c) => {
       const name = c.site || c.host;
@@ -183,7 +183,7 @@ function renderJournal() {
         <td>${c.open ? `<span class="pill good">открыто</span>` : `<span class="muted">закрыто</span>`}</td></tr>`;
     }).join("")}</tbody></table></div>
     ${jour.more ? `<button class="btn2 more" id="jourMore">Показать ещё</button>` : ""}`
-    : `<div class="panel empty">${jour.q ? "Ничего не найдено" : "Пока ни одного соединения"}</div>`);
+    : `<div class="panel empty">${jour.q ? "Ничего не найдено" : "Пока ни одного соединения"}</div>`));
 }
 
 $("journal").addEventListener("click", async (e) => {
@@ -213,6 +213,7 @@ $("allPcap").addEventListener("click", (e) => saveFile("api/export/packets", e.t
 
 const EVENT_ICON = {
   device: `<rect x="6" y="2.500" width="8" height="15" rx="2"/><path d="M9 15h2"/>`, upload: `<path d="M10 16.500v-12M5 9l5-5 5 5"/>`,
+  vuln: `<path d="M10 2.500 16.500 5v5c0 4-3 6.500-6.500 7.500C6.500 16.500 3.500 14 3.500 10V5zM10 6.500v4M10 13v.500"/>`,
   offline: `<circle cx="10" cy="10" r="7"/><path d="m5 5 10 10"/>`, online: `<circle cx="10" cy="10" r="7"/><path d="m6.800 10.200 2.200 2.200 4.200-4.600"/>`,
 };
 
@@ -233,7 +234,7 @@ $("bell").addEventListener("click", async () => {
       <div class="event ${e.read ? "" : "unread"}"><svg viewBox="0 0 20 20" class="ui-ico event-ico e-${esc(e.kind)}" aria-hidden="true">${EVENT_ICON[e.kind] || ""}</svg>
         <div><div class="event-title">${esc(e.title)}</div><div class="muted">${esc(e.text)}</div></div>
         <span class="muted small">${esc(new Date(e.time).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span></div>`).join("")}</div>`
-      : `<div class="empty">Пока ничего не случилось. Здесь появятся новые устройства в сети, необычно большая отправка данных и пропажа интернета.</div>`;
+      : `<div class="empty">Пока ничего не случилось. Здесь появятся новые устройства в сети, необычно большая отправка данных, пропажа интернета и опасные уязвимости устройств.</div>`;
     await fetch("api/events/read", { method: "POST" });
     $("bellCount").hidden = true;
   } catch (e) {

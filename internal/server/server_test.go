@@ -229,3 +229,30 @@ func TestRenameDevice(t *testing.T) {
 		t.Errorf("text/plain: код %d", code)
 	}
 }
+
+// Проверять можно только соседей по своей сети, и только со своей страницы.
+func TestDeviceCheckIsGuarded(t *testing.T) {
+	h := newAgent(t, testToken)
+	post := func(ct, token, path, body string) int {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.Host = "localhost"
+		r.Header.Set("Content-Type", ct)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	const good = `{"ip":"8.8.8.8","what":"ports"}`
+	if c := post("application/json", "wrong", "/api/lan/check", good); c != http.StatusUnauthorized {
+		t.Errorf("без токена: код %d", c)
+	}
+	for name, c := range map[string]int{
+		"адрес из интернета":  post("application/json", testToken, "/api/lan/check", good),
+		"чужая форма":         post("text/plain", testToken, "/api/lan/check", good),
+		"автопроверка без on": post("application/json", testToken, "/api/lan/autocheck", `{}`),
+	} {
+		if c != http.StatusBadRequest {
+			t.Errorf("%s: код %d, нужен 400", name, c)
+		}
+	}
+}

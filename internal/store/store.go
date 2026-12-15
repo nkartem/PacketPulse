@@ -60,6 +60,9 @@ CREATE TABLE IF NOT EXISTS devid (
 CREATE TABLE IF NOT EXISTS autoname (
 	mac TEXT PRIMARY KEY, host TEXT NOT NULL, vendor TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS devtype (mac TEXT PRIMARY KEY, type TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS devcheck (mac TEXT PRIMARY KEY, at INTEGER NOT NULL, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS vulncache (query TEXT PRIMARY KEY, at INTEGER NOT NULL, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS autocheck (net TEXT PRIMARY KEY, enabled INTEGER NOT NULL) WITHOUT ROWID;
 UPDATE conns SET open = 0 WHERE open = 1;`
 
 type Store struct{ db *sql.DB }
@@ -573,6 +576,8 @@ func (s *Store) Prune(now time.Time) error {
 		`DELETE FROM events WHERE time < ?`:    keepEvents,
 		`DELETE FROM quality WHERE minute < ?`: keepQuality,
 		`DELETE FROM autoname WHERE at < ?`:    keepTraffic,
+		`DELETE FROM devcheck WHERE at < ?`:    keepTraffic,
+		`DELETE FROM vulncache WHERE at < ?`:   keepConns,
 	} {
 		if _, err := s.db.Exec(q, now.Add(-keep).Unix()); err != nil {
 			return err
@@ -831,4 +836,81 @@ func (s *Store) DeviceTypes() (map[string]string, error) {
 		res[mac] = typ
 	}
 	return res, rows.Err()
+}
+
+// ---------- проверка портов и уязвимостей ----------
+
+// SaveDevCheck сохраняет результат проверки устройства (JSON).
+func (s *Store) SaveDevCheck(mac string, data []byte, at time.Time) error {
+	_, err := s.db.Exec(`INSERT INTO devcheck VALUES (?,?,?) ON CONFLICT DO UPDATE SET at = excluded.at, data = excluded.data`, mac, at.Unix(), data)
+	return err
+}
+
+// DevChecks возвращает результаты проверок: MAC -> JSON.
+func (s *Store) DevChecks() (map[string][]byte, error) {
+	rows, err := s.db.Query(`SELECT mac, data FROM devcheck`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	res := map[string][]byte{}
+	for rows.Next() {
+		var mac string
+		var data []byte
+		if err := rows.Scan(&mac, &data); err != nil {
+			return nil, err
+		}
+		res[mac] = data
+	}
+	return res, rows.Err()
+}
+
+// SaveVulnCache запоминает ответ базы уязвимостей.
+func (s *Store) SaveVulnCache(query string, data []byte, at time.Time) error {
+	_, err := s.db.Exec(`INSERT INTO vulncache VALUES (?,?,?) ON CONFLICT DO UPDATE SET at = excluded.at, data = excluded.data`, query, at.Unix(), data)
+	return err
+}
+
+// VulnCache возвращает сохранённый ответ и когда он получен.
+func (s *Store) VulnCache(query string) (data []byte, at time.Time, ok bool) {
+	var sec int64
+	if s.db.QueryRow(`SELECT at, data FROM vulncache WHERE query = ?`, query).Scan(&sec, &data) != nil {
+		return nil, time.Time{}, false
+	}
+	return data, time.Unix(sec, 0), true
+}
+
+// SetAutoCheck включает или выключает автопроверку устройств в сети net.
+func (s *Store) SetAutoCheck(net string, on bool) error {
+	_, err := s.db.Exec(`INSERT INTO autocheck VALUES (?,?) ON CONFLICT DO UPDATE SET enabled = excluded.enabled`, net, on)
+	return err
+}
+
+// AutoCheckNets возвращает сети, для которых пользователь сделал выбор.
+func (s *Store) AutoCheckNets() (map[string]bool, error) {
+	rows, err := s.db.Query(`SELECT net, enabled FROM autocheck`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	res := map[string]bool{}
+	for rows.Next() {
+		var net string
+		var on bool
+		if err := rows.Scan(&net, &on); err != nil {
+			return nil, err
+		}
+		res[net] = on
+	}
+	return res, rows.Err()
+}
+
+// FirstNet возвращает сеть, которую агент увидел первой, пусто: ещё никакой.
+func (s *Store) FirstNet() (string, error) {
+	var net string
+	err := s.db.QueryRow(`SELECT net FROM devices ORDER BY first LIMIT 1`).Scan(&net)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return net, err
 }

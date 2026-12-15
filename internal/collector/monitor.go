@@ -44,6 +44,8 @@ func (m *Monitor) Run(ctx context.Context) {
 	types, err := m.st.DeviceTypes()
 	logErr("типы устройств", err)
 	m.c.SetDeviceTypes(types)
+	m.c.initChecks(m.st, m.lanScan, func(e store.Event) { m.emit(&e) })
+	defer m.c.stopChecks()
 	var wg sync.WaitGroup
 	wg.Go(func() { m.sample(ctx) })
 	wg.Go(func() {
@@ -166,6 +168,7 @@ func (m *Monitor) watchLAN(ctx context.Context) {
 			return
 		}
 		if current != "" && id != current {
+			m.c.stopChecks()
 			resetLAN() // другая сеть: прежние устройства к ней не относятся
 			current = id
 			return
@@ -186,5 +189,6 @@ func (m *Monitor) watchLAN(ctx context.Context) {
 		for _, e := range events {
 			m.emit(&e)
 		}
+		m.c.autoCheckNext(lan, time.Now())
 	})
 }

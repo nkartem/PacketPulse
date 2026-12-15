@@ -6,7 +6,7 @@ const params = new URLSearchParams(location.search);
 const pids = (params.get("pid") || "").split(",").map(Number).filter((n) => n > 0);
 const name = params.get("name") || "Программа";
 
-const st = { conns: [], capture: null, packetView: null, openPacket: new Set() };
+const st = { conns: [], shown: [], capture: null, packetView: null, openPacket: new Set() };
 
 const ipLink = (ip, label) => (ip && ip !== "*"
   ? `<a href="#" class="ip" data-ip="${esc(ip)}" title="Кому принадлежит этот адрес">${esc(label || ip)}</a>` : esc(ip || ""));
@@ -83,15 +83,15 @@ function render() {
   const tot = conns.reduce((t, c) => ({ i: t.i + c.bytesIn, o: t.o + c.bytesOut, r: t.r + c.rxBps, x: t.x + c.txBps, pi: t.pi + c.packetsIn, po: t.po + c.packetsOut }),
     { i: 0, o: 0, r: 0, x: 0, pi: 0, po: 0 });
 
-  $("stats").innerHTML = `
+  setHTML($("stats"), `
     <div><div class="label">Соединений</div><div class="value">${conns.length}</div></div>
     <div><div class="label">Адресатов</div><div class="value">${dests.length}</div></div>
     <div><div class="label">↓ сейчас</div><div class="value rx">${fmtRate(tot.r)}</div></div>
     <div><div class="label">↑ сейчас</div><div class="value tx">${fmtRate(tot.x)}</div></div>
     <div><div class="label">Принято</div><div class="value">${fmtBytes(tot.i)}</div><div class="label">${fmtNum(tot.pi)} пак.</div></div>
-    <div><div class="label">Отправлено</div><div class="value">${fmtBytes(tot.o)}</div><div class="label">${fmtNum(tot.po)} пак.</div></div>`;
+    <div><div class="label">Отправлено</div><div class="value">${fmtBytes(tot.o)}</div><div class="label">${fmtNum(tot.po)} пак.</div></div>`);
 
-  $("dests").innerHTML = dests.map((e) => `
+  setHTML($("dests"), dests.map((e) => `
     <div class="dest">
       <div class="dest-name">${e.host ? `${ipLink(e.addr, e.host)} <span class="muted">${esc(e.addr)}</span>` : ipLink(e.addr)}</div>
       <div class="dest-meta">${scope(e.scope)} ${[...e.services].map((s) => `<span class="svc">${esc(s)}</span>`).join("")}
@@ -99,9 +99,10 @@ function render() {
       <div class="dest-bar"><span class="in" style="width:${(e.bytesIn / maxB) * 100}%"></span><span class="out" style="width:${(e.bytesOut / maxB) * 100}%"></span></div>
       <div class="dest-num"><span class="rx">↓ ${fmtBytes(e.bytesIn)}</span> <span class="tx">↑ ${fmtBytes(e.bytesOut)}</span>
         ${e.rx + e.tx > 0 ? `<span class="muted">· сейчас ${fmtRate(e.rx + e.tx)}</span>` : ""}</div>
-    </div>`).join("") || `<div class="muted">Нет внешних адресатов</div>`;
+    </div>`).join("") || `<div class="muted">Нет внешних адресатов</div>`);
 
-  $("conns").innerHTML = conns.map((c, i) => `<tr>
+  // Пока таблица на паузе, номера в ней относятся к прежнему списку.
+  if (setHTML($("conns"), conns.map((c, i) => `<tr>
     <td>${esc(c.proto.toUpperCase())}</td>
     <td>${siteCell(c)}<span class="mono">${ipLink(c.remoteAddr)}${c.remotePort && c.remotePort !== "*" ? ":" + esc(c.remotePort) : ""}</span> ${scope(c.scope)}</td>
     <td>${esc(c.service || "")}</td>
@@ -116,7 +117,7 @@ function render() {
     <td class="num"><a href="#" class="pk rx" data-i="${i}" data-dir="in" title="Показать входящие пакеты">${fmtNum(c.packetsIn)}</a> /
       <a href="#" class="pk tx" data-i="${i}" data-dir="out" title="Показать исходящие пакеты">${fmtNum(c.packetsOut)}</a></td>
     <td class="num">${c.rttMs ? c.rttMs.toFixed(0) + " ms" : ""}</td>
-  </tr>`).join("");
+  </tr>`).join(""))) st.shown = conns;
   $("connsEmpty").hidden = conns.length > 0;
   $("connsEmpty").textContent = "Сейчас у программы нет открытых соединений. Трафик мог быть от соединений, которые уже закрылись.";
 }
@@ -188,7 +189,7 @@ function renderPackets(v, data) {
   const c = v.conn;
   const counted = v.dir === "in" ? c.packetsIn : c.packetsOut;
   if (!data.supported || !data.enabled) {
-    body.innerHTML = `<div class="banner inline">
+    setHTML(body, `<div class="banner inline">
       <b>Чтобы видеть каждый пакет, агенту нужны права администратора.</b><br>
       Счётчик ${fmtNum(counted)} берётся из статистики macOS (nettop): он знает, сколько пакетов было, но не их содержимое.
       Чтобы увидеть сами пакеты (откуда, куда, флаги TCP, размер, к какому сайту подключение, байты), агент перехватывает их через libpcap,
@@ -196,7 +197,7 @@ function renderPackets(v, data) {
       Остановите агента (Ctrl+C) и запустите так:<pre>make agent-sudo</pre>
       Агент по-прежнему будет слушать только 127.0.0.1, то есть снаружи он недоступен.
       ${data.error ? `<div class="small muted" style="margin-top:6px">Ошибка: ${esc(data.error)}</div>` : ""}
-    </div>`;
+    </div>`);
     return;
   }
   const pkts = data.packets || [];
@@ -205,7 +206,7 @@ function renderPackets(v, data) {
 
   // Сохраняем прокрутку, чтобы окно не прыгало при обновлении
   const scroll = body.scrollTop;
-  body.innerHTML = `
+  setHTML(body, `
     <div class="muted small" style="margin-bottom:10px">
       macOS насчитала ${fmtNum(counted)} пак. с начала соединения. Перехвачено с момента запуска агента (${since}):
       ${fmtNum(v.dir === "in" ? data.seenIn : data.seenOut)}, показаны последние ${pkts.length}. Нажмите на пакет, чтобы раскрыть его.
@@ -228,7 +229,7 @@ function renderPackets(v, data) {
           <div class="layer"><div class="layer-name">Байты пакета (первые ${p.hex.length / 2} из ${p.length})</div><pre class="hex">${esc(hexDump(p.hex))}</pre></div>
         </div>` : ""}
       </div>`;
-    }).join("")}</div>`;
+    }).join("")}</div>`);
   body.scrollTop = scroll;
 }
 
@@ -242,9 +243,9 @@ document.addEventListener("click", (e) => {
   const ip = e.target.closest("a.ip");
   if (ip) { e.preventDefault(); showIP(ip.dataset.ip); return; }
   const pk = e.target.closest("a.pk");
-  if (pk) { e.preventDefault(); openPackets(st.conns[+pk.dataset.i], pk.dataset.dir); return; }
+  if (pk) { e.preventDefault(); openPackets(st.shown[+pk.dataset.i], pk.dataset.dir); return; }
   const row = e.target.closest(".pkt-row");
-  if (row) {
+  if (row && !textSelected(row)) {
     const id = +row.parentElement.dataset.id;
     st.openPacket.has(id) ? st.openPacket.delete(id) : st.openPacket.add(id);
     pollPackets();
@@ -255,6 +256,8 @@ $("closeWin").addEventListener("click", () => {
   // Если окно открыто не скриптом, браузер его не закроет: возвращаемся на главную.
   setTimeout(() => (location.href = "./#computer"), 150);
 });
+
+window.addEventListener("textfree", () => { render(); pollPackets(); });
 
 if (!pids.length) {
   showBanner("Не указан PID программы.", true);

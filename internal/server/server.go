@@ -26,6 +26,7 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 	historyRoutes(mux, c, st)
 	exportRoutes(mux, st)
 	analysisRoutes(mux, c, st)
+	checkRoutes(mux, c)
 	mux.HandleFunc("GET /api/wifi", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.WiFi())
 	})

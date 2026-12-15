@@ -517,3 +517,21 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 /* выбор типа устройства в окне устройства */
 .dev-rename .dev-type-lbl { color: var(--muted); font-size: 13px; margin-left: 8px; }
 .dev-rename #dev-type { background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
+
+/* порты и уязвимости устройства */
+.panel.pass h4 { font-size: 13px; margin: 18px 0 2px; }
+.check-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 12px; }
+.check-run { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 10px 0 12px; }
+.check-list { display: flex; flex-direction: column; margin-top: 8px; }
+.check-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); line-height: 1.5; overflow-wrap: anywhere; }
+.check-key { font-weight: 600; }
+.check-key .muted { font-weight: 400; margin-top: 3px; }
+.check-empty { margin-top: 8px; }
+.check-chips { margin: 8px 0; }
+.panel.pass p { margin: 6px 0; line-height: 1.5; max-width: 90ch; }
+.check-row a { color: var(--tx); }
+.dev-check { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; }
+.event-ico.e-vuln { color: var(--bad); }
+#held { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 30; pointer-events: none; user-select: none;
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 18px; padding: 7px 16px; font-size: 13px; box-shadow: 0 8px 22px var(--shadow); white-space: nowrap; }
+@media (max-width: 700px) { .check-row { grid-template-columns: 66px minmax(0, 1fr); } }

@@ -104,11 +104,13 @@ func (c *Collector) LAN() LANInfo {
 		if t := c.deviceType(d.MAC); t != "" {
 			applyManualType(d, t) // тип, заданный вручную, важнее автоопределённого
 		}
+		d.Check = c.checkBrief(*d)
 		if d.Online {
 			info.Online++
 		}
 	}
 	scanInfo(&info)
+	info.AutoCheckCan, info.AutoCheck = c.autoCheck(info)
 	return info
 }
 

@@ -17,7 +17,9 @@ A web app that shows in the browser what is happening on your network. The tabs:
 - **Log**: every connection, including closed ones, with search by app, site or address.
 - **Connection**: latency and loss to the router and to the internet on a chart, and a verdict on where the problem is.
 
-The bell in the header shows notifications: a new device on the network, an unusually large upload, the internet going down.
+The bell in the header shows notifications: a new device on the network, an unusually large upload, the internet going down, a dangerous device vulnerability.
+
+While text is selected on the page, that block is not refreshed, so you can copy it calmly. Clear the selection and the data catches up at once.
 
 Data refreshes every 2 seconds (Wi-Fi every 5–8 seconds). The interface language (Russian or English) is switched with the **EN / RU** button in the top right corner.
 
@@ -54,6 +56,23 @@ The device window has a **"Watch traffic"** button — a manual, clearly warned 
 
 While the watch is on, the device's destinations are **saved to the database** (a table like the journal, the same 7 days), and from the domains it talks to the agent infers the **type, OS and brand** even for a device with a randomized MAC and no open ports: HeyTap/ColorOS → OPPO/Realme/OnePlus, Samsung, Xiaomi, Huawei, Apple domains, Google/Android services, Windows. This shows in the device passport with the reason.
 
+### Device ports and vulnerabilities
+
+The device window has a **"Ports and vulnerabilities"** block with three buttons:
+
+- **Check ports**: 84 well-known ports, a few seconds. For every open port it says what the service is, what it is for and whether keeping it open is dangerous.
+- **Check all ports**: all 65535, up to 5–10 minutes. The check can be stopped. The regular check then keeps looking at the ports found this way.
+- **Check vulnerabilities**: the agent learns the apps and versions from the services' replies (SSH, web server, DNS, UPnP and others) and looks them up in the public [NVD](https://nvd.nist.gov/) database. If the device named its model, it searches by model too. Each entry shows the CVE number, severity score, description, and a mark if the vulnerability is already used in attacks (according to CISA).
+
+**Automatically**, the agent does the same (well-known ports and vulnerabilities) once a day, one device at a time, even when the page is closed. The switch is above the device list. It is on in the network PacketPulse saw first and off in new networks until you turn it on: the agent does not touch other people's devices unasked. There are no automatic checks on networks larger than /24. A new dangerous vulnerability (score 9.0 or higher, or already used in attacks) triggers a notification.
+
+Keep in mind:
+
+- A version match means "possibly vulnerable". The agent does not guess passwords or try vulnerabilities on the device.
+- An empty list does not guarantee safety: many home devices do not report app versions, so there is nothing to compare.
+- Linux distributions (Debian, Ubuntu) ship fixes without changing the version number, so some entries may already be fixed.
+- The agent sends nothing to printing ports, otherwise the printer would print the request.
+
 ### Wi-Fi network names (SSID and BSSID)
 
 Since macOS 14.4 the system shows Wi-Fi names and access point addresses only to apps with Location access; everyone else gets `<redacted>`. The agent runs in the Terminal and cannot get that access, so the names come from a small helper, **PacketPulse Wi-Fi** (`helper/wifi`, written in Swift, with no window or Dock icon). It asks for Location access, scans the air with CoreWLAN and writes the result to `~/Library/Application Support/PacketPulse/wifi.json`, and the agent reads that file. Your location is not used, and the helper scans only while the agent asks for it, at most once every 10 seconds.
@@ -77,7 +96,8 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
 - **Notifications** (the bell and macOS system notifications):
   - a new device on the network. Devices are remembered separately for each network (by the router's MAC). On an unfamiliar network the agent silently remembers everyone for the first 10 minutes;
   - an unusually large upload: an app sent more than 100 MB to the internet in 10 minutes and at least 5 times more than is usual for it (based on 7 days of history). At most once every 6 hours per app;
-  - the internet went down and came back: three failed checks in a row, which is about 20–30 seconds.
+  - the internet went down and came back: three failed checks in a row, which is about 20–30 seconds;
+  - a possible dangerous device vulnerability found by the automatic check.
 - **Site names** in connections and in the log are read from the start of the TLS connection (SNI) and from DNS answers. This needs `make agent-sudo`; without it only reverse DNS is available. Names appear for connections opened after the agent started. If an app encrypts DNS and SNI, there is no name.
 
 The database shows which sites your apps opened, so the file is readable only by you (mode 0600) and never goes into git. The log is kept for 7 days, history and events for 31 days. To erase everything, stop the agent and delete the `packetpulse.db*` files in `~/Library/Application Support/PacketPulse` (after `make install-agent-sudo` they are in `/Library/Application Support/PacketPulse`). Your custom device names are erased along with the history.
@@ -242,7 +262,7 @@ If the agent crashes, it starts again by itself. To update it after code changes
 | `-agent` | `PP_AGENT_URL` | `http://host.docker.internal:9100` | where the UI finds the agent |
 | `-env-file` | `PP_TOKEN` | | file with `PP_TOKEN`, the secret shared by the agent and the UI (without the flag the variable is used) |
 | `-db` | `PP_DB` | `~/Library/Application Support/PacketPulse/packetpulse.db` | history file |
-| `-lan-scan` | | `true` | look for new devices in the background every 5 minutes (only on networks of /24 or smaller) |
+| `-lan-scan` | | `true` | look for new devices in the background every 5 minutes and allow automatic port and vulnerability checks (only on networks of /24 or smaller) |
 | `-interval` | | `2s` | how often the agent measures |
 
 ## API
@@ -259,6 +279,9 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/export/packets?proto=…&laddr=…&lport=…&raddr=…&rport=…`: pcap of one connection; without parameters, a pcapng with all packets.
 - `POST /api/lan/name` with JSON `{"mac":"…","name":"…"}`: custom device name.
 - `POST /api/lan/type` with JSON `{"mac":"…","type":"…"}`: manual device type (empty clears it).
+- `GET /api/lan/check?ip=…`: the device's ports and vulnerabilities, and the progress of a check.
+- `POST /api/lan/check` with JSON `{"ip":"…","what":"ports|full|vulns|stop"}`: check well-known ports, all ports or vulnerabilities, or stop the check.
+- `POST /api/lan/autocheck` with JSON `{"on":true}`: automatic checks on the current network.
 - `GET /api/connections?pid=123,456`: connections of the selected processes.
 - `GET /api/ipinfo?ip=1.2.3.4`: who owns an address.
 - `GET /api/lan`, `/api/router`, `/api/isp`, `/api/firewall`: network devices, router, ISP, firewall.
@@ -283,6 +306,9 @@ internal/collector/     data collection
   ipinfo.go             IP owner: RDAP, ASN (Team Cymru), DNS
   lan.go, lan_darwin.go network devices (ARP), router, ISP, traceroute
   lanstore.go           device memory, subnet sweep, neighbors' packets
+  devcheck.go           device checks: by button and automatic
+  portscan.go, ports.go port probing and the port reference
+  vulns.go              app recognition and NVD lookups
   ifacedetail*.go       what each network card is and who uses it
   firewall_darwin.go    macOS firewall, pf and listening ports
   capture_darwin.go     packet capture and decoding (libpcap)
@@ -301,6 +327,7 @@ web/                    pages (main and app window), embedded into the binary
   search.js             quick search and keys
   theme.js              light and dark theme
   lan.js                live device list, packet feed, device window
+  check.js              device ports and vulnerabilities
   history.js            history, log, notifications
   quality.js            connection quality
   i18n.js, i18n-en.js   language switch and the English dictionary
@@ -330,4 +357,5 @@ Everything is computed locally, except:
 - the public IP: `api.ipify.org` and `api64.ipify.org`, while the map is open, at most once every 2 minutes. Along with it the agent looks up the ISP (`rdap.org` and the Team Cymru DNS service) and the route (traceroute to `1.1.1.1`);
 - the owner of any other IP address: `rdap.org` and the Team Cymru DNS service, only when you click an address;
 - server names: reverse DNS queries to your DNS server;
-- the device manufacturer by MAC: `api.macvendors.com`, which receives only the first 3–4 bytes of the MAC (the vendor code), at most one request per second.
+- the device manufacturer by MAC: `api.macvendors.com`, which receives only the first 3–4 bytes of the MAC (the vendor code), at most one request per second;
+- device vulnerabilities: `services.nvd.nist.gov`, on the button and during the daily automatic check. It receives only the app name and version (for example, OpenSSH 8.4) or the device model, with no addresses or names. Answers are kept for a day.

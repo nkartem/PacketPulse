@@ -1,0 +1,308 @@
+package collector
+
+import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+	"unicode"
+
+	"golang.org/x/net/dns/dnsmessage"
+)
+
+// Проверка портов одного устройства: какие открыты, что за сервис на них и
+// какая версия программы. Агент только открывает соединение и читает, что
+// сервис говорит о себе сам. Паролей не подбирает, уязвимости не применяет.
+
+// OpenPort это открытый порт с описанием.
+type OpenPort struct {
+	Port     int       `json:"port"`
+	Name     string    `json:"name"`
+	Desc     string    `json:"desc"`
+	Risk     string    `json:"risk,omitempty"`     // warn, bad
+	Banner   string    `json:"banner,omitempty"`   // что сервис сказал о себе
+	Title    string    `json:"title,omitempty"`    // заголовок веб-страницы
+	Products []Product `json:"products,omitempty"` // распознанные программы
+
+	badRequest bool // веб-сервер ответил кодом 400
+}
+
+// PortScan это результат проверки портов.
+type PortScan struct {
+	At      time.Time  `json:"at"`
+	Full    bool       `json:"full"`    // все 65535 портов
+	Checked int        `json:"checked"` // сколько портов проверили
+	Silent  bool       `json:"silent"`  // не ответил ни один порт, даже отказом
+	Ports   []OpenPort `json:"ports"`
+}
+
+const (
+	quickTimeout = time.Second
+	quickWorkers = 64
+	fullTimeout  = 600 * time.Millisecond
+	fullWorkers  = 128
+	allPorts     = 65535
+)
+
+// portList возвращает порты для проверки. В обычную проверку входят и те, что
+// нашла прошлая: иначе находки полной проверки пропадали бы на следующий день.
+func portList(full bool, prev *PortScan) []int {
+	if full {
+		res := make([]int, allPorts)
+		for i := range res {
+			res[i] = i + 1
+		}
+		return res
+	}
+	set := map[int]bool{}
+	for p := range knownPorts {
+		set[p] = true
+	}
+	if prev != nil {
+		for _, p := range prev.Ports {
+			set[p.Port] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(set))
+}
+
+// dialPorts пробует открыть каждый порт. answered: сколько портов хоть как-то
+// ответили (открыт или отказ); остальные молчат, обычно из-за брандмауэра.
+func dialPorts(ctx context.Context, ip string, ports []int, workers int, timeout time.Duration, done *atomic.Int64) (open []int, answered int) {
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	next := make(chan int)
+	for range min(workers, len(ports)) {
+		wg.Go(func() {
+			for p := range next {
+				err := dialPort(ctx, ip, p, timeout)
+				mu.Lock()
+				if err == nil {
+					open = append(open, p)
+				}
+				if err == nil || errors.Is(err, syscall.ECONNREFUSED) {
+					answered++
+				}
+				mu.Unlock()
+				done.Add(1)
+			}
+		})
+	}
+feed:
+	for _, p := range ports {
+		select {
+		case next <- p:
+		case <-ctx.Done():
+			break feed
+		}
+	}
+	close(next)
+	wg.Wait()
+	slices.Sort(open)
+	return open, answered
+}
+
+func dialPort(ctx context.Context, ip string, port int, timeout time.Duration) error {
+	for try := 0; ; try++ {
+		conn, err := (&net.Dialer{Timeout: timeout}).DialContext(ctx, "tcp", net.JoinHostPort(ip, strconv.Itoa(port)))
+		if err == nil {
+			conn.Close()
+			return nil
+		}
+		// Не хватило ресурсов у самого Mac: это не ответ устройства, повторяем.
+		if try < 3 && (errors.Is(err, syscall.EMFILE) || errors.Is(err, syscall.ENOBUFS) || errors.Is(err, syscall.EADDRNOTAVAIL)) {
+			time.Sleep(200 * time.Millisecond)
+			continue
+		}
+		return err
+	}
+}
+
+// scanDevicePorts проверяет порты и узнаёт, что на открытых работает.
+func scanDevicePorts(ctx context.Context, ip string, full, printer bool, prev *PortScan, done *atomic.Int64) (*PortScan, error) {
+	ports := portList(full, prev)
+	workers, timeout := quickWorkers, quickTimeout
+	if full {
+		workers, timeout = fullWorkers, fullTimeout
+	}
+	open, answered := dialPorts(ctx, ip, ports, workers, timeout, done)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// Принтер может напечатать любой запрос, пришедший на незнакомый порт.
+	printer = printer || slices.Contains(open, 9100) || slices.Contains(open, 515)
+	res := &PortScan{At: time.Now(), Full: full, Checked: len(ports), Silent: answered == 0, Ports: make([]OpenPort, len(open))}
+	sem := make(chan struct{}, 6)
+	var wg sync.WaitGroup
+	for i, p := range open {
+		wg.Go(func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			res.Ports[i] = identifyPort(ctx, ip, p, printer)
+		})
+	}
+	wg.Wait()
+	return res, ctx.Err()
+}
+
+// ---------- что работает на порту ----------
+
+func identifyPort(ctx context.Context, ip string, port int, printer bool) OpenPort {
+	op := describePort(port)
+	k, known := knownPorts[port]
+	probe := k.probe
+	if !known && printer || port > 9100 && port < 9110 {
+		probe = probeNone
+	}
+	var text string // всё, что сказал сервис: в нём ищем программу и версию
+	switch {
+	case probe == probeNone:
+		return op
+	case port == 53:
+		text = dnsVersion(ctx, ip)
+		op.Banner = text
+	case probe == probeHTTP || probe == probeTLS:
+		text = op.askWeb(ctx, ip, probe == probeTLS)
+	default:
+		text = readBanner(ctx, ip, port)
+		op.Banner = cleanBanner(text)
+		if text == "" && !known {
+			if text = op.askWeb(ctx, ip, false); text == "" || op.badRequest {
+				if t := op.askWeb(ctx, ip, true); t != "" { // сервер с TLS отвечает на простой HTTP кодом 400
+					text = t
+				}
+			}
+			if text != "" {
+				op.Name, op.Desc = "Веб-приложение", "Веб-сервер программы, часто для разработки или умного дома."
+			}
+		} else if strings.HasPrefix(text, "SSH-") && !known {
+			op.Name, op.Desc = knownPorts[22].name, knownPorts[22].desc
+		}
+	}
+	op.Products = findProducts(text)
+	return op
+}
+
+// readBanner ждёт, не представится ли сервис сам, и ничего не отправляет.
+func readBanner(ctx context.Context, ip string, port int) string {
+	conn, err := (&net.Dialer{Timeout: quickTimeout}).DialContext(ctx, "tcp", net.JoinHostPort(ip, strconv.Itoa(port)))
+	if err != nil {
+		return ""
+	}
+	defer conn.Close()
+	conn.SetReadDeadline(time.Now().Add(1500 * time.Millisecond))
+	buf := make([]byte, 512)
+	n, _ := conn.Read(buf)
+	return string(buf[:n])
+}
+
+var reTitle = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+
+// askWeb запрашивает главную страницу. По переходам не идёт: чужое устройство
+// не должно отправлять агента (он бывает под root) на другие адреса.
+func (op *OpenPort) askWeb(ctx context.Context, ip string, useTLS bool) string {
+	scheme := "http"
+	if useTLS {
+		scheme = "https"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s://%s/", scheme, net.JoinHostPort(ip, strconv.Itoa(op.Port))), nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("User-Agent", "PacketPulse")
+	client := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport: &http.Transport{
+			Proxy:             nil,
+			DisableKeepAlives: true,
+			// Сертификаты домашних устройств самоподписанные, а старые устройства
+			// умеют только TLS 1.0. Секретов мы не отправляем, нужна только версия.
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS10},
+		},
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if m := reTitle.FindSubmatch(body); m != nil {
+		op.Title = cleanBanner(string(m[1]))
+	}
+	text := strings.TrimSpace(resp.Header.Get("Server") + " " + resp.Header.Get("X-Powered-By"))
+	op.Banner, op.badRequest = cleanBanner(text), resp.StatusCode == http.StatusBadRequest
+	if text == "" {
+		return "HTTP" // ответил, но не представился
+	}
+	return text
+}
+
+// dnsVersion спрашивает у DNS-сервера его версию (version.bind).
+func dnsVersion(ctx context.Context, ip string) string {
+	name := dnsmessage.MustNewName("version.bind.")
+	msg := dnsmessage.Message{Header: dnsmessage.Header{ID: 0x5050, RecursionDesired: true},
+		Questions: []dnsmessage.Question{{Name: name, Type: dnsmessage.TypeTXT, Class: dnsmessage.ClassCHAOS}}}
+	q, err := msg.Pack()
+	if err != nil {
+		return ""
+	}
+	conn, err := (&net.Dialer{Timeout: quickTimeout}).DialContext(ctx, "udp", net.JoinHostPort(ip, "53"))
+	if err != nil {
+		return ""
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(1500 * time.Millisecond))
+	if _, err := conn.Write(q); err != nil {
+		return ""
+	}
+	buf := make([]byte, 1500)
+	n, err := bufio.NewReader(conn).Read(buf)
+	if err != nil {
+		return ""
+	}
+	var ans dnsmessage.Message
+	if ans.Unpack(buf[:n]) != nil || ans.ID != 0x5050 {
+		return ""
+	}
+	for _, a := range ans.Answers {
+		if t, ok := a.Body.(*dnsmessage.TXTResource); ok {
+			return cleanBanner(strings.Join(t.TXT, " "))
+		}
+	}
+	return ""
+}
+
+// cleanBanner оставляет одну короткую печатную строку.
+func cleanBanner(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == unicode.ReplacementChar:
+			return -1
+		case unicode.IsSpace(r):
+			return ' '
+		case !unicode.IsPrint(r):
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > 120 {
+		s = string(r[:120]) + "…"
+	}
+	return s
+}

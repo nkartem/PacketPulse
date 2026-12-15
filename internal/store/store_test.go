@@ -278,3 +278,33 @@ func TestDeviceTypeRoundTrip(t *testing.T) {
 		t.Errorf("пустой тип должен был удалить запись: %v", got)
 	}
 }
+
+func TestDeviceChecksAndCache(t *testing.T) {
+	s := open(t)
+	if n, err := s.FirstNet(); n != "" || err != nil {
+		t.Errorf("первая сеть %q, %v", n, err)
+	}
+	must(t, s.SaveDevCheck("m1", []byte(`{"a":1}`), now))
+	must(t, s.SaveDevCheck("m1", []byte(`{"a":2}`), now))
+	must(t, s.SaveDevCheck("old", []byte(`{}`), now.Add(-32*24*time.Hour)))
+	must(t, s.SaveVulnCache("q", []byte(`[]`), now))
+	must(t, s.SetAutoCheck("n1", true))
+	must(t, s.SetAutoCheck("n1", false))
+	must(t, s.Prune(now))
+	checks, err := s.DevChecks()
+	must(t, err)
+	if len(checks) != 1 || string(checks["m1"]) != `{"a":2}` {
+		t.Errorf("проверки: %v", checks)
+	}
+	if b, at, ok := s.VulnCache("q"); !ok || string(b) != "[]" || at.Unix() != now.Unix() {
+		t.Errorf("кеш: %s %v %v", b, at, ok)
+	}
+	if _, _, ok := s.VulnCache("другой"); ok {
+		t.Error("нашёлся ответ на чужой запрос")
+	}
+	nets, err := s.AutoCheckNets()
+	must(t, err)
+	if on, ok := nets["n1"]; !ok || on {
+		t.Errorf("сети: %v", nets)
+	}
+}
