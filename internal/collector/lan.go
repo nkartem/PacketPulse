@@ -23,16 +23,17 @@ type Device struct {
 	Permanent bool   `json:"permanent"`
 	Expire    string `json:"expire,omitempty"`
 
-	Custom    string       `json:"custom,omitempty"`  // имя, которое дал пользователь
-	Name      string       `json:"name,omitempty"`    // имя из mDNS (iPhone-Ivan.local)
-	Online    bool         `json:"online"`            // есть в ARP-таблице или был слышен недавно
-	New       bool         `json:"new"`               // появилось недавно
-	FirstSeen time.Time    `json:"firstSeen"`         // когда агент увидел впервые
-	LastSeen  time.Time    `json:"lastSeen"`          // когда видели последний раз
-	Sources   []string     `json:"sources,omitempty"` // arp, scan, capture, mdns
-	Traffic   *DevTraffic  `json:"traffic,omitempty"` // обмен пакетами с Mac (агент под sudo)
-	FP        *Fingerprint `json:"fp,omitempty"`      // паспорт: тип, ОС, сервисы, имена
-	Check     *CheckBrief  `json:"check,omitempty"`   // итог проверки портов и уязвимостей
+	Custom      string       `json:"custom,omitempty"`      // имя, которое дал пользователь
+	CustomModel string       `json:"customModel,omitempty"` // модель, которую вписал пользователь
+	Name        string       `json:"name,omitempty"`        // имя из mDNS (iPhone-Ivan.local)
+	Online      bool         `json:"online"`                // есть в ARP-таблице или был слышен недавно
+	New         bool         `json:"new"`                   // появилось недавно
+	FirstSeen   time.Time    `json:"firstSeen"`             // когда агент увидел впервые
+	LastSeen    time.Time    `json:"lastSeen"`              // когда видели последний раз
+	Sources     []string     `json:"sources,omitempty"`     // arp, scan, capture, mdns
+	Traffic     *DevTraffic  `json:"traffic,omitempty"`     // обмен пакетами с Mac (агент под sudo)
+	FP          *Fingerprint `json:"fp,omitempty"`          // паспорт: тип, ОС, сервисы, имена
+	Check       *CheckBrief  `json:"check,omitempty"`       // итог проверки портов и уязвимостей
 }
 
 // LANInfo это устройства в сети.

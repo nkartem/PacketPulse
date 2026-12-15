@@ -41,7 +41,8 @@ type Vuln struct {
 	Exploited bool    `json:"exploited,omitempty"` // по данным CISA уже используют в атаках
 	Product   string  `json:"product"`             // у какой программы или модели нашли
 	Port      int     `json:"port,omitempty"`
-	ByModel   bool    `json:"byModel,omitempty"` // нашли по модели, версия прошивки неизвестна
+	ByModel   bool    `json:"byModel,omitempty"` // нашли по модели, версию прошивки не сверяли
+	Similar   bool    `json:"similar,omitempty"` // запись о похожих устройствах этой марки
 }
 
 // VulnCheck это программа или модель, которую сверили с базой.
@@ -51,6 +52,7 @@ type VulnCheck struct {
 	Count   int    `json:"count"`
 	Distro  bool   `json:"distro,omitempty"`
 	ByModel bool   `json:"byModel,omitempty"`
+	Similar bool   `json:"similar,omitempty"`
 }
 
 // VulnScan это результат сверки устройства с базой.
@@ -259,14 +261,27 @@ next:
 	return res, nil
 }
 
+// vulnTarget это всё, что можно сверить с базой.
+type vulnTarget struct {
+	ports []OpenPort
+	about *DeviceAbout // nil: устройство о себе не рассказало
+	model string
+	typ   string // тип из паспорта или заданный вручную
+	brand string
+}
+
 // checkVulns сверяет с базой программы на открытых портах и модель устройства.
 // Ошибка одного запроса не отменяет остальные: она попадает в Error.
-func checkVulns(ctx context.Context, n *nvdClient, st *store.Store, ports []OpenPort, model string, done func(i, total int)) (*VulnScan, error) {
+func checkVulns(ctx context.Context, n *nvdClient, st *store.Store, t vulnTarget, done func(i, total int)) (*VulnScan, error) {
 	type ask struct {
 		VulnCheck
 		query string
 	}
 	var asks []ask
+	ports := t.ports
+	if t.about != nil {
+		ports = append(slices.Clone(ports), OpenPort{Port: airplayPort, Products: t.about.Products})
+	}
 	for _, p := range ports {
 		for _, pr := range p.Products {
 			q := url.Values{"cpeName": {pr.CPE}}.Encode() + "&isVulnerable"
@@ -275,8 +290,20 @@ func checkVulns(ctx context.Context, n *nvdClient, st *store.Store, ports []Open
 			}
 		}
 	}
-	if searchableModel(model) {
-		asks = append(asks, ask{VulnCheck{Name: model, ByModel: true}, url.Values{"keywordSearch": {model}}.Encode() + "&keywordExactMatch"})
+	phrase := func(s string, similar bool) {
+		asks = append(asks, ask{VulnCheck{Name: s, ByModel: true, Similar: similar}, url.Values{"keywordSearch": {s}}.Encode() + "&keywordExactMatch"})
+	}
+	for _, m := range modelQueries(t.model) {
+		phrase(m, false)
+	}
+	if t.about != nil {
+		if m := reSamsungFW.FindStringSubmatch(t.about.Firmware); m != nil {
+			phrase(m[1], false)
+		}
+	}
+	if t.typ == "tv" && t.brand != "" { // о телевизорах часто пишут без точной модели
+		phrase(t.brand+" Smart TV", true)
+		phrase(t.brand+" TV", true)
 	}
 	res := &VulnScan{Checked: []VulnCheck{}, Vulns: []Vuln{}}
 	seen := map[string]bool{}
@@ -297,13 +324,13 @@ func checkVulns(ctx context.Context, n *nvdClient, st *store.Store, ports []Open
 				continue
 			}
 			seen[v.ID] = true
-			v.Product, v.Port, v.ByModel = a.Name, a.Port, a.ByModel
+			v.Product, v.Port, v.ByModel, v.Similar = a.Name, a.Port, a.ByModel, a.Similar
 			res.Vulns = append(res.Vulns, v)
 		}
 	}
 	// Сверху то, что опаснее: совпавшие по версии, уже применяемые, с высокой оценкой.
 	slices.SortStableFunc(res.Vulns, func(a, b Vuln) int {
-		for _, c := range []int{boolCmp(b.ByModel, a.ByModel), boolCmp(a.Exploited, b.Exploited)} {
+		for _, c := range []int{boolCmp(b.ByModel, a.ByModel), boolCmp(b.Similar, a.Similar), boolCmp(a.Exploited, b.Exploited)} {
 			if c != 0 {
 				return c
 			}

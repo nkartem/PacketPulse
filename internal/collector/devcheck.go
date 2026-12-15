@@ -32,8 +32,9 @@ const (
 
 // DevCheck это всё, что известно о портах и уязвимостях устройства.
 type DevCheck struct {
-	Ports *PortScan `json:"ports,omitempty"`
-	Vulns *VulnScan `json:"vulns,omitempty"`
+	About *DeviceAbout `json:"about,omitempty"`
+	Ports *PortScan    `json:"ports,omitempty"`
+	Vulns *VulnScan    `json:"vulns,omitempty"`
 }
 
 // DevCheckStatus это ответ странице: результат и ход текущей проверки.
@@ -204,9 +205,9 @@ func (c *Collector) runCheck(ctx context.Context, d Device, j *checkJob, ports, 
 	s, key := &c.checks, checkKey(d)
 	prev := c.checkStatus(key).DevCheck
 	cur := prev
-	model := ""
+	t := vulnTarget{}
 	if d.FP != nil {
-		model = d.FP.Model
+		t.model, t.typ = d.FP.Model, d.FP.Type
 	}
 	if ports {
 		// Паспорт обычно собирают при открытой странице, а проверка идёт и без неё.
@@ -214,7 +215,8 @@ func (c *Collector) runCheck(ctx context.Context, d Device, j *checkJob, ports, 
 		printer, upnp := d.FP != nil && d.FP.Type == "printer", 0
 		c.FingerprintLAN([]Device{d})
 		if fp := fingerprintOf(d.MAC); fp != nil {
-			printer, upnp, model = printer || fp.Type == "printer", fp.upnpPort, fp.Model
+			printer, upnp = printer || fp.Type == "printer", fp.upnpPort
+			t.model, t.typ = cmp.Or(t.model, fp.Model), cmp.Or(t.typ, fp.Type)
 		}
 		list := portList(full, prev.Ports, upnp)
 		s.mu.Lock()
@@ -228,8 +230,14 @@ func (c *Collector) runCheck(ctx context.Context, d Device, j *checkJob, ports, 
 			return errors.New("устройство не отвечает: выключено или спит")
 		}
 		cur.Ports = res
-		c.saveCheck(key, cur)
 	}
+	if a := askAbout(ctx, d.IP, cur.Ports.Ports); a != nil { // спит: помним прошлый рассказ
+		cur.About = a
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	c.saveCheck(key, cur)
 	if !vulns {
 		return nil
 	}
@@ -238,7 +246,18 @@ func (c *Collector) runCheck(ctx context.Context, d Device, j *checkJob, ports, 
 	j.done.Store(0)
 	st, event := s.st, s.event
 	s.mu.Unlock()
-	res, err := checkVulns(ctx, nvd, st, cur.Ports.Ports, model, func(i, total int) {
+	t.ports, t.about = cur.Ports.Ports, cur.About
+	if t.about != nil {
+		t.model, t.brand = cmp.Or(t.about.Model, t.model), brandOf(t.about.Brand)
+		t.typ = cmp.Or(t.about.Type, t.typ)
+	}
+	// Что задал человек, важнее найденного.
+	t.typ = cmp.Or(c.deviceType(d.MAC), t.typ)
+	if m := c.deviceModel(d.MAC); m != "" {
+		t.model = m
+	}
+	t.brand = cmp.Or(t.brand, brandOf(t.model, d.Vendor))
+	res, err := checkVulns(ctx, nvd, st, t, func(i, total int) {
 		s.mu.Lock()
 		j.total = total
 		s.mu.Unlock()
@@ -302,6 +321,13 @@ func vulnEvent(d Device, prev, cur *VulnScan) *store.Event {
 		text += fmt.Sprintf(" и ещё %d", n)
 	}
 	return &store.Event{Time: time.Now(), Kind: "vuln", Title: "Возможна опасная уязвимость", Text: text}
+}
+
+func (c *Collector) deviceAbout(d Device) *DeviceAbout {
+	s := &c.checks
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.results[checkKey(d)].About
 }
 
 // checkBrief возвращает итог для карточки, nil: ещё не проверяли.

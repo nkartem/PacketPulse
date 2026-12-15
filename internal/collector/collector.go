@@ -28,6 +28,7 @@ type Collector struct {
 	namesMu sync.Mutex
 	names   map[string]string // MAC -> имя, которое дал пользователь
 	types   map[string]string // MAC -> тип, который задал пользователь
+	models  map[string]string // MAC -> модель, которую вписал пользователь
 
 	checks checkState // порты и уязвимости устройств
 }

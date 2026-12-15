@@ -44,6 +44,9 @@ func (m *Monitor) Run(ctx context.Context) {
 	types, err := m.st.DeviceTypes()
 	logErr("типы устройств", err)
 	m.c.SetDeviceTypes(types)
+	models, err := m.st.DeviceModels()
+	logErr("модели устройств", err)
+	m.c.SetDeviceModels(models)
 	m.c.initChecks(m.st, m.lanScan, func(e store.Event) { m.emit(&e) })
 	defer m.c.stopChecks()
 	var wg sync.WaitGroup

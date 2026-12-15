@@ -28,6 +28,7 @@ func TestPortTextsAreTranslated(t *testing.T) {
 	for _, p := range knownPorts {
 		texts = append(texts, p.name, p.desc)
 	}
+	texts = append(texts, "Показ фото и видео с телефона или компьютера на телевизоре.")
 	for _, s := range udpServices {
 		texts = append(texts, s.name, s.desc)
 	}
@@ -193,7 +194,7 @@ func TestVulnsAreCheckedSortedAndCached(t *testing.T) {
 	ssh := findProducts("SSH-2.0-OpenSSH_8.4p1")
 	ports := []OpenPort{{Port: 22, Products: ssh}, {Port: 2222, Products: ssh}}
 	for range 2 {
-		res, err := checkVulns(t.Context(), n, st, ports, "Router", func(int, int) {})
+		res, err := checkVulns(t.Context(), n, st, vulnTarget{ports: ports, model: "Router"}, func(int, int) {})
 		if err != nil || res.Error != "" {
 			t.Fatal(err, res.Error)
 		}
@@ -223,7 +224,7 @@ func TestVulnBaseFailureIsReported(t *testing.T) {
 		func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{}`)) },
 	} {
 		srv := httptest.NewServer(h)
-		res, err := checkVulns(context.Background(), &nvdClient{url: srv.URL}, nil, []OpenPort{{Port: 22, Products: findProducts("OpenSSH_8.4")}}, "", func(int, int) {})
+		res, err := checkVulns(context.Background(), &nvdClient{url: srv.URL}, nil, vulnTarget{ports: []OpenPort{{Port: 22, Products: findProducts("OpenSSH_8.4")}}}, func(int, int) {})
 		srv.Close()
 		if err != nil || res.Error == "" || len(res.Checked) != 0 {
 			t.Errorf("%v %+v", err, res)

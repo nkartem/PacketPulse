@@ -101,6 +101,13 @@ func (c *Collector) LAN() LANInfo {
 			}
 			applyDHCPVendor(d, vendor) // vendor class помогает с типом/ОС
 		}
+		applyAbout(d, c.deviceAbout(*d)) // что устройство само сказало при проверке
+		if m := c.deviceModel(d.MAC); m != "" {
+			if d.FP == nil {
+				d.FP = &Fingerprint{}
+			}
+			d.CustomModel, d.FP.Model = m, m
+		}
 		if t := c.deviceType(d.MAC); t != "" {
 			applyManualType(d, t) // тип, заданный вручную, важнее автоопределённого
 		}

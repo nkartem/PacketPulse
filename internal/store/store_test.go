@@ -279,6 +279,18 @@ func TestDeviceTypeRoundTrip(t *testing.T) {
 	}
 }
 
+func TestDeviceModelRoundTrip(t *testing.T) {
+	s := open(t)
+	must(t, s.SetDeviceModel("m1", "QE55Q60B"))
+	if got, err := s.DeviceModels(); err != nil || got["m1"] != "QE55Q60B" {
+		t.Errorf("модель не сохранилась: %v, %v", got, err)
+	}
+	must(t, s.SetDeviceModel("m1", ""))
+	if got, _ := s.DeviceModels(); len(got) != 0 {
+		t.Errorf("пустая модель должна удалить запись: %v", got)
+	}
+}
+
 func TestDeviceChecksAndCache(t *testing.T) {
 	s := open(t)
 	if n, err := s.FirstNet(); n != "" || err != nil {

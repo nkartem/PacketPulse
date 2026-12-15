@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS devid (
 CREATE TABLE IF NOT EXISTS autoname (
 	mac TEXT PRIMARY KEY, host TEXT NOT NULL, vendor TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS devtype (mac TEXT PRIMARY KEY, type TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS devmodel (mac TEXT PRIMARY KEY, model TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS devcheck (mac TEXT PRIMARY KEY, at INTEGER NOT NULL, data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS vulncache (query TEXT PRIMARY KEY, at INTEGER NOT NULL, data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS autocheck (net TEXT PRIMARY KEY, enabled INTEGER NOT NULL) WITHOUT ROWID;
@@ -820,9 +821,28 @@ func (s *Store) SetDeviceType(mac, typ string) error {
 	return err
 }
 
+// SetDeviceModel запоминает модель, вписанную пользователем; пустая удаляет.
+func (s *Store) SetDeviceModel(mac, model string) error {
+	if model == "" {
+		_, err := s.db.Exec(`DELETE FROM devmodel WHERE mac = ?`, mac)
+		return err
+	}
+	_, err := s.db.Exec(`INSERT INTO devmodel VALUES (?,?) ON CONFLICT DO UPDATE SET model = excluded.model`, mac, model)
+	return err
+}
+
 // DeviceTypes возвращает заданные пользователем типы устройств: MAC -> тип.
 func (s *Store) DeviceTypes() (map[string]string, error) {
-	rows, err := s.db.Query(`SELECT mac, type FROM devtype`)
+	return s.byMAC(`SELECT mac, type FROM devtype`)
+}
+
+// DeviceModels возвращает вписанные пользователем модели: MAC -> модель.
+func (s *Store) DeviceModels() (map[string]string, error) {
+	return s.byMAC(`SELECT mac, model FROM devmodel`)
+}
+
+func (s *Store) byMAC(query string) (map[string]string, error) {
+	rows, err := s.db.Query(query)
 	if err != nil {
 		return nil, err
 	}

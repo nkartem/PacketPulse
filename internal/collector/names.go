@@ -40,6 +40,22 @@ func (c *Collector) deviceType(mac string) string {
 	return c.types[mac]
 }
 
+// SetDeviceModels задаёт все модели, вписанные пользователем.
+func (c *Collector) SetDeviceModels(models map[string]string) {
+	c.namesMu.Lock()
+	defer c.namesMu.Unlock()
+	c.models = maps.Clone(models)
+}
+
+func (c *Collector) deviceModel(mac string) string {
+	c.namesMu.Lock()
+	defer c.namesMu.Unlock()
+	return c.models[mac]
+}
+
+// ValidDeviceModel: по такой модели можно искать в базе (или пустая: сброс).
+func ValidDeviceModel(m string) bool { return m == "" || modelQueries(m) != nil }
+
 // deviceTypeKeys — типы, которые можно задать вручную (ключ -> русское название).
 // Пустой ключ означает «сбросить ручной тип».
 var deviceTypeKeys = []string{"phone", "computer", "tv", "speaker", "printer", "camera", "nas", "router", "iot"}

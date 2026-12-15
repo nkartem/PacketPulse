@@ -12,7 +12,8 @@ const SEVERITY = {
 const VULNS_SHOWN = 8;
 
 let checkTimer = null;
-state.checkAll = false; // раскрыт ли весь список уязвимостей
+state.checkAll = false;   // раскрыт ли весь список уязвимостей
+state.checkTab = "ports"; // ports или vulns
 
 function stopCheckPoll() { clearTimeout(checkTimer); checkTimer = null; }
 
@@ -24,30 +25,63 @@ async function renderCheck(d) {
   if (box.isConnected && state.devModal === d.ip) drawCheck(d, r);
 }
 
+// Вкладки и кнопки обновляются сами, а поле модели стоит отдельно, чтобы
+// обновление не стирало то, что в него пишут.
+function checkPanel(d) {
+  return `<div class="panel pass"><div id="dev-check"></div>
+    ${d.mac ? `<form id="dev-model" class="dev-rename" data-mac="${esc(d.mac)}" data-ip="${esc(d.ip)}" hidden>
+      <label for="dev-model-in">Модель</label>
+      <input id="dev-model-in" maxlength="40" value="${esc(d.customModel || "")}" placeholder="например, QE55Q60B" autocomplete="off">
+      <button class="btn2">Сохранить и проверить</button>
+      <span class="muted small" id="dev-model-note">Впишите, если устройство не назвало её само или ошиблось</span>
+    </form>` : ""}
+    <div id="dev-check-body" role="tabpanel"></div></div>`;
+}
+
 function drawCheck(d, r) {
   const box = $("dev-check");
   if (!box) return;
   state.check = r;
-  setHTML(box, checkHTML(d, r));
+  const vulns = state.checkTab === "vulns";
+  setHTML(box, checkHead(d, r));
+  setHTML($("dev-check-body"), r.failed ? "" : vulns ? aboutHTML(d, r) + vulnsHTML(r.vulns) : portsHTML(r.ports));
+  if ($("dev-model")) $("dev-model").hidden = !vulns || !!r.failed;
   stopCheckPoll();
   if (r.running) checkTimer = setTimeout(() => renderCheck(d), 1000); // ход проверки обновляем чаще
 }
 
-function checkHTML(d, r) {
-  if (r.failed) return `<div class="panel pass"><h3>Порты и уязвимости</h3><div class="banner inline err">${esc(r.failed)}</div></div>`;
+function checkHead(d, r) {
+  if (r.failed) return `<h3>Порты и уязвимости</h3><div class="banner inline err">${esc(r.failed)}</div>`;
   const btn = (what, text, title) => `<button class="btn2" data-check="${what}" data-ip="${esc(d.ip)}" title="${title}">${text}</button>`;
+  const tab = (id, text, n) => `<button role="tab" data-check-tab="${id}" aria-selected="${state.checkTab === id}" class="${state.checkTab === id ? "active" : ""}">${text}${n === undefined ? "" : ` <small>${n}</small>`}</button>`;
   const pct = r.total ? Math.round((100 * r.done) / r.total) : 0;
   const head = r.running
     ? `<div class="check-run"><div class="scanbar"><span style="width:${pct}%"></span></div>
         <span class="muted small">${CHECK_PHASE[r.running] || ""}${r.total ? `: ${fmtNum(r.done)} из ${fmtNum(r.total)}` : "…"}</span>
         ${btn("stop", "Остановить", "Прервать проверку")}</div>`
-    : `<div class="check-btns">
-        ${btn("ports", "Проверить порты", "Известные порты TCP и UDP, несколько секунд")}
-        ${btn("full", "Проверить все порты", "Все 65535 портов TCP и известные сервисы UDP, до 10 минут")}
-        ${btn("vulns", "Проверить уязвимости", "Узнать версии программ и найти их в базе NVD")}</div>`;
-  return `<div class="panel pass"><h3>Порты и уязвимости</h3>${head}
-    ${r.error ? `<div class="banner inline err">${esc(r.error)}</div>` : ""}
-    ${portsHTML(r.ports)}${vulnsHTML(r.vulns)}</div>`;
+    : `<div class="check-btns">${state.checkTab === "vulns"
+      ? btn("vulns", "Проверить уязвимости", "Узнать модель и версии программ и найти их в базе NVD")
+      : btn("ports", "Проверить порты", "Известные порты TCP и UDP, несколько секунд")
+        + btn("full", "Проверить все порты", "Все 65535 портов TCP и известные сервисы UDP, до 10 минут")}</div>`;
+  return `<div class="tabs seg check-tabs" role="tablist">${tab("ports", "Порты", r.ports?.ports.length)}${tab("vulns", "Уязвимости", r.vulns?.vulns.filter((x) => !x.similar).length)}</div>${head}
+    ${r.error ? `<div class="banner inline err">${esc(r.error)}</div>` : ""}`;
+}
+
+// Что известно об устройстве: по этим словам и ищем в базе.
+function aboutHTML(d, r) {
+  const a = r.about || {}, model = d.customModel || a.model || d.fp?.model;
+  if (!model && !a.firmware) {
+    return r.vulns || r.ports ? `<div class="banner inline">Устройство не назвало свою модель. Так ведёт себя большинство, а общего способа её спросить нет.
+      <b>Что можно сделать.</b> Включите устройство и проверьте ещё раз: спящее не отвечает.
+      Или впишите модель выше: она есть на наклейке и в настройках, обычно в разделе «Об устройстве».</div>` : "";
+  }
+  return `<h4>Что известно об устройстве</h4>${kv([
+    ["Модель", `${esc(model)}${d.customModel ? ` <span class="muted small">(вручную)</span>` : ""}`, true],
+    ["Прошивка", [a.firmware, a.firmwareDate].filter(Boolean).join(" · ")],
+    ["Операционная система", a.os],
+    ["Программы", (a.products || []).map((p) => p.name + " " + p.version).join(", ")],
+    ["Откуда узнали", (a.sources || []).join(", ")],
+  ].filter((x) => x[1] && x[1] !== "undefined"))}`;
 }
 
 function portsHTML(p) {
@@ -78,26 +112,32 @@ function udpNote(p) {
 
 function vulnsHTML(v) {
   if (!v) return `<h4>Известные уязвимости</h4><div class="muted small">Уязвимости ещё не проверяли.</div>`;
-  const shown = state.checkAll ? v.vulns : v.vulns.slice(0, VULNS_SHOWN);
-  const checked = v.checked.map((c) => `<span class="chip" title="${c.byModel ? "поиск по модели" : "порт " + c.port}">${esc(c.name)}<small>${c.count}</small></span>`).join("");
-  const exact = v.vulns.some((x) => !x.byModel), byModel = v.vulns.some((x) => x.byModel);
+  // Записи о других моделях той же марки в счёт не идут: это только повод сверить.
+  const own = v.vulns.filter((x) => !x.similar), similar = v.vulns.filter((x) => x.similar);
+  const shown = state.checkAll ? own : own.slice(0, VULNS_SHOWN);
+  const checked = v.checked.map((c) => `<span class="chip" title="${c.similar ? "похожие устройства" : c.byModel ? "поиск по модели" : "порт " + c.port}">${esc(c.name)}<small>${c.count}</small></span>`).join("");
+  const exact = v.vulns.some((x) => !x.byModel), byModel = own.some((x) => x.byModel);
   const notes = [
     exact && "Совпала версия программы. Это значит «возможно уязвимо»: на самом устройстве дыру никто не пробовал.",
     exact && v.checked.some((c) => c.distro) && "Программа из сборки Linux: там исправления часто ставят, не меняя номер версии, поэтому часть записей может быть уже закрыта.",
-    byModel && "Записи с пометкой «по модели» найдены по названию устройства: версия прошивки неизвестна, и они могут к ней не относиться.",
-    v.vulns.length > 0 && "Что делать: обновите прошивку или программу, а ненужный сервис выключите. Описания в базе только на английском.",
+    byModel && "Записи с пометкой «по модели» найдены по названию устройства: версию прошивки программа не сверяла, и они могут к ней не относиться.",
+    v.checked.some((c) => c.byModel && !c.count) && "Ноль рядом с названием: в базе нет записей именно о нём. Производители бытовой техники сообщают туда не обо всех дырах.",
+    own.length > 0 && "Что делать: обновите прошивку или программу, а ненужный сервис выключите. Описания в базе только на английском.",
   ].filter(Boolean);
-  return `<h4>Известные уязвимости${v.vulns.length ? `: ${v.vulns.length}` : ""}</h4>
+  return `<h4>Известные уязвимости${own.length ? `: ${own.length}` : ""}</h4>
     <span class="muted small">По базе NVD, ${agoSpan(v.at)}</span>
     ${v.error ? `<div class="banner inline err">Проверили не всё: ${esc(v.error)}</div>` : ""}
     ${checked ? `<div class="chips check-chips">${checked}</div>` : ""}
     ${notes.map((n) => `<p class="muted small">${n}</p>`).join("")}
-    ${v.vulns.length ? `<div class="check-list">${shown.map(vulnRow).join("")}</div>
-      ${shown.length < v.vulns.length ? `<button class="btn2 more" data-check-all>Показать все</button>` : ""}`
+    ${own.length ? `<div class="check-list">${shown.map(vulnRow).join("")}</div>
+      ${shown.length < own.length ? `<button class="btn2 more" data-check-all>Показать все</button>` : ""}`
     : v.error && !v.checked.length ? ""
     : `<div class="check-empty">${v.checked.length
       ? "В базе нет записей об этих программах и моделях. Это не гарантия: о части дыр ещё никто не знает."
-      : "Устройство не сообщило ни версий программ, ни модели, поэтому сверять с базой нечего. Это не значит, что уязвимостей нет."}</div>`}`;
+      : "Устройство не сообщило ни версий программ, ни точной модели, поэтому сверять с базой нечего. Это не значит, что уязвимостей нет."}</div>`}
+    ${similar.length ? `<h4>О похожих устройствах: ${similar.length}</h4>
+      <p class="muted small">Эти записи о другой технике той же марки. Сверьте модель и год в описании: к вашему устройству они могут не относиться.</p>
+      <div class="check-list">${similar.map(vulnRow).join("")}</div>` : ""}`;
 }
 
 function vulnRow(x) {
@@ -105,7 +145,7 @@ function vulnRow(x) {
   return `<div class="check-row">
     <div class="check-key"><span class="tag ${cls}">${x.score ? x.score.toFixed(1) : "—"}</span><div class="muted small">${label}</div></div>
     <div><div><a href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(x.id)}" target="_blank" rel="noopener noreferrer"><b>${esc(x.id)}</b></a>
-        <span class="kind">${esc(x.product)}</span> ${x.byModel ? `<span class="kind">по модели</span>` : ""}
+        <span class="kind">${esc(x.product)}</span> ${x.byModel && !x.similar ? `<span class="kind">по модели</span>` : ""}
         ${x.exploited ? `<span class="tag bad">уже используют в атаках</span>` : ""}</div>
       <div class="small">${esc(x.desc)}</div></div>
   </div>`;
@@ -129,6 +169,14 @@ document.addEventListener("click", async (e) => {
     if (d) drawCheck(d, state.check);
     return;
   }
+  const tab = e.target.closest("[data-check-tab]");
+  if (tab) {
+    state.checkTab = tab.dataset.checkTab;
+    const d = devByIP(state.devModal);
+    if (d) drawCheck(d, state.check);
+    document.querySelector(`[data-check-tab="${state.checkTab}"]`)?.focus();
+    return;
+  }
   const b = e.target.closest("[data-check]");
   if (!b) return;
   const ip = b.dataset.ip, d = devByIP(ip);
@@ -139,6 +187,23 @@ document.addEventListener("click", async (e) => {
   if (state.devModal !== ip) return;
   $("dev-check")._html = null; // кнопка выключена, блок надо нарисовать заново
   drawCheck(d, r);
+});
+
+// Модель вручную: сохраняем и сразу ищем по ней.
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "dev-model") return;
+  e.preventDefault();
+  const note = $("dev-model-note"), { mac, ip } = e.target.dataset;
+  try {
+    await postJSON("api/lan/model", { mac, model: $("dev-model-in").value });
+    note.textContent = "Сохранено";
+    await pollLAN();
+    const r = await postJSON("api/lan/check", { ip, what: "vulns" });
+    const d = devByIP(ip);
+    if (d && state.devModal === ip) drawCheck(d, r);
+  } catch (err) {
+    note.textContent = err.message;
+  }
 });
 
 // Переключатель автоматической проверки над списком устройств.

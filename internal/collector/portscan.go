@@ -200,6 +200,9 @@ func identifyPort(ctx context.Context, ip string, port int, printer bool) OpenPo
 			op.Name, op.Desc = knownPorts[22].name, knownPorts[22].desc
 		}
 	}
+	if !known && strings.Contains(text, "Samsung AllShare") {
+		op.Name, op.Desc = "Samsung AllShare (DLNA)", "Показ фото и видео с телефона или компьютера на телевизоре."
+	}
 	op.Products = findProducts(text)
 	return op
 }

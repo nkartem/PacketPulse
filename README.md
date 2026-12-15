@@ -58,12 +58,14 @@ While the watch is on, the device's destinations are **saved to the database** (
 
 ### Device ports and vulnerabilities
 
-The device window has a **"Ports and vulnerabilities"** block with three buttons:
+The device window has **"Ports"** and **"Vulnerabilities"** tabs:
 
-- **Check ports**: 84 well-known TCP ports plus the port the device itself announced over UPnP, a few seconds. For every open port it says what the service is, what it is for and whether keeping it open is dangerous.
+- **Check ports**: 86 well-known TCP ports plus the port the device itself announced over UPnP, a few seconds. For every open port it says what the service is, what it is for and whether keeping it open is dangerous.
 - **Check all ports**: all 65535 TCP ports and the same UDP services, up to 5–10 minutes. The check can be stopped. The regular check then keeps looking at the ports found this way.
 - **UDP**: both checks ask 18 well-known UDP services (DNS, NTP, SNMP, UPnP, mDNS, VPN and others), each with its own harmless request and no passwords. A UDP port that stays silent is not called closed: it may not have understood the request, or a firewall may block it. That is why the app does not go through all 65535 UDP ports: the result would not be reliable.
-- **Check vulnerabilities**: the agent learns the apps and versions from the services' replies (SSH, web server, DNS, UPnP and others) and looks them up in the public [NVD](https://nvd.nist.gov/) database. If the device named its model, it searches by model too. Each entry shows the CVE number, severity score, description, and a mark if the vulnerability is already used in attacks (according to CISA).
+- **Check vulnerabilities**: the agent learns the apps and versions from the services' replies (SSH, web server, DNS, UPnP and others) and looks them up in the public [NVD](https://nvd.nist.gov/) database. It then asks the device itself for its model, firmware and app versions: Samsung TVs, AirPlay receivers and UPnP devices answer this without a password. It searches by app versions, model and firmware code, and for TVs also by brand: those entries about similar devices are listed separately and are not counted. Each entry shows the CVE number, severity score, description, and a mark if the vulnerability is already used in attacks (according to CISA).
+
+Many devices do not name their model. Then enter it yourself on the "Vulnerabilities" tab: it is on the label and in the device settings. A model you enter wins over the detected one.
 
 **Automatically**, the agent does the same (well-known ports and vulnerabilities) once a day, one device at a time, even when the page is closed. The switch is above the device list. It is on in the network PacketPulse saw first and off in new networks until you turn it on: the agent does not touch other people's devices unasked. There are no automatic checks on networks larger than /24. A new dangerous vulnerability (score 9.0 or higher, or already used in attacks) triggers a notification.
 
@@ -280,6 +282,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/export/packets?proto=…&laddr=…&lport=…&raddr=…&rport=…`: pcap of one connection; without parameters, a pcapng with all packets.
 - `POST /api/lan/name` with JSON `{"mac":"…","name":"…"}`: custom device name.
 - `POST /api/lan/type` with JSON `{"mac":"…","type":"…"}`: manual device type (empty clears it).
+- `POST /api/lan/model` with JSON `{"mac":"…","model":"…"}`: set the device model by hand (empty resets it).
 - `GET /api/lan/check?ip=…`: the device's ports and vulnerabilities, and the progress of a check.
 - `POST /api/lan/check` with JSON `{"ip":"…","what":"ports|full|vulns|stop"}`: check well-known ports, all ports or vulnerabilities, or stop the check.
 - `POST /api/lan/autocheck` with JSON `{"on":true}`: automatic checks on the current network.
@@ -310,6 +313,7 @@ internal/collector/     data collection
   devcheck.go           device checks: by button and automatic
   portscan.go, ports.go port probing and the port reference
   udpscan.go            asking well-known UDP services
+  devabout.go           what the device says about itself: model, firmware, versions
   vulns.go              app recognition and NVD lookups
   ifacedetail*.go       what each network card is and who uses it
   firewall_darwin.go    macOS firewall, pf and listening ports
@@ -360,4 +364,4 @@ Everything is computed locally, except:
 - the owner of any other IP address: `rdap.org` and the Team Cymru DNS service, only when you click an address;
 - server names: reverse DNS queries to your DNS server;
 - the device manufacturer by MAC: `api.macvendors.com`, which receives only the first 3–4 bytes of the MAC (the vendor code), at most one request per second;
-- device vulnerabilities: `services.nvd.nist.gov`, on the button and during the daily automatic check. It receives only the app name and version (for example, OpenSSH 8.4) or the device model, with no addresses or names. Answers are kept for a day.
+- device vulnerabilities: `services.nvd.nist.gov`, on the button and during the daily automatic check. It receives only the app name and version (for example, OpenSSH 8.4) or the device model, brand or firmware code, with no addresses, names or serial numbers. Answers are kept for a day.
