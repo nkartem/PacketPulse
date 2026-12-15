@@ -3,7 +3,7 @@
 // и помечает каждый поток как обычный, требующий внимания или подозрительный
 // с понятной причиной. Правила объяснимые — пользователь видит, почему.
 
-const an = { range: "day", data: null, error: "" };
+const an = { range: "day", device: "", devices: [], data: null, error: "" };
 let anTimer = null;
 
 const AN_LABEL = {
@@ -12,14 +12,27 @@ const AN_LABEL = {
   normal: { t: "Обычный", c: "ok" },
 };
 
+function deviceSelector() {
+  const opts = [`<option value="">Этот Mac</option>`].concat(
+    an.devices.map((d) => `<option value="${esc(d.mac)}" ${d.mac === an.device ? "selected" : ""}>${esc(d.name || d.ip || d.mac)}</option>`)
+  ).join("");
+  return `<div class="an-pick"><label>Смотрим трафик: <select id="anDevice">${opts}</select></label>${an.device ? `<span class="muted small">Адресаты этого устройства сохраняются в базе 7 дней (как журнал) и копятся, пока включён «Смотреть трафик».</span>` : ``}</div>`;
+}
+
 function renderAnalysis() {
   const box = $("analysis");
   if (!box) return;
   document.querySelectorAll("#anRange button").forEach((b) => b.classList.toggle("active", b.dataset.range === an.range));
-  if (an.error) { setHTML(box, `<div class="empty">Не удалось разобрать трафик: ${esc(an.error)}</div>`); return; }
+  const pick = deviceSelector();
+  if (an.error) { setHTML(box, pick + `<div class="empty">Не удалось разобрать трафик: ${esc(an.error)}</div>`); return; }
   const a = an.data;
-  if (!a) { setHTML(box, `<div class="empty">Собираю трафик…</div>`); return; }
-  if (!a.flows.length) { setHTML(box, `<div class="empty">За этот отрезок соединений не было. Нужно, чтобы агент поработал и записал историю (вкладка «Журнал»).</div>`); return; }
+  if (!a) { setHTML(box, pick + `<div class="empty">Собираю трафик…</div>`); return; }
+  if (!a.flows.length) {
+    const msg = an.device
+      ? "По этому устройству пока нет сохранённого трафика. Откройте его окно и включите «Смотреть трафик», тогда адресаты запишутся сюда."
+      : "За этот отрезок соединений не было. Нужно, чтобы агент поработал и записал историю (вкладка «Журнал»).";
+    setHTML(box, pick + `<div class="empty">${msg}</div>`); return;
+  }
 
   const c = a.counts;
   const total = c.normal + c.standard + c.suspicious;
@@ -54,7 +67,7 @@ function renderAnalysis() {
     <thead><tr><th>Оценка</th><th>Адресат</th><th>Программа</th><th>Протокол · где</th><th class="num">Объём</th><th>Почему</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 
-  setHTML(box, summary + charts +
+  setHTML(box, pick + summary + charts +
     `<div class="an-note muted small">Оценка по простым правилам: новый адресат, необычный или небезопасный порт, крупная отправка, частые повторяющиеся соединения. Это подсказка, а не приговор — смотрите на причину.</div>` +
     table);
 }
@@ -76,11 +89,15 @@ function barChart(title, items, fmt) {
 async function pollAnalysis() {
   clearTimeout(anTimer);
   if (state.tab !== "analysis") return;
-  const range = an.range;
+  const range = an.range, device = an.device;
   try {
-    const data = await getJSON("api/analysis?range=" + range);
-    if (range !== an.range) return;
+    const [data, devs] = await Promise.all([
+      getJSON("api/analysis?range=" + range + (device ? "&device=" + encodeURIComponent(device) : "")),
+      getJSON("api/analysis/devices").catch(() => []),
+    ]);
+    if (range !== an.range || device !== an.device) return;
     an.data = data;
+    an.devices = Array.isArray(devs) ? devs : [];
     an.error = "";
   } catch (e) {
     an.error = e.message;
@@ -89,6 +106,14 @@ async function pollAnalysis() {
   clearTimeout(anTimer);
   anTimer = setTimeout(pollAnalysis, 15000);
 }
+
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "anDevice") return;
+  an.device = e.target.value;
+  an.data = null;
+  renderAnalysis();
+  pollAnalysis();
+});
 
 document.addEventListener("click", (e) => {
   const b = e.target.closest("#anRange button");

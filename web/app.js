@@ -228,10 +228,10 @@ function onOff(on, good) {
 function renderFirewall() {
   const fw = state.fw;
   const root = $("firewall");
-  if (!fw) { root.innerHTML = `<div class="empty">Читаю настройки фаервола…</div>`; return; }
-  if (fw.supported === false || fw.error && !fw.supported) { root.innerHTML = `<div class="empty">${esc(fw.error || "Недоступно")}</div>`; return; }
+  if (!fw) { setHTML(root, `<div class="empty">Читаю настройки фаервола…</div>`); return; }
+  if (fw.supported === false || fw.error && !fw.supported) { setHTML(root, `<div class="empty">${esc(fw.error || "Недоступно")}</div>`); return; }
   const exposed = (fw.listening || []).filter((l) => l.exposed);
-  root.innerHTML = `
+  setHTML(root, `
     <div class="fw-hero ${fw.enabled ? "on" : "off"}">
       <div class="fw-shield"><svg viewBox="0 0 40 44" aria-hidden="true"><path d="M20 3 36 9v12c0 10-7 17-16 20C11 38 4 31 4 21V9z"/>${fw.enabled ? `<path d="m12.500 22 5.500 5.500 10-11"/>` : `<path d="M20 13v11M20 30v.500"/>`}</svg></div>
       <div>
@@ -282,7 +282,7 @@ function renderFirewall() {
         <td>${esc(l.process)}</td><td class="num">${esc(l.pid)}</td><td class="mono">${esc(l.addr)}</td><td class="num">${esc(l.port)}</td><td>${esc(l.service)}</td>
         <td>${l.exposed ? `<span class="pill warn">из сети${fw.enabled ? ", если разрешит брандмауэр" : ""}</span>` : `<span class="pill good">только этот Mac</span>`}</td></tr>`).join("")}
       </tbody></table></div>
-    </div>`;
+    </div>`);
 }
 
 // ---------- вкладка "Wi-Fi" ----------
@@ -297,7 +297,7 @@ function renderWiFi() {
   const root = $("wifi");
   if (!w) return;
   if (!w.supported) {
-    root.innerHTML = `<div class="empty">${esc(w.error || "Сведения о Wi-Fi недоступны")}</div>`;
+    setHTML(root, `<div class="empty">${esc(w.error || "Сведения о Wi-Fi недоступны")}</div>`);
     return;
   }
   const red = (v) => (!hidden(v) ? esc(v) : w.helper === "running"
@@ -308,7 +308,7 @@ function renderWiFi() {
 
   const nearby = (w.nearby || []).slice().sort((a, b) => (b.rssi ?? -200) - (a.rssi ?? -200));
 
-  root.innerHTML = `
+  setHTML(root, `
     <div class="wifi-hero">
       <div class="wifi-hero-icon">${wifiSVG(w.quality, !w.connected)}</div>
       <div>
@@ -380,7 +380,7 @@ function renderWiFi() {
           <td>${esc(n.phyMode)}</td><td>${esc(n.security)}</td><td class="num">${n.rssi != null ? n.rssi + " dBm" : "—"}</td></tr>`).join("")}
         </tbody></table></div>
     </div>
-    <div class="muted small" style="margin-top:8px">Обновлено ${new Date(w.updatedAt).toLocaleTimeString(LOCALE)}</div>`;
+    <div class="muted small" style="margin-top:8px">Обновлено ${new Date(w.updatedAt).toLocaleTimeString(LOCALE)}</div>`);
 }
 
 // Подсказка, как показать имена сетей: macOS отдаёт их только программам
@@ -418,7 +418,7 @@ function renderInterfaces() {
     .sort((a, b) => (b.default - a.default) || (b.up - a.up) || (b.bytesRecv + b.bytesSent) - (a.bytesRecv + a.bytesSent));
 
   const root = $("ifaces");
-  root.innerHTML = list.map((it) => `
+  setHTML(root, list.map((it) => `
     <div class="card clickable ${it.up ? "" : "down"} ${it.default ? "default" : ""}" data-iface="${esc(it.name)}" tabindex="0" title="Подробнее о карте">
       <div class="card-top">
         <span class="card-name">${esc(it.name)}${it.hardwarePort ? `<span class="sub">${esc(it.hardwarePort)}</span>` : ""}</span>
@@ -436,7 +436,7 @@ function renderInterfaces() {
           <div class="total">${fmtBytes(it.bytesSent)} · ${fmtNum(it.packetsSent)} пак.</div></div>
       </div>
       <canvas class="spark" data-name="${esc(it.name)}"></canvas>
-    </div>`).join("");
+    </div>`).join(""));
 
   root.querySelectorAll("canvas.spark").forEach((cv) => drawSpark(cv, state.history[cv.dataset.name] || []));
 }
@@ -595,7 +595,7 @@ function renderProcesses() {
     html += rowHTML(r, maxRate);
     if (r.kind === "group" && state.expanded.has(r.app)) html += r.children.map((c) => rowHTML(c, maxRate)).join("");
   }
-  tbody.innerHTML = html;
+  setHTML(tbody, html);
 
   empty.hidden = rows.length > 0;
   empty.textContent = state.snap.processesSupported ? "Нет процессов под выбранные фильтры" : "Нет данных о процессах для этой ОС";
@@ -631,6 +631,7 @@ document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("cli
 window.addEventListener("hashchange", () => setTab(location.hash.slice(1)));
 
 function schemeAction(target) {
+  if (textSelected(target)) return; // выделяли текст, а не нажимали
   const n = target.closest("[data-go]");
   if (n) {
     const go = n.dataset.go;
@@ -658,11 +659,11 @@ document.querySelector("#procs tbody").addEventListener("click", (e) => {
     return;
   }
   const tr = e.target.closest("tr[data-pids]");
-  if (tr) openProcess(tr.dataset.label, tr.dataset.pids.split(",").map(Number));
+  if (tr && !textSelected(tr)) openProcess(tr.dataset.label, tr.dataset.pids.split(",").map(Number));
 });
 $("ifaces").addEventListener("click", (e) => {
   const c = e.target.closest("[data-iface]");
-  if (c) ifaceModal(c.dataset.iface);
+  if (c && !textSelected(c)) ifaceModal(c.dataset.iface);
 });
 $("ifaces").addEventListener("keydown", (e) => {
   const c = e.target.closest("[data-iface]");
@@ -674,6 +675,12 @@ for (const id of ["showDown", "groupApp", "onlyActive"]) {
   $(id).addEventListener("change", () => { localStorage.setItem("pp-" + id, $(id).checked ? "1" : "0"); render(); });
 }
 window.addEventListener("themechange", render);
+// Выделение сняли: показываем то, что успело обновиться.
+window.addEventListener("textfree", () => {
+  render();
+  if (state.tab === "scheme") { renderLAN(); refreshDeviceModal(); }
+  ({ firewall: renderFirewall, history: renderHistory, journal: renderJournal, analysis: renderAnalysis, quality: renderQuality })[state.tab]?.();
+});
 $("filter").addEventListener("input", render);
 window.addEventListener("resize", () => { render(); if (state.tab === "history") renderHistory(); if (state.tab === "quality") renderQuality(); });
 

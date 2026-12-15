@@ -229,3 +229,57 @@ func TestRenameDevice(t *testing.T) {
 		t.Errorf("text/plain: код %d", code)
 	}
 }
+
+func TestSetDeviceModel(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "pp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	h := NewAgent(collector.New(time.Minute), st, static, "")
+	for _, c := range []struct {
+		ct, model string
+		code      int
+	}{
+		{"application/json", " QE55Q60B ", 200}, {"application/json", "телевизор", 400}, {"text/plain", "QE55Q60B", 400},
+	} {
+		r := httptest.NewRequest("POST", "/api/lan/model", strings.NewReader(`{"mac":"aa:bb:cc:dd:ee:0f","model":"`+c.model+`"}`))
+		r.Host = "localhost"
+		r.Header.Set("Content-Type", c.ct)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != c.code {
+			t.Errorf("%s %s: код %d, нужен %d", c.ct, c.model, w.Code, c.code)
+		}
+	}
+	if m, _ := st.DeviceModels(); m["aa:bb:cc:dd:ee:0f"] != "QE55Q60B" {
+		t.Errorf("%v", m)
+	}
+}
+
+// Проверять можно только соседей по своей сети, и только со своей страницы.
+func TestDeviceCheckIsGuarded(t *testing.T) {
+	h := newAgent(t, testToken)
+	post := func(ct, token, path, body string) int {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.Host = "localhost"
+		r.Header.Set("Content-Type", ct)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	const good = `{"ip":"8.8.8.8","what":"ports"}`
+	if c := post("application/json", "wrong", "/api/lan/check", good); c != http.StatusUnauthorized {
+		t.Errorf("без токена: код %d", c)
+	}
+	for name, c := range map[string]int{
+		"адрес из интернета":  post("application/json", testToken, "/api/lan/check", good),
+		"чужая форма":         post("text/plain", testToken, "/api/lan/check", good),
+		"автопроверка без on": post("application/json", testToken, "/api/lan/autocheck", `{}`),
+	} {
+		if c != http.StatusBadRequest {
+			t.Errorf("%s: код %d, нужен 400", name, c)
+		}
+	}
+}

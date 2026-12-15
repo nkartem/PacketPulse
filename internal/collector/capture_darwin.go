@@ -303,6 +303,44 @@ func (c *capture) handle(iface string, pkt gopacket.Packet) {
 	}
 }
 
+// learnDHCP достаёт из DHCP-запроса клиента его MAC, имя (option 12) и класс
+// поставщика (option 60). Ответы сервера пропускаем.
+func learnDHCP(d *layers.DHCPv4) {
+	var host, vendor string
+	client := d.Operation == layers.DHCPOpRequest // только запросы от устройства
+	for _, o := range d.Options {
+		switch o.Type {
+		case layers.DHCPOptMessageType:
+			if len(o.Data) == 1 {
+				switch layers.DHCPMsgType(o.Data[0]) {
+				case layers.DHCPMsgTypeDiscover, layers.DHCPMsgTypeRequest, layers.DHCPMsgTypeInform:
+					client = true
+				default:
+					client = false
+				}
+			}
+		case layers.DHCPOptHostname:
+			host = cleanDHCPText(o.Data, 64)
+		case layers.DHCPOptClassID:
+			vendor = cleanDHCPText(o.Data, 64)
+		}
+	}
+	if client {
+		noteDHCP(d.ClientHWAddr.String(), host, vendor)
+	}
+}
+
+// cleanDHCPText оставляет только печатаемые символы: имя приходит из сети.
+func cleanDHCPText(b []byte, max int) string {
+	var sb strings.Builder
+	for _, r := range string(b) {
+		if r >= 0x20 && r != 0x7f && sb.Len() < max {
+			sb.WriteRune(r)
+		}
+	}
+	return strings.TrimSpace(sb.String())
+}
+
 func captureEnabled() bool {
 	cap0.mu.Lock()
 	defer cap0.mu.Unlock()
@@ -351,6 +389,12 @@ func (c *capture) learn(iface string, pkt gopacket.Packet) {
 	}
 	ip4, ok := pkt.NetworkLayer().(*layers.IPv4)
 	if !ok {
+		return
+	}
+	// DHCP: устройство при получении адреса сообщает своё имя — так узнаём
+	// телефоны со случайным MAC, которые молчат в mDNS.
+	if dh, ok := pkt.Layer(layers.LayerTypeDHCPv4).(*layers.DHCPv4); ok {
+		learnDHCP(dh)
 		return
 	}
 	src, _ := netip.AddrFromSlice(ip4.SrcIP.To4())

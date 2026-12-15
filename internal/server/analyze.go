@@ -44,6 +44,7 @@ type nameTotal struct {
 
 type analysis struct {
 	Range   string         `json:"range"`
+	Device  string         `json:"device,omitempty"`
 	Start   int64          `json:"start"`
 	Counts  map[string]int `json:"counts"`
 	Flows   []flowView     `json:"flows"`
@@ -70,6 +71,36 @@ func analysisRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store)
 	if st == nil {
 		return
 	}
+	// GET /api/analysis/devices — устройства, по которым есть сохранённый трафик.
+	mux.HandleFunc("GET /api/analysis/devices", func(w http.ResponseWriter, r *http.Request) {
+		macs, err := st.DevicesWithFlows()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "не удалось получить список устройств")
+			return
+		}
+		type dev struct {
+			MAC  string `json:"mac"`
+			IP   string `json:"ip,omitempty"`
+			Name string `json:"name,omitempty"`
+		}
+		byMAC := map[string]collector.Device{}
+		for _, d := range c.LAN().Devices {
+			byMAC[d.MAC] = d
+		}
+		out := []dev{}
+		for _, m := range macs {
+			d := dev{MAC: m}
+			if ld, ok := byMAC[m]; ok {
+				d.IP = ld.IP
+				d.Name = ld.Custom
+				if d.Name == "" {
+					d.Name = ld.Hostname
+				}
+			}
+			out = append(out, d)
+		}
+		writeJSON(w, out)
+	})
 	mux.HandleFunc("GET /api/analysis", func(w http.ResponseWriter, r *http.Request) {
 		key := r.URL.Query().Get("range")
 		rng, ok := store.Ranges[key]
@@ -77,12 +108,21 @@ func analysisRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store)
 			key, rng = "day", store.Ranges["day"]
 		}
 		now := time.Now()
-		flows, err := st.AnalyzeFlows(now, rng)
+		dev := r.URL.Query().Get("device")
+		var flows []store.Flow
+		var err error
+		if dev != "" {
+			flows, err = st.AnalyzeDeviceFlows(dev, now, rng)
+		} else {
+			flows, err = st.AnalyzeFlows(now, rng)
+		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "не удалось разобрать трафик")
 			return
 		}
-		writeJSON(w, buildAnalysis(key, rng.Start(now), now, flows))
+		a := buildAnalysis(key, rng.Start(now), now, flows)
+		a.Device = dev
+		writeJSON(w, a)
 	})
 }
 

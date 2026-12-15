@@ -48,6 +48,22 @@ CREATE TABLE IF NOT EXISTS quality (
 	minute INTEGER NOT NULL, target TEXT NOT NULL,
 	sent INTEGER NOT NULL, lost INTEGER NOT NULL, sum_ms REAL NOT NULL, max_ms REAL NOT NULL,
 	PRIMARY KEY (minute, target)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS devflow (
+	mac TEXT NOT NULL, raddr TEXT NOT NULL, rport TEXT NOT NULL, proto TEXT NOT NULL,
+	site TEXT NOT NULL, rx INTEGER NOT NULL, tx INTEGER NOT NULL, pkts INTEGER NOT NULL,
+	first INTEGER NOT NULL, last INTEGER NOT NULL,
+	PRIMARY KEY (mac, raddr, rport)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS devflow_last ON devflow (last);
+CREATE TABLE IF NOT EXISTS devid (
+	mac TEXT PRIMARY KEY, type TEXT NOT NULL, os TEXT NOT NULL, brand TEXT NOT NULL,
+	why TEXT NOT NULL, updated INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS autoname (
+	mac TEXT PRIMARY KEY, host TEXT NOT NULL, vendor TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS devtype (mac TEXT PRIMARY KEY, type TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS devmodel (mac TEXT PRIMARY KEY, model TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS devcheck (mac TEXT PRIMARY KEY, at INTEGER NOT NULL, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS vulncache (query TEXT PRIMARY KEY, at INTEGER NOT NULL, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS autocheck (net TEXT PRIMARY KEY, enabled INTEGER NOT NULL) WITHOUT ROWID;
 UPDATE conns SET open = 0 WHERE open = 1;`
 
 type Store struct{ db *sql.DB }
@@ -556,8 +572,13 @@ func (s *Store) Prune(now time.Time) error {
 	for q, keep := range map[string]time.Duration{
 		`DELETE FROM traffic WHERE minute < ?`: keepTraffic,
 		`DELETE FROM conns WHERE last < ?`:     keepConns,
+		`DELETE FROM devflow WHERE last < ?`:   keepConns,
+		`DELETE FROM devid WHERE updated < ?`:  keepConns,
 		`DELETE FROM events WHERE time < ?`:    keepEvents,
 		`DELETE FROM quality WHERE minute < ?`: keepQuality,
+		`DELETE FROM autoname WHERE at < ?`:    keepTraffic,
+		`DELETE FROM devcheck WHERE at < ?`:    keepTraffic,
+		`DELETE FROM vulncache WHERE at < ?`:   keepConns,
 	} {
 		if _, err := s.db.Exec(q, now.Add(-keep).Unix()); err != nil {
 			return err
@@ -618,4 +639,298 @@ func (s *Store) AnalyzeFlows(now time.Time, r Range) ([]Flow, error) {
 		res = append(res, f)
 	}
 	return res, rows.Err()
+}
+
+// ---------- трафик отдельных устройств (перехват «Смотреть трафик») ----------
+
+// DevFlow это один адресат чужого устройства за время перехвата.
+type DevFlow struct {
+	Addr, Port, Proto, Site string
+	Rx, Tx, Packets         uint64
+	First, Last             time.Time
+}
+
+// SaveDevFlows сохраняет адресатов устройства mac, накапливая счётчики. Данные
+// хранятся столько же, сколько журнал (7 дней), и потом удаляются Prune.
+func (s *Store) SaveDevFlows(mac string, flows []DevFlow) error {
+	if mac == "" || len(flows) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, f := range flows {
+		if _, err := tx.Exec(`INSERT INTO devflow (mac,raddr,rport,proto,site,rx,tx,pkts,first,last)
+			VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
+			ON CONFLICT(mac,raddr,rport) DO UPDATE SET
+				rx=rx+?6, tx=tx+?7, pkts=pkts+?8, last=max(last,?10),
+				site=CASE WHEN ?5<>'' THEN ?5 ELSE site END,
+				proto=CASE WHEN ?4<>'' THEN ?4 ELSE proto END`,
+			mac, f.Addr, f.Port, f.Proto, f.Site, f.Rx, f.Tx, f.Packets, f.First.Unix(), f.Last.Unix()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// AnalyzeDeviceFlows отдаёт сохранённые адресаты устройства mac за отрезок, в том
+// же виде, что AnalyzeFlows для самого Mac; FirstEver — когда адресат впервые
+// встретился у этого устройства.
+func (s *Store) AnalyzeDeviceFlows(mac string, now time.Time, r Range) ([]Flow, error) {
+	start := r.Start(now)
+	first := map[string]int64{}
+	if rows, err := s.db.Query(`SELECT raddr, MIN(first) FROM devflow WHERE mac = ? GROUP BY raddr`, mac); err == nil {
+		for rows.Next() {
+			var a string
+			var f int64
+			if rows.Scan(&a, &f) == nil {
+				first[a] = f
+			}
+		}
+		rows.Close()
+	}
+	rows, err := s.db.Query(`SELECT raddr, rport, proto, site, rx, tx, pkts, first, last
+		FROM devflow WHERE mac = ?1 AND last >= ?2
+		ORDER BY rx+tx DESC LIMIT 400`, mac, start)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var res []Flow
+	for rows.Next() {
+		var f Flow
+		var fi, la int64
+		var pkts uint64 // у чужого устройства считаем пакеты, а не соединения:
+		if err := rows.Scan(&f.Addr, &f.Port, &f.Proto, &f.Site, &f.Rx, &f.Tx, &pkts, &fi, &la); err != nil {
+			return nil, err
+		}
+		// f.Count (число соединений) оставляем 0: признак «частые соединения»
+		// для чужого устройства недоступен, его не применяем.
+		f.First, f.Last = time.Unix(fi, 0), time.Unix(la, 0)
+		if fe, ok := first[f.Addr]; ok {
+			f.FirstEver = time.Unix(fe, 0)
+		}
+		res = append(res, f)
+	}
+	return res, rows.Err()
+}
+
+// DevicesWithFlows возвращает MAC-адреса, по которым есть сохранённый трафик.
+func (s *Store) DevicesWithFlows() ([]string, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT mac FROM devflow ORDER BY mac`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var macs []string
+	for rows.Next() {
+		var m string
+		if rows.Scan(&m) == nil {
+			macs = append(macs, m)
+		}
+	}
+	return macs, rows.Err()
+}
+
+// DevIdent это тип/ОС/бренд устройства, выведенные из его трафика.
+type DevIdent struct {
+	Type, OS, Brand string
+	Why             []string
+	Updated         time.Time
+}
+
+// SaveDevID сохраняет выведенную по трафику опознавалку устройства.
+func (s *Store) SaveDevID(mac, typ, os, brand string, why string, now time.Time) error {
+	if mac == "" {
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO devid (mac,type,os,brand,why,updated) VALUES (?1,?2,?3,?4,?5,?6)
+		ON CONFLICT(mac) DO UPDATE SET type=?2, os=?3, brand=?4, why=?5, updated=?6`,
+		mac, typ, os, brand, why, now.Unix())
+	return err
+}
+
+// DevID читает сохранённую опознавалку устройства; why разделён символом '|'.
+func (s *Store) DevID(mac string) (DevIdent, bool) {
+	var d DevIdent
+	var why string
+	var upd int64
+	err := s.db.QueryRow(`SELECT type, os, brand, why, updated FROM devid WHERE mac = ?`, mac).
+		Scan(&d.Type, &d.OS, &d.Brand, &why, &upd)
+	if err != nil {
+		return DevIdent{}, false
+	}
+	if why != "" {
+		d.Why = strings.Split(why, "|")
+	}
+	d.Updated = time.Unix(upd, 0)
+	return d, true
+}
+
+// ---------- имена из DHCP и ручной тип устройства ----------
+
+// AutoName это имя и класс поставщика, которые устройство сообщило по DHCP.
+type AutoName struct {
+	Host, Vendor string
+	At           time.Time
+}
+
+// SaveAutoName запоминает имя устройства, услышанное по DHCP (option 12) и его
+// vendor class (option 60). Пустые значения не затирают уже известные.
+func (s *Store) SaveAutoName(mac, host, vendor string, at time.Time) error {
+	if mac == "" || (host == "" && vendor == "") {
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO autoname (mac,host,vendor,at) VALUES (?1,?2,?3,?4)
+		ON CONFLICT(mac) DO UPDATE SET
+			host=CASE WHEN ?2<>'' THEN ?2 ELSE host END,
+			vendor=CASE WHEN ?3<>'' THEN ?3 ELSE vendor END,
+			at=?4`,
+		mac, host, vendor, at.Unix())
+	return err
+}
+
+// AutoNames возвращает все имена из DHCP: MAC -> имя и vendor class.
+func (s *Store) AutoNames() (map[string]AutoName, error) {
+	rows, err := s.db.Query(`SELECT mac, host, vendor, at FROM autoname`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	res := map[string]AutoName{}
+	for rows.Next() {
+		var mac, host, vendor string
+		var at int64
+		if err := rows.Scan(&mac, &host, &vendor, &at); err != nil {
+			return nil, err
+		}
+		res[mac] = AutoName{Host: host, Vendor: vendor, At: time.Unix(at, 0)}
+	}
+	return res, rows.Err()
+}
+
+// SetDeviceType запоминает тип устройства, заданный пользователем; пустой удаляет.
+func (s *Store) SetDeviceType(mac, typ string) error {
+	if typ == "" {
+		_, err := s.db.Exec(`DELETE FROM devtype WHERE mac = ?`, mac)
+		return err
+	}
+	_, err := s.db.Exec(`INSERT INTO devtype VALUES (?,?) ON CONFLICT DO UPDATE SET type = excluded.type`, mac, typ)
+	return err
+}
+
+// SetDeviceModel запоминает модель, вписанную пользователем; пустая удаляет.
+func (s *Store) SetDeviceModel(mac, model string) error {
+	if model == "" {
+		_, err := s.db.Exec(`DELETE FROM devmodel WHERE mac = ?`, mac)
+		return err
+	}
+	_, err := s.db.Exec(`INSERT INTO devmodel VALUES (?,?) ON CONFLICT DO UPDATE SET model = excluded.model`, mac, model)
+	return err
+}
+
+// DeviceTypes возвращает заданные пользователем типы устройств: MAC -> тип.
+func (s *Store) DeviceTypes() (map[string]string, error) {
+	return s.byMAC(`SELECT mac, type FROM devtype`)
+}
+
+// DeviceModels возвращает вписанные пользователем модели: MAC -> модель.
+func (s *Store) DeviceModels() (map[string]string, error) {
+	return s.byMAC(`SELECT mac, model FROM devmodel`)
+}
+
+func (s *Store) byMAC(query string) (map[string]string, error) {
+	rows, err := s.db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	res := map[string]string{}
+	for rows.Next() {
+		var mac, typ string
+		if err := rows.Scan(&mac, &typ); err != nil {
+			return nil, err
+		}
+		res[mac] = typ
+	}
+	return res, rows.Err()
+}
+
+// ---------- проверка портов и уязвимостей ----------
+
+// SaveDevCheck сохраняет результат проверки устройства (JSON).
+func (s *Store) SaveDevCheck(mac string, data []byte, at time.Time) error {
+	_, err := s.db.Exec(`INSERT INTO devcheck VALUES (?,?,?) ON CONFLICT DO UPDATE SET at = excluded.at, data = excluded.data`, mac, at.Unix(), data)
+	return err
+}
+
+// DevChecks возвращает результаты проверок: MAC -> JSON.
+func (s *Store) DevChecks() (map[string][]byte, error) {
+	rows, err := s.db.Query(`SELECT mac, data FROM devcheck`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	res := map[string][]byte{}
+	for rows.Next() {
+		var mac string
+		var data []byte
+		if err := rows.Scan(&mac, &data); err != nil {
+			return nil, err
+		}
+		res[mac] = data
+	}
+	return res, rows.Err()
+}
+
+// SaveVulnCache запоминает ответ базы уязвимостей.
+func (s *Store) SaveVulnCache(query string, data []byte, at time.Time) error {
+	_, err := s.db.Exec(`INSERT INTO vulncache VALUES (?,?,?) ON CONFLICT DO UPDATE SET at = excluded.at, data = excluded.data`, query, at.Unix(), data)
+	return err
+}
+
+// VulnCache возвращает сохранённый ответ и когда он получен.
+func (s *Store) VulnCache(query string) (data []byte, at time.Time, ok bool) {
+	var sec int64
+	if s.db.QueryRow(`SELECT at, data FROM vulncache WHERE query = ?`, query).Scan(&sec, &data) != nil {
+		return nil, time.Time{}, false
+	}
+	return data, time.Unix(sec, 0), true
+}
+
+// SetAutoCheck включает или выключает автопроверку устройств в сети net.
+func (s *Store) SetAutoCheck(net string, on bool) error {
+	_, err := s.db.Exec(`INSERT INTO autocheck VALUES (?,?) ON CONFLICT DO UPDATE SET enabled = excluded.enabled`, net, on)
+	return err
+}
+
+// AutoCheckNets возвращает сети, для которых пользователь сделал выбор.
+func (s *Store) AutoCheckNets() (map[string]bool, error) {
+	rows, err := s.db.Query(`SELECT net, enabled FROM autocheck`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	res := map[string]bool{}
+	for rows.Next() {
+		var net string
+		var on bool
+		if err := rows.Scan(&net, &on); err != nil {
+			return nil, err
+		}
+		res[net] = on
+	}
+	return res, rows.Err()
+}
+
+// FirstNet возвращает сеть, которую агент увидел первой, пусто: ещё никакой.
+func (s *Store) FirstNet() (string, error) {
+	var net string
+	err := s.db.QueryRow(`SELECT net FROM devices ORDER BY first LIMIT 1`).Scan(&net)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return net, err
 }

@@ -25,6 +25,8 @@ const (
 var (
 	errBadRange = errors.New("range: нужен hour, day или week")
 	errBadName  = errors.New("нужен JSON вида {mac, name}, имя не длиннее 64 символов")
+	errBadType  = errors.New("нужен JSON вида {mac, type} с известным типом")
+	errBadModel = errors.New("впишите обозначение модели с буквами и цифрами, например QE55Q60B")
 )
 
 // historyRoutes добавляет API поверх базы: историю, журнал и события.
@@ -37,7 +39,7 @@ func historyRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store) 
 			}
 			v, err := f(r)
 			switch {
-			case errors.Is(err, errBadRange), errors.Is(err, errBadName):
+			case errors.Is(err, errBadRange), errors.Is(err, errBadName), errors.Is(err, errBadType), errors.Is(err, errBadModel):
 				writeError(w, http.StatusBadRequest, err.Error())
 			case err != nil:
 				writeError(w, http.StatusInternalServerError, err.Error())
@@ -106,6 +108,52 @@ func historyRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store) 
 		names, err := st.DeviceNames()
 		if err == nil {
 			c.SetDeviceNames(names)
+		}
+		return map[string]any{}, err
+	})
+	// POST /api/lan/type {mac, type} — тип устройства вручную, пустой сбрасывает.
+	handle("POST /api/lan/type", func(r *http.Request) (any, error) {
+		var v struct{ MAC, Type string }
+		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
+			return nil, errBadType
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&v) != nil {
+			return nil, errBadType
+		}
+		mac, ok := collector.ParseMAC(v.MAC)
+		typ := strings.TrimSpace(v.Type)
+		if !ok || !collector.ValidDeviceType(typ) {
+			return nil, errBadType
+		}
+		if err := st.SetDeviceType(mac, typ); err != nil {
+			return nil, err
+		}
+		types, err := st.DeviceTypes()
+		if err == nil {
+			c.SetDeviceTypes(types)
+		}
+		return map[string]any{}, err
+	})
+	// POST /api/lan/model {mac, model} — модель устройства вручную, пустая сбрасывает.
+	handle("POST /api/lan/model", func(r *http.Request) (any, error) {
+		var v struct{ MAC, Model string }
+		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
+			return nil, errBadModel
+		}
+		if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&v) != nil {
+			return nil, errBadModel
+		}
+		mac, ok := collector.ParseMAC(v.MAC)
+		model := strings.TrimSpace(v.Model)
+		if !ok || !collector.ValidDeviceModel(model) {
+			return nil, errBadModel
+		}
+		if err := st.SetDeviceModel(mac, model); err != nil {
+			return nil, err
+		}
+		models, err := st.DeviceModels()
+		if err == nil {
+			c.SetDeviceModels(models)
 		}
 		return map[string]any{}, err
 	})

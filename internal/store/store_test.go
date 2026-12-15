@@ -242,3 +242,81 @@ func TestQualityBucketsAndRecent(t *testing.T) {
 		t.Errorf("за последние минуты: %+v, полчаса назад: %+v", q.Recent, q.Buckets[29])
 	}
 }
+
+func TestAutoNameRoundTrip(t *testing.T) {
+	s := open(t)
+	if err := s.SaveAutoName("aa:bb:cc:dd:ee:ff", "POCO-F5", "android-dhcp-14", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// Пустые значения не затирают уже известные.
+	if err := s.SaveAutoName("aa:bb:cc:dd:ee:ff", "", "android-dhcp-15", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.AutoNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := got["aa:bb:cc:dd:ee:ff"]
+	if a.Host != "POCO-F5" || a.Vendor != "android-dhcp-15" {
+		t.Errorf("round-trip: имя=%q vendor=%q", a.Host, a.Vendor)
+	}
+}
+
+func TestDeviceTypeRoundTrip(t *testing.T) {
+	s := open(t)
+	if err := s.SetDeviceType("aa:bb:cc:dd:ee:ff", "camera"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.DeviceTypes(); got["aa:bb:cc:dd:ee:ff"] != "camera" {
+		t.Errorf("тип не сохранился: %v", got)
+	}
+	// Пустой тип удаляет запись.
+	if err := s.SetDeviceType("aa:bb:cc:dd:ee:ff", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.DeviceTypes(); len(got) != 0 {
+		t.Errorf("пустой тип должен был удалить запись: %v", got)
+	}
+}
+
+func TestDeviceModelRoundTrip(t *testing.T) {
+	s := open(t)
+	must(t, s.SetDeviceModel("m1", "QE55Q60B"))
+	if got, err := s.DeviceModels(); err != nil || got["m1"] != "QE55Q60B" {
+		t.Errorf("модель не сохранилась: %v, %v", got, err)
+	}
+	must(t, s.SetDeviceModel("m1", ""))
+	if got, _ := s.DeviceModels(); len(got) != 0 {
+		t.Errorf("пустая модель должна удалить запись: %v", got)
+	}
+}
+
+func TestDeviceChecksAndCache(t *testing.T) {
+	s := open(t)
+	if n, err := s.FirstNet(); n != "" || err != nil {
+		t.Errorf("первая сеть %q, %v", n, err)
+	}
+	must(t, s.SaveDevCheck("m1", []byte(`{"a":1}`), now))
+	must(t, s.SaveDevCheck("m1", []byte(`{"a":2}`), now))
+	must(t, s.SaveDevCheck("old", []byte(`{}`), now.Add(-32*24*time.Hour)))
+	must(t, s.SaveVulnCache("q", []byte(`[]`), now))
+	must(t, s.SetAutoCheck("n1", true))
+	must(t, s.SetAutoCheck("n1", false))
+	must(t, s.Prune(now))
+	checks, err := s.DevChecks()
+	must(t, err)
+	if len(checks) != 1 || string(checks["m1"]) != `{"a":2}` {
+		t.Errorf("проверки: %v", checks)
+	}
+	if b, at, ok := s.VulnCache("q"); !ok || string(b) != "[]" || at.Unix() != now.Unix() {
+		t.Errorf("кеш: %s %v %v", b, at, ok)
+	}
+	if _, _, ok := s.VulnCache("другой"); ok {
+		t.Error("нашёлся ответ на чужой запрос")
+	}
+	nets, err := s.AutoCheckNets()
+	must(t, err)
+	if on, ok := nets["n1"]; !ok || on {
+		t.Errorf("сети: %v", nets)
+	}
+}

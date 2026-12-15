@@ -16,16 +16,74 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 // setHTML меняет содержимое, только если оно другое: так не сбиваются фокус,
 // анимации и выделение. Тексты «5 с назад» обновляются сами и не в счёт.
+// Пока в el выделяют текст, не трогаем его: иначе выделение пропало бы раньше,
+// чем его успеют скопировать. Тогда возвращает false, а когда выделение снимут,
+// страница получит событие textfree и перерисуется.
 function setHTML(el, html) {
   const key = html.replace(/(data-ago="[^"]*">)[^<]*/g, "$1");
-  if (el._html === key) return;
+  if (el._html === key) return true;
+  if (textBusy(el)) { holdUpdate(); return false; }
   el._html = key;
   el.innerHTML = html;
+  return true;
 }
+
+// ---------- пауза, пока выделен текст ----------
+
+let pressed = null; // где сейчас нажата кнопка мыши: выделение может только начинаться
+let held = false;   // какое-то обновление отложено
+
+// Задевает ли выделение элемент.
+function textSelected(el) {
+  const s = getSelection();
+  return !!s && !s.isCollapsed && s.rangeCount > 0 && s.getRangeAt(0).intersectsNode(el);
+}
+const textBusy = (el) => (pressed !== null && el.contains(pressed)) || textSelected(el);
+
+function holdUpdate() {
+  held = true;
+  if (getSelection()?.isCollapsed !== false) return;
+  let n = $("held");
+  if (!n) {
+    n = document.createElement("div");
+    n.id = "held";
+    n.setAttribute("role", "status");
+    n.textContent = "Обновление на паузе, пока выделен текст";
+    document.body.appendChild(n);
+  }
+  n.hidden = false;
+}
+
+function releaseUpdates() {
+  if (!held || pressed !== null || getSelection()?.isCollapsed === false) return;
+  held = false;
+  if ($("held")) $("held").hidden = true;
+  window.dispatchEvent(new Event("textfree"));
+}
+document.addEventListener("pointerdown", (e) => {
+  pressed = e.target;
+  // Нажали кнопку или ссылку: ответ на нажатие важнее старого выделения.
+  if (e.target.closest?.("button, a, select, input, label")) getSelection()?.removeAllRanges();
+}, true);
+for (const ev of ["pointerup", "pointercancel"]) {
+  document.addEventListener(ev, () => {
+    pressed = null;
+    setTimeout(releaseUpdates); // после click: иначе перерисовка убрала бы нажатый элемент
+  }, true);
+}
+window.addEventListener("blur", () => { pressed = null; });
+document.addEventListener("selectionchange", () => setTimeout(releaseUpdates));
 
 async function getJSON(url) {
   const res = await fetch(url, { cache: "no-store" });
   const data = await res.json().catch(() => ({ error: res.statusText }));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+async function postJSON(url, body) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
 }

@@ -7,8 +7,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -37,6 +40,8 @@ type Fingerprint struct {
 	Confidence string     `json:"confidence,omitempty"` // «точно», «похоже», ""
 	Probed     *time.Time `json:"probed,omitempty"`     // когда опрашивали
 	Why        []string   `json:"why,omitempty"`        // по каким признакам определили тип/ОС
+
+	upnpPort int
 }
 
 // Порты, которые опрашиваем, и как назвать сервис и что он подсказывает.
@@ -188,7 +193,7 @@ func probeOne(ctx context.Context, d Device, up ssdpDev) Fingerprint {
 		fp.Names = append(fp.Names, n)
 	}
 	sort.Strings(fp.Names)
-	fp.Model = up.model
+	fp.Model, fp.upnpPort = up.model, up.port
 
 	inferDevice(&fp, d, open, nb, up)
 	fp.TypeLabel = typeLabels[fp.Type]
@@ -326,6 +331,7 @@ func scanPorts(ctx context.Context, ip string) []int {
 
 type ssdpDev struct {
 	server, devType, name, model string
+	port                         int // порт описания UPnP: у роутеров он часто случайный
 }
 
 var reHdr = regexp.MustCompile(`(?im)^([a-z\-]+):\s*(.*)$`)
@@ -372,7 +378,12 @@ func ssdpSweep(ctx context.Context) map[string]ssdpDev {
 	}
 	// Дочитываем имя/модель из описания UPnP (локальный запрос, не в интернет).
 	for host, loc := range locs {
-		if name, model, dt := upnpDescribe(ctx, loc); name != "" || model != "" {
+		if p := upnpPort(host, loc); p > 0 {
+			d := res[host]
+			d.port = p
+			res[host] = d
+		}
+		if name, model, dt := upnpDescribe(ctx, host, loc); name != "" || model != "" {
 			d := res[host]
 			d.name, d.model = name, model
 			if d.devType == "" {
@@ -390,14 +401,42 @@ var (
 	reDevType  = regexp.MustCompile(`(?is)<deviceType>(.*?)</deviceType>`)
 )
 
-func upnpDescribe(ctx context.Context, loc string) (name, model, devType string) {
+// upnpPort возвращает порт из LOCATION, если адрес принадлежит самому устройству.
+func upnpPort(host, loc string) int {
+	u, err := url.Parse(loc)
+	if err != nil || u.Hostname() != host {
+		return 0
+	}
+	p, err := strconv.ParseUint(u.Port(), 10, 16)
+	if err != nil {
+		return 0
+	}
+	return int(p)
+}
+
+// upnpDescribe дочитывает имя и модель из описания UPnP. Адрес берётся из
+// заголовка LOCATION, который прислал сосед по сети, поэтому его проверяем: это
+// должен быть http(s) ровно на тот же приватный IP, с которого пришёл SSDP-ответ
+// (host). Так чужое устройство не заставит агента (а он бывает под root) сходить
+// на произвольный адрес — ни в интернет, ни на служебные адреса вроде 169.254.
+func upnpDescribe(ctx context.Context, host, loc string) (name, model, devType string) {
+	u, err := url.Parse(loc)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() != host {
+		return
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil || !ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+		return
+	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", loc, nil)
 	if err != nil {
 		return
 	}
-	resp, err := http.DefaultClient.Do(req)
+	// без переходов: LOCATION не должен увести запрос на другой адрес
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
 	if err != nil {
 		return
 	}

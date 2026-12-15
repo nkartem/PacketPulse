@@ -29,6 +29,7 @@ type Monitor struct {
 
 // NewMonitor. lanScan разрешает самому искать устройства в сети.
 func NewMonitor(c *Collector, st *store.Store, lanScan bool) *Monitor {
+	watchStore = st // база для записи перехвата трафика устройств
 	return &Monitor{c: c, st: st, lanScan: lanScan}
 }
 
@@ -37,6 +38,17 @@ func (m *Monitor) Run(ctx context.Context) {
 	names, err := m.st.DeviceNames()
 	logErr("имена устройств", err)
 	m.c.SetDeviceNames(names)
+	auto, err := m.st.AutoNames()
+	logErr("имена из DHCP", err)
+	m.c.SetAutoNames(auto)
+	types, err := m.st.DeviceTypes()
+	logErr("типы устройств", err)
+	m.c.SetDeviceTypes(types)
+	models, err := m.st.DeviceModels()
+	logErr("модели устройств", err)
+	m.c.SetDeviceModels(models)
+	m.c.initChecks(m.st, m.lanScan, func(e store.Event) { m.emit(&e) })
+	defer m.c.stopChecks()
 	var wg sync.WaitGroup
 	wg.Go(func() { m.sample(ctx) })
 	wg.Go(func() {
@@ -159,6 +171,7 @@ func (m *Monitor) watchLAN(ctx context.Context) {
 			return
 		}
 		if current != "" && id != current {
+			m.c.stopChecks()
 			resetLAN() // другая сеть: прежние устройства к ней не относятся
 			current = id
 			return
@@ -179,5 +192,6 @@ func (m *Monitor) watchLAN(ctx context.Context) {
 		for _, e := range events {
 			m.emit(&e)
 		}
+		m.c.autoCheckNext(lan, time.Now())
 	})
 }

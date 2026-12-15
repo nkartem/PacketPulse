@@ -44,7 +44,7 @@ function ago(t) {
   return new Date(t).toLocaleString(LOCALE);
 }
 const agoSpan = (t) => t ? `<span data-ago="${esc(new Date(t).toISOString())}">${ago(t)}</span>` : "—";
-setInterval(() => document.querySelectorAll("[data-ago]").forEach((e) => (e.textContent = ago(e.dataset.ago))), 1000);
+setInterval(() => document.querySelectorAll("[data-ago]").forEach((e) => { if (!textBusy(e)) e.textContent = ago(e.dataset.ago); }), 1000);
 
 const clock = (t) => new Date(t).toLocaleTimeString(LOCALE);
 const secsSince = (t) => (t ? (Date.now() - new Date(t).getTime()) / 1000 : Infinity);
@@ -92,6 +92,7 @@ function renderLAN() {
       </div>
       <div class="lan-tools">
         ${offline ? `<label class="small muted"><input type="checkbox" data-act="offline" ${state.lanShowOffline ? "checked" : ""}> показывать не в сети (${offline})</label>` : ""}
+        ${lan.autoCheckCan ? `<label class="small muted" title="Раз в сутки агент сам проверяет порты и уязвимости каждого устройства в этой сети"><input type="checkbox" data-act="autocheck" ${lan.autoCheck ? "checked" : ""}> проверять устройства автоматически</label>` : ""}
         ${scan}
       </div>
     </div>
@@ -121,6 +122,7 @@ function deviceCard(d) {
         <div class="mono">${esc(d.ip)}</div>
         <div class="muted small ell">${esc(d.isSelf ? d.hostname || "" : d.vendor && d.vendor !== devTitle(d) ? shortVendor(d.vendor) : d.randomMac ? "частный MAC" : d.mac || "")}</div>
         ${passLine(d)}
+        ${checkLine(d)}
         ${act}
       </div>
     </div>`;
@@ -167,12 +169,16 @@ function deviceModal(d) {
       <label for="dev-name-in">Своё имя</label>
       <input id="dev-name-in" maxlength="64" value="${esc(d.custom || "")}" placeholder="${esc(devTitle({ ...d, custom: "" }))}" autocomplete="off">
       <button class="btn2">Сохранить</button>
+      <label for="dev-type" class="dev-type-lbl">Тип</label>
+      <select id="dev-type" data-mac="${esc(d.mac)}">${typeOptions(d)}</select>
       <span class="muted small" id="dev-name-note">${d.randomMac ? "MAC у этого устройства случайный: если оно его сменит, имя придётся дать заново" : "Пустое имя вернёт прежнее"}</span>
-    </form>` : ""}<div id="dev-info"></div><div id="dev-watch"></div><div id="dev-pkts"></div>`, true);
+    </form>` : ""}<div id="dev-info"></div>${d.isSelf ? "" : checkPanel(d)}<div id="dev-watch"></div><div id="dev-pkts"></div>`, true);
+  state.checkAll = false;
+  state.checkTab = "ports";
   state.devModal = d.ip; // после openModal: он закрывает прошлое окно и сбрасывает devModal
   refreshDeviceModal();
 }
-function onModalClose() { state.devModal = null; stopWatchPoll(); }
+function onModalClose() { state.devModal = null; stopWatchPoll(); stopCheckPoll(); }
 
 async function refreshDeviceModal() {
   if (!state.devModal) return;
@@ -180,7 +186,7 @@ async function refreshDeviceModal() {
   const info = $("dev-info");
   if (!d || !info) return;
   const t = d.traffic;
-  info.innerHTML = `
+  setHTML(info, `
     ${d.randomMac ? `<div class="banner inline">У устройства <b>частный (случайный) MAC-адрес</b>. Так делают iPhone, Android, macOS и Windows для приватности: такой адрес не принадлежит производителю, поэтому по нему нельзя узнать, что это за устройство. Имя из Bonjour (если есть) подскажет лучше.</div>` : ""}
     <div class="grid2">
       <div class="panel">${kv([
@@ -188,7 +194,7 @@ async function refreshDeviceModal() {
         ["IP-адрес", d.ip],
         ["MAC-адрес", d.mac],
         ["Производитель", d.vendor || (d.randomMac ? "неизвестен (частный MAC)" : "не найден")],
-        ["Имя (Bonjour)", d.name || "не объявлял"],
+        ["Имя (из сети)", d.name || "не объявлял", false, "mDNS/Bonjour или DHCP"],
         ["Имя (обратный DNS)", d.hostname || "не отвечает"],
         ["Роль", d.isRouter ? "роутер (шлюз по умолчанию)" : d.isSelf ? "этот компьютер" : "устройство в локальной сети"],
         ["Впервые замечен", d.firstSeen && !d.firstSeen.startsWith("0001") ? agoSpan(d.firstSeen) : "—", true],
@@ -206,8 +212,8 @@ async function refreshDeviceModal() {
         ${kv([["Последний пакет от него", t.lastIn ? agoSpan(t.lastIn) : "—", true], ["Последний пакет ему", t.lastOut ? agoSpan(t.lastOut) : "—", true], ["Чаще всего", (t.top || []).join(", ")]])}`
       : `<div class="empty">${state.lan?.passive ? "Пакетов от этого устройства пока не было." : "Чтобы видеть пакеты устройства, запустите агента через sudo: <code>make agent-sudo</code>."}</div>`}
       </div>
-    </div>`;
-  info.insertAdjacentHTML("beforeend", passportPanel(d));
+    </div>${passportPanel(d)}`);
+  renderCheck(d);
   renderWatch(d);
 
   if (!state.lan?.passive) return;
@@ -215,7 +221,7 @@ async function refreshDeviceModal() {
   try { res = await getJSON("api/lan/packets?ip=" + encodeURIComponent(d.ip)); } catch (e) { return; }
   const box = $("dev-pkts");
   if (!box || state.devModal !== d.ip) return;
-  box.innerHTML = `<h3 style="margin-top:18px">Последние пакеты (${res.packets.length})</h3>
+  setHTML(box, `<h3 style="margin-top:18px">Последние пакеты (${res.packets.length})</h3>
     <div class="table-wrap"><table class="lanpk">
       <thead><tr><th>Время</th><th>Куда</th><th>Протокол</th><th>Откуда → куда</th><th class="num">Размер</th><th>Что это</th></tr></thead>
       <tbody>${res.packets.map((p) => {
@@ -223,7 +229,7 @@ async function refreshDeviceModal() {
         return `<tr class="${dir.cls}"><td class="mono">${clock(p.time)}</td><td title="${esc(dir.text)}"><span class="arrow">${dir.arrow}</span></td>
           <td><span class="kind">${esc(p.kind)}</span> <span class="muted small">${esc(p.proto)}</span></td>
           <td class="mono">${esc(p.src)} → ${esc(p.dst)}</td><td class="num">${p.size} Б</td><td class="wrap">${esc(p.summary)}</td></tr>`;
-      }).join("") || `<tr><td colspan="6" class="empty">Пакетов пока не было</td></tr>`}</tbody></table></div>`;
+      }).join("") || `<tr><td colspan="6" class="empty">Пакетов пока не было</td></tr>`}</tbody></table></div>`);
 }
 
 document.addEventListener("submit", async (e) => {
@@ -275,9 +281,13 @@ function passportPanel(d) {
     ["Модель", fp.model || ""],
     ["Имена", (fp.names || []).map(esc).join(", ")],
   ].filter((r) => r[1]);
+  const randHint = d.randomMac && !fp.type
+    ? `<div class="muted small" style="margin-top:8px">У устройства случайный (частный) MAC-адрес, по нему производителя не узнать, а открытых сервисов нет. Включите «Смотреть трафик» ниже — тип и бренд часто видно по доменам, к которым оно ходит.</div>`
+    : "";
   return `<div class="panel pass"><h3>Что это за устройство</h3>
     ${kv(rows)}
     ${svc ? `<div class="label muted small" style="margin-top:10px">Открытые сервисы</div><div class="chips">${svc}</div>` : `<div class="muted small" style="margin-top:8px">Открытых сетевых сервисов не нашли.</div>`}
+    ${randHint}
     ${(fp.why || []).length ? `<div class="muted small" style="margin-top:10px">Как определили: ${fp.why.map(esc).join("; ")}.</div>` : ""}
     ${fp.probed ? `<div class="muted small">Проверено ${agoSpan(fp.probed)}.</div>` : ""}</div>`;
 }
@@ -289,7 +299,7 @@ function stopWatchPoll() { clearTimeout(watchTimer); watchTimer = null; }
 
 async function renderWatch(d) {
   const box = $("dev-watch");
-  if (!box || d.isSelf || d.isRouter) { if (box) box.innerHTML = ""; return; }
+  if (!box || d.isSelf || d.isRouter) { if (box) setHTML(box, ""); return; }
   let st;
   try { st = await getJSON("api/lan/watch?ip=" + encodeURIComponent(d.ip)); } catch (e) { return; }
   if (!box.isConnected || state.devModal !== d.ip) return;
@@ -302,23 +312,23 @@ async function renderWatch(d) {
 
 function drawWatch(d, st) {
   const box = $("dev-watch");
-  if (!box || !st.supported) { if (box) box.innerHTML = ""; return; }
+  if (!box || !st.supported) { if (box) setHTML(box, ""); return; }
   if (!st.root && !st.active) {
-    box.innerHTML = `<div class="panel pass"><h3>Куда ходит это устройство</h3>
-      <div class="muted small">Чтобы это увидеть, запустите агента через <code>make agent-sudo</code>.</div></div>`;
+    setHTML(box, `<div class="panel pass"><h3>Куда ходит это устройство</h3>
+      <div class="muted small">Чтобы это увидеть, запустите агента через <code>make agent-sudo</code>.</div></div>`);
     return;
   }
   if (!st.active) {
-    box.innerHTML = `<div class="panel pass"><h3>Куда ходит это устройство</h3>
+    setHTML(box, `<div class="panel pass"><h3>Куда ходит это устройство</h3>
       <div class="banner inline warn">Обычно трафик других устройств не виден. Чтобы его увидеть, этот Mac на время станет
         <b>посредником</b> между устройством и роутером (ARP). Это вмешательство: у устройства возможны короткие перебои связи,
         работает только в вашей домашней сети. При остановке всё восстанавливается, сам перехват выключится через 10 минут.</div>
-      <button class="btn2 danger" data-watch="on" data-ip="${esc(d.ip)}">Смотреть трафик этого устройства</button></div>`;
+      <button class="btn2 danger" data-watch="on" data-ip="${esc(d.ip)}">Смотреть трафик этого устройства</button></div>`);
     return;
   }
   const dests = st.dests || [];
   const left = st.stopsAt ? Math.max(0, Math.round((new Date(st.stopsAt) - Date.now()) / 60000)) : null;
-  box.innerHTML = `<div class="panel pass"><h3>Куда ходит это устройство <span class="live-dot"></span></h3>
+  setHTML(box, `<div class="panel pass"><h3>Куда ходит это устройство <span class="live-dot"></span></h3>
     <div class="watch-head">
       <span class="muted small">Перехват идёт${left != null ? `, остановится через ${left} мин` : ""}. Адресатов: ${dests.length}.</span>
       <button class="btn2" data-watch="off" data-ip="${esc(d.ip)}">Остановить</button>
@@ -330,7 +340,7 @@ function drawWatch(d, st) {
         <td>${esc(e.service || "")}</td>
         <td>${e.scope === "lan" ? "локальная сеть" : "интернет"}</td>
         <td class="num">${fmtNum(e.packets)}</td><td class="num">${fmtBytes(e.bytes)}</td></tr>`).join("")}</tbody>
-    </table></div>` : `<div class="empty">Пока ничего не поймали. Как только устройство что-то запросит, появятся адресаты.</div>`}</div>`;
+    </table></div>` : `<div class="empty">Пока ничего не поймали. Как только устройство что-то запросит, появятся адресаты.</div>`}</div>`);
 }
 
 document.addEventListener("click", async (e) => {
@@ -346,6 +356,7 @@ document.addEventListener("click", async (e) => {
     }).then((r) => r.json());
     const d = devByIP(ip);
     if (d && state.devModal === ip) {
+      $("dev-watch")._html = null; // на кнопке «Включаю…», блок надо нарисовать заново
       if (st.error) { drawWatch(d, { supported: true, root: true, active: false }); $("dev-watch").insertAdjacentHTML("beforeend", `<div class="banner inline err">${esc(st.error)}</div>`); }
       else renderWatch(d);
     }
@@ -353,4 +364,37 @@ document.addEventListener("click", async (e) => {
     b.disabled = false;
     b.textContent = on ? "Смотреть трафик этого устройства" : "Остановить";
   }
+});
+
+
+// ---------- ручной тип устройства ----------
+
+const DEV_TYPES = [
+  ["", "— определять самому —"],
+  ["phone", "Телефон или планшет"], ["computer", "Компьютер"], ["tv", "ТВ или приставка"],
+  ["speaker", "Колонка"], ["printer", "Принтер"], ["camera", "Камера"],
+  ["nas", "Сетевое хранилище"], ["router", "Роутер или точка доступа"], ["iot", "Умное устройство"],
+];
+
+function currentManualType(d) {
+  return d.fp && d.fp.confidence === "вручную" ? d.fp.type || "" : "";
+}
+
+function typeOptions(d) {
+  const cur = currentManualType(d);
+  return DEV_TYPES.map(([k, label]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${esc(label)}</option>`).join("");
+}
+
+document.addEventListener("change", async (e) => {
+  const sel = e.target.closest("#dev-type");
+  if (!sel) return;
+  const mac = sel.dataset.mac, type = sel.value;
+  try {
+    await fetch("api/lan/type", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mac, type }),
+    });
+    pollLAN();
+    refreshDeviceModal();
+  } catch (err) { /* тип не сохранился — покажется прежний при обновлении */ }
 });

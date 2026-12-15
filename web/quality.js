@@ -60,8 +60,8 @@ function qualChart(buckets, w, value, max, fmt, label) {
 function renderQuality() {
   document.querySelectorAll("#qualRange button").forEach((b) => b.classList.toggle("active", b.dataset.range === qual.range));
   const root = $("quality"), d = qual.data;
-  if (qual.error) { root.innerHTML = `<div class="banner inline err">${esc(qual.error)}</div>`; return; }
-  if (!d) { root.innerHTML = `<div class="empty">Загружаю данные о связи…</div>`; return; }
+  if (qual.error) { setHTML(root, `<div class="banner inline err">${esc(qual.error)}</div>`); return; }
+  if (!d) { setHTML(root, `<div class="empty">Загружаю данные о связи…</div>`); return; }
   const now = (key, name) => {
     const p = d.recent[key];
     const value = !p.sent ? "—" : p.lost === p.sent ? "не отвечает на ping" : fmtMs(p.avgMs);
@@ -69,7 +69,7 @@ function renderQuality() {
       <div class="label">${p.sent ? `потеряно ${fmtPct(lossPct(p))} · худшая задержка ${fmtMs(p.maxMs || null)}` : "нет данных"}</div></div>`;
   };
   const legend = TARGETS.map(([k, n]) => `<span><i class="k-${k}"></i>${n}</span>`).join("");
-  root.innerHTML = `
+  setHTML(root, `
     <div class="panel verdict ${VERDICT[d.verdict.level] || ""}"><span class="v-ico">${VERDICT_ICON[d.verdict.level] || "?"}</span>
       <div><div class="event-title">${esc(d.verdict.text)}</div><div class="muted small">Вывод по последним 5 минутам</div></div></div>
     <div class="stats hstats">${TARGETS.map(([k, n]) => now(k, n)).join("")}</div>
@@ -78,13 +78,14 @@ function renderQuality() {
       <div class="legend q-second"><b>Потери</b>${legend}</div><div id="qLoss"></div>
       <div class="chart-tip" hidden></div>
     </div>
-    <p class="muted small">Раз в 3 секунды агент шлёт по одному ping роутеру и серверу 1.1.1.1 (Cloudflare). Чем меньше задержка, тем быстрее отклик. Потери больше 5% уже заметны в звонках и играх. Разрыв линии означает, что агент не работал, Mac спал, сеть была выключена или ответов не было.</p>`;
+    <p class="muted small">Раз в 3 секунды агент шлёт по одному ping роутеру и серверу 1.1.1.1 (Cloudflare). Чем меньше задержка, тем быстрее отклик. Потери больше 5% уже заметны в звонках и играх. Разрыв линии означает, что агент не работал, Mac спал, сеть была выключена или ответов не было.</p>`);
+  if (!$("qLat")) return; // обновление отложено: на странице выделен текст
   const w = Math.max(320, $("qLat").clientWidth);
   const all = d.buckets.flatMap((b) => TARGETS.map(([k]) => b[k]));
   const top = niceStep(Math.max(10, ...all.map((p) => p.avgMs ?? 0)));
   const loss = Math.max(10, ...all.map(lossPct)) > 10 ? 100 : 10;
-  $("qLat").innerHTML = qualChart(d.buckets, w, (p) => p.avgMs, top, (v) => v + " мс", "Задержка по времени");
-  $("qLoss").innerHTML = qualChart(d.buckets, w, (p) => (p.sent ? lossPct(p) : null), loss, (v) => v + "%", "Потери по времени");
+  setHTML($("qLat"), qualChart(d.buckets, w, (p) => p.avgMs, top, (v) => v + " мс", "Задержка по времени"));
+  setHTML($("qLoss"), qualChart(d.buckets, w, (p) => (p.sent ? lossPct(p) : null), loss, (v) => v + "%", "Потери по времени"));
 }
 
 // niceStep округляет верх шкалы до 1, 2 или 5 на степень десяти.

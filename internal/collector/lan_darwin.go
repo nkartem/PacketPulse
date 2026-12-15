@@ -94,11 +94,30 @@ func (c *Collector) LAN() LANInfo {
 			d.Hostname = c.ReverseDNS(d.IP)
 		}
 		d.FP = fingerprintOf(d.MAC)
+		applyDevID(d) // то, что выведено по трафику устройства (если есть)
+		if host, vendor := dhcpInfo(d.MAC); host != "" || vendor != "" {
+			if d.Name == "" {
+				d.Name = host // имя из DHCP, как в списке клиентов роутера
+			}
+			applyDHCPVendor(d, vendor) // vendor class помогает с типом/ОС
+		}
+		applyAbout(d, c.deviceAbout(*d)) // что устройство само сказало при проверке
+		if m := c.deviceModel(d.MAC); m != "" {
+			if d.FP == nil {
+				d.FP = &Fingerprint{}
+			}
+			d.CustomModel, d.FP.Model = m, m
+		}
+		if t := c.deviceType(d.MAC); t != "" {
+			applyManualType(d, t) // тип, заданный вручную, важнее автоопределённого
+		}
+		d.Check = c.checkBrief(*d)
 		if d.Online {
 			info.Online++
 		}
 	}
 	scanInfo(&info)
+	info.AutoCheckCan, info.AutoCheck = c.autoCheck(info)
 	return info
 }
 

@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nkartem/PacketPulse/internal/store"
+
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 	"github.com/gopacket/gopacket/pcap"
@@ -72,7 +74,8 @@ type watchSession struct {
 
 	mu    sync.Mutex
 	dests map[string]*WatchDest
-	names map[string]string // ip -> имя из DNS
+	names map[string]string    // ip -> имя из DNS
+	sent  map[string][2]uint64 // адресат -> уже записанные {tx, пакеты}
 }
 
 var watch = struct {
@@ -204,6 +207,7 @@ func (c *Collector) WatchStart(ip string) WatchStatus {
 
 	go s.spoofLoop(wctx)
 	go s.captureLoop(wctx)
+	go s.storeLoop(wctx)
 	go func() { // сам остановится по таймеру
 		select {
 		case <-wctx.Done():
@@ -237,6 +241,7 @@ func (c *Collector) WatchStop(ip string) WatchStatus {
 
 func (s *watchSession) stop() {
 	s.cancel()
+	s.flushToStore() // дописываем перехваченное в базу
 	s.restoreARP()
 	restoreForwarding(s.fwdPrev)
 	s.handle.Close()
@@ -417,6 +422,85 @@ func watchService(port int, proto string) string {
 		return "NTP"
 	}
 	return proto + " " + strconv.Itoa(port)
+}
+
+// storeLoop раз в полминуты пишет перехваченные адресаты в базу, чтобы их
+// можно было разобрать потом (вкладка «Анализ»), и обновляет опознавалку
+// устройства по доменам, к которым оно ходит.
+func (s *watchSession) storeLoop(ctx context.Context) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.flushToStore()
+		}
+	}
+}
+
+// flushToStore сохраняет текущие адресаты устройства и выведенную по ним
+// опознавалку. Данные живут столько же, сколько журнал (7 дней).
+func (s *watchSession) flushToStore() {
+	if watchStore == nil {
+		return
+	}
+	s.mu.Lock()
+	flows := make([]store.DevFlow, 0, len(s.dests))
+	var hosts []string
+	for _, d := range s.dests {
+		flows = append(flows, store.DevFlow{
+			Addr: d.Addr, Port: portOf(d), Proto: d.Service, Site: d.Host,
+			Rx: 0, Tx: d.Bytes, Packets: d.Packets, First: d.Last, Last: d.Last,
+		})
+		if d.Host != "" {
+			hosts = append(hosts, d.Host)
+		}
+	}
+	for _, n := range s.names {
+		if n != "" {
+			hosts = append(hosts, n)
+		}
+	}
+	s.mu.Unlock()
+	// SaveDevFlows накапливает счётчики, поэтому отдаём прирост с прошлого раза.
+	flows = s.delta(flows)
+	if err := watchStore.SaveDevFlows(s.mac, flows); err != nil {
+		return
+	}
+	if typ, os, brand, why := identifyFromHosts(hosts); typ != "" || os != "" || brand != "" {
+		watchStore.SaveDevID(s.mac, typ, os, brand, strings.Join(why, "|"), time.Now())
+	}
+}
+
+// delta возвращает прирост байт/пакетов по каждому адресату с прошлого flush,
+// чтобы в базе не было двойного счёта (SaveDevFlows накапливает).
+func (s *watchSession) delta(cur []store.DevFlow) []store.DevFlow {
+	if s.sent == nil {
+		s.sent = map[string][2]uint64{}
+	}
+	out := cur[:0]
+	for _, f := range cur {
+		prev := s.sent[f.Addr]
+		dtx, dpk := f.Tx-prev[0], f.Packets-prev[1]
+		s.sent[f.Addr] = [2]uint64{f.Tx, f.Packets}
+		if dtx == 0 && dpk == 0 {
+			continue
+		}
+		f.Tx, f.Packets = dtx, dpk
+		out = append(out, f)
+	}
+	return out
+}
+
+// portOf достаёт порт из сервиса, если он там есть (например "TCP 5228").
+func portOf(d *WatchDest) string {
+	parts := strings.Fields(d.Service)
+	if len(parts) == 2 {
+		return parts[1]
+	}
+	return ""
 }
 
 // ---------- переадресация пакетов, чтобы устройство не теряло связь ----------
