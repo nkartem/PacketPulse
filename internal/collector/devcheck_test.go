@@ -138,12 +138,26 @@ func TestPrinterIsNotProbed(t *testing.T) {
 }
 
 func TestQuickCheckKeepsEarlierFinds(t *testing.T) {
-	got := portList(false, &PortScan{Ports: []OpenPort{{Port: 45678}}})
-	if len(got) != len(knownPorts)+1 || !slices.Contains(got, 45678) {
+	got := portList(false, &PortScan{Ports: []OpenPort{{Port: 45678}}}, 44743, 0)
+	if len(got) != len(knownPorts)+2 || !slices.Contains(got, 44743) || !slices.Contains(got, 45678) {
 		t.Errorf("портов %d", len(got))
 	}
 	if n := len(portList(true, nil)); n != allPorts {
 		t.Errorf("полная проверка: %d портов", n)
+	}
+}
+
+func TestUPnPPort(t *testing.T) {
+	for loc, want := range map[string]int{
+		"http://192.168.1.1:44743/rootDesc.xml": 44743,
+		"http://192.168.1.2:80/":                0, // чужой адрес
+		"http://192.168.1.1/":                   0,
+		"http://192.168.1.1:99999/":             0,
+		"мусор":                                 0,
+	} {
+		if got := upnpPort("192.168.1.1", loc); got != want {
+			t.Errorf("%s: %d, нужно %d", loc, got, want)
+		}
 	}
 }
 

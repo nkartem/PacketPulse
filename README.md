@@ -60,7 +60,7 @@ While the watch is on, the device's destinations are **saved to the database** (
 
 The device window has a **"Ports and vulnerabilities"** block with three buttons:
 
-- **Check ports**: 84 well-known ports, a few seconds. For every open port it says what the service is, what it is for and whether keeping it open is dangerous.
+- **Check ports**: 84 well-known ports plus the port the device itself announced over UPnP, a few seconds. For every open port it says what the service is, what it is for and whether keeping it open is dangerous.
 - **Check all ports**: all 65535, up to 5–10 minutes. The check can be stopped. The regular check then keeps looking at the ports found this way.
 - **Check vulnerabilities**: the agent learns the apps and versions from the services' replies (SSH, web server, DNS, UPnP and others) and looks them up in the public [NVD](https://nvd.nist.gov/) database. If the device named its model, it searches by model too. Each entry shows the CVE number, severity score, description, and a mark if the vulnerability is already used in attacks (according to CISA).
 

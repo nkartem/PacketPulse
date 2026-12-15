@@ -204,8 +204,23 @@ func (c *Collector) runCheck(ctx context.Context, d Device, j *checkJob, ports, 
 	s, key := &c.checks, checkKey(d)
 	prev := c.checkStatus(key).DevCheck
 	cur := prev
+	model := ""
+	if d.FP != nil {
+		model = d.FP.Model
+	}
 	if ports {
-		res, err := scanDevicePorts(ctx, d.IP, full, d.FP != nil && d.FP.Type == "printer", prev.Ports, j.done)
+		// Паспорт обычно собирают при открытой странице, а проверка идёт и без неё.
+		// Из него нужны модель, порт UPnP и то, не принтер ли это.
+		printer, upnp := d.FP != nil && d.FP.Type == "printer", 0
+		c.FingerprintLAN([]Device{d})
+		if fp := fingerprintOf(d.MAC); fp != nil {
+			printer, upnp, model = printer || fp.Type == "printer", fp.upnpPort, fp.Model
+		}
+		list := portList(full, prev.Ports, upnp)
+		s.mu.Lock()
+		j.total = len(list)
+		s.mu.Unlock()
+		res, err := scanDevicePorts(ctx, d.IP, list, full, printer, j.done)
 		if err != nil {
 			return err
 		}
@@ -223,10 +238,6 @@ func (c *Collector) runCheck(ctx context.Context, d Device, j *checkJob, ports, 
 	j.done.Store(0)
 	st, event := s.st, s.event
 	s.mu.Unlock()
-	model := ""
-	if d.FP != nil {
-		model = d.FP.Model
-	}
 	res, err := checkVulns(ctx, nvd, st, cur.Ports.Ports, model, func(i, total int) {
 		s.mu.Lock()
 		j.total = total

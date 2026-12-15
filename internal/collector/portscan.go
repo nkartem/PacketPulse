@@ -59,7 +59,8 @@ const (
 
 // portList возвращает порты для проверки. В обычную проверку входят и те, что
 // нашла прошлая: иначе находки полной проверки пропадали бы на следующий день.
-func portList(full bool, prev *PortScan) []int {
+// extra: порты, о которых устройство сообщило само.
+func portList(full bool, prev *PortScan, extra ...int) []int {
 	if full {
 		res := make([]int, allPorts)
 		for i := range res {
@@ -74,6 +75,11 @@ func portList(full bool, prev *PortScan) []int {
 	if prev != nil {
 		for _, p := range prev.Ports {
 			set[p.Port] = true
+		}
+	}
+	for _, p := range extra {
+		if p > 0 {
+			set[p] = true
 		}
 	}
 	return slices.Sorted(maps.Keys(set))
@@ -132,8 +138,7 @@ func dialPort(ctx context.Context, ip string, port int, timeout time.Duration) e
 }
 
 // scanDevicePorts проверяет порты и узнаёт, что на открытых работает.
-func scanDevicePorts(ctx context.Context, ip string, full, printer bool, prev *PortScan, done *atomic.Int64) (*PortScan, error) {
-	ports := portList(full, prev)
+func scanDevicePorts(ctx context.Context, ip string, ports []int, full, printer bool, done *atomic.Int64) (*PortScan, error) {
 	workers, timeout := quickWorkers, quickTimeout
 	if full {
 		workers, timeout = fullWorkers, fullTimeout
