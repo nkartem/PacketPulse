@@ -28,6 +28,9 @@ func TestPortTextsAreTranslated(t *testing.T) {
 	for _, p := range knownPorts {
 		texts = append(texts, p.name, p.desc)
 	}
+	for _, s := range udpServices {
+		texts = append(texts, s.name, s.desc)
+	}
 	for _, s := range texts {
 		if strings.ContainsFunc(s, func(r rune) bool { return r >= 'А' && r <= 'я' }) && !strings.Contains(string(b), "\n  "+strconv.Quote(s)+": ") {
 			t.Errorf("нет перевода: %q", s)
@@ -138,7 +141,7 @@ func TestPrinterIsNotProbed(t *testing.T) {
 }
 
 func TestQuickCheckKeepsEarlierFinds(t *testing.T) {
-	got := portList(false, &PortScan{Ports: []OpenPort{{Port: 45678}}}, 44743, 0)
+	got := portList(false, &PortScan{Ports: []OpenPort{{Port: 45678}, {Port: 10001, Proto: "udp"}}}, 44743, 0)
 	if len(got) != len(knownPorts)+2 || !slices.Contains(got, 44743) || !slices.Contains(got, 45678) {
 		t.Errorf("портов %d", len(got))
 	}

@@ -42,8 +42,8 @@ function checkHTML(d, r) {
         <span class="muted small">${CHECK_PHASE[r.running] || ""}${r.total ? `: ${fmtNum(r.done)} из ${fmtNum(r.total)}` : "…"}</span>
         ${btn("stop", "Остановить", "Прервать проверку")}</div>`
     : `<div class="check-btns">
-        ${btn("ports", "Проверить порты", "Известные порты, несколько секунд")}
-        ${btn("full", "Проверить все порты", "Все 65535 портов, до нескольких минут")}
+        ${btn("ports", "Проверить порты", "Известные порты TCP и UDP, несколько секунд")}
+        ${btn("full", "Проверить все порты", "Все 65535 портов TCP и известные сервисы UDP, до 10 минут")}
         ${btn("vulns", "Проверить уязвимости", "Узнать версии программ и найти их в базе NVD")}</div>`;
   return `<div class="panel pass"><h3>Порты и уязвимости</h3>${head}
     ${r.error ? `<div class="banner inline err">${esc(r.error)}</div>` : ""}
@@ -52,7 +52,7 @@ function checkHTML(d, r) {
 
 function portsHTML(p) {
   if (!p) return `<div class="muted small">Порты ещё не проверяли.</div>`;
-  const when = `<span class="muted small">${p.full ? "Проверены все порты" : "Проверены известные порты"} (${fmtNum(p.checked)}), ${agoSpan(p.at)}</span>`;
+  const when = `<span class="muted small">${p.full ? "Проверены все порты TCP" : "Проверены известные порты TCP"} (${fmtNum(p.checked)}), ${agoSpan(p.at)}</span>${udpNote(p)}`;
   if (!p.ports.length) {
     return `<h4>Открытые порты</h4>${when}<div class="check-empty">${p.silent
       ? "Устройство не ответило ни на одном порту: оно спит или закрыто брандмауэром."
@@ -60,11 +60,20 @@ function portsHTML(p) {
   }
   return `<h4>Открытые порты: ${p.ports.length}</h4>${when}
     <div class="check-list">${p.ports.map((x) => `<div class="check-row">
-      <div class="check-key mono">${x.port}</div>
+      <div class="check-key mono">${x.port}<div class="muted small">${x.proto === "udp" ? "UDP" : "TCP"}</div></div>
       <div><div><b>${esc(x.name)}</b> ${RISK[x.risk] ? `<span class="tag ${RISK[x.risk][0]}">${RISK[x.risk][1]}</span>` : ""}</div>
         <div class="small">${esc(x.desc)}</div>
         ${x.banner || x.title ? `<div class="muted small">Ответ: <span class="mono" translate="no">${esc([x.title, x.banner].filter(Boolean).join(" · "))}</span></div>` : ""}</div>
     </div>`).join("")}</div>`;
+}
+
+// Молчащий порт UDP не называем закрытым: отличить одно от другого нельзя.
+function udpNote(p) {
+  const u = p.udp;
+  if (!u) return `<div class="muted small">Порты UDP ещё не проверяли: нажмите «Проверить порты».</div>`;
+  const open = p.ports.filter((x) => x.proto === "udp").length;
+  return `<div class="muted small">Известных сервисов UDP проверено: ${u.checked}. Ответили: ${open}, закрыты: ${u.closed}, молчат: ${u.silent.length}${u.silent.length
+    ? ` <span title="Порты: ${u.silent.join(", ")}">(это может быть и открытый порт, который не понял запрос)</span>` : ""}.</div>`;
 }
 
 function vulnsHTML(v) {

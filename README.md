@@ -60,8 +60,9 @@ While the watch is on, the device's destinations are **saved to the database** (
 
 The device window has a **"Ports and vulnerabilities"** block with three buttons:
 
-- **Check ports**: 84 well-known ports plus the port the device itself announced over UPnP, a few seconds. For every open port it says what the service is, what it is for and whether keeping it open is dangerous.
-- **Check all ports**: all 65535, up to 5–10 minutes. The check can be stopped. The regular check then keeps looking at the ports found this way.
+- **Check ports**: 84 well-known TCP ports plus the port the device itself announced over UPnP, a few seconds. For every open port it says what the service is, what it is for and whether keeping it open is dangerous.
+- **Check all ports**: all 65535 TCP ports and the same UDP services, up to 5–10 minutes. The check can be stopped. The regular check then keeps looking at the ports found this way.
+- **UDP**: both checks ask 18 well-known UDP services (DNS, NTP, SNMP, UPnP, mDNS, VPN and others), each with its own harmless request and no passwords. A UDP port that stays silent is not called closed: it may not have understood the request, or a firewall may block it. That is why the app does not go through all 65535 UDP ports: the result would not be reliable.
 - **Check vulnerabilities**: the agent learns the apps and versions from the services' replies (SSH, web server, DNS, UPnP and others) and looks them up in the public [NVD](https://nvd.nist.gov/) database. If the device named its model, it searches by model too. Each entry shows the CVE number, severity score, description, and a mark if the vulnerability is already used in attacks (according to CISA).
 
 **Automatically**, the agent does the same (well-known ports and vulnerabilities) once a day, one device at a time, even when the page is closed. The switch is above the device list. It is on in the network PacketPulse saw first and off in new networks until you turn it on: the agent does not touch other people's devices unasked. There are no automatic checks on networks larger than /24. A new dangerous vulnerability (score 9.0 or higher, or already used in attacks) triggers a notification.
@@ -308,6 +309,7 @@ internal/collector/     data collection
   lanstore.go           device memory, subnet sweep, neighbors' packets
   devcheck.go           device checks: by button and automatic
   portscan.go, ports.go port probing and the port reference
+  udpscan.go            asking well-known UDP services
   vulns.go              app recognition and NVD lookups
   ifacedetail*.go       what each network card is and who uses it
   firewall_darwin.go    macOS firewall, pf and listening ports

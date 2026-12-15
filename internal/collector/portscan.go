@@ -1,7 +1,6 @@
 package collector
 
 import (
-	"bufio"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -19,8 +18,6 @@ import (
 	"syscall"
 	"time"
 	"unicode"
-
-	"golang.org/x/net/dns/dnsmessage"
 )
 
 // Проверка портов одного устройства: какие открыты, что за сервис на них и
@@ -30,6 +27,7 @@ import (
 // OpenPort это открытый порт с описанием.
 type OpenPort struct {
 	Port     int       `json:"port"`
+	Proto    string    `json:"proto,omitempty"` // udp, пусто: TCP
 	Name     string    `json:"name"`
 	Desc     string    `json:"desc"`
 	Risk     string    `json:"risk,omitempty"`     // warn, bad
@@ -43,10 +41,11 @@ type OpenPort struct {
 // PortScan это результат проверки портов.
 type PortScan struct {
 	At      time.Time  `json:"at"`
-	Full    bool       `json:"full"`    // все 65535 портов
-	Checked int        `json:"checked"` // сколько портов проверили
-	Silent  bool       `json:"silent"`  // не ответил ни один порт, даже отказом
-	Ports   []OpenPort `json:"ports"`
+	Full    bool       `json:"full"`          // все 65535 портов TCP
+	Checked int        `json:"checked"`       // сколько портов TCP проверили
+	Silent  bool       `json:"silent"`        // не ответил ни один порт, даже отказом
+	Ports   []OpenPort `json:"ports"`         // TCP, затем UDP
+	UDP     *UDPScan   `json:"udp,omitempty"` // nil: результат старой версии, UDP не проверяли
 }
 
 const (
@@ -74,7 +73,9 @@ func portList(full bool, prev *PortScan, extra ...int) []int {
 	}
 	if prev != nil {
 		for _, p := range prev.Ports {
-			set[p.Port] = true
+			if p.Proto == "" {
+				set[p.Port] = true
+			}
 		}
 	}
 	for _, p := range extra {
@@ -160,6 +161,9 @@ func scanDevicePorts(ctx context.Context, ip string, ports []int, full, printer 
 		})
 	}
 	wg.Wait()
+	udp, sum := scanUDP(ctx, ip, udpServices, done)
+	res.Ports, res.UDP = append(res.Ports, udp...), sum
+	res.Silent = res.Silent && len(udp) == 0 && sum.Closed == 0
 	return res, ctx.Err()
 }
 
@@ -177,8 +181,7 @@ func identifyPort(ctx context.Context, ip string, port int, printer bool) OpenPo
 	case probe == probeNone:
 		return op
 	case port == 53:
-		text = dnsVersion(ctx, ip)
-		op.Banner = text
+		return op // версию DNS узнаём по UDP, см. udpServices
 	case probe == probeHTTP || probe == probeTLS:
 		text = op.askWeb(ctx, ip, probe == probeTLS)
 	default:
@@ -255,41 +258,6 @@ func (op *OpenPort) askWeb(ctx context.Context, ip string, useTLS bool) string {
 		return "HTTP" // ответил, но не представился
 	}
 	return text
-}
-
-// dnsVersion спрашивает у DNS-сервера его версию (version.bind).
-func dnsVersion(ctx context.Context, ip string) string {
-	name := dnsmessage.MustNewName("version.bind.")
-	msg := dnsmessage.Message{Header: dnsmessage.Header{ID: 0x5050, RecursionDesired: true},
-		Questions: []dnsmessage.Question{{Name: name, Type: dnsmessage.TypeTXT, Class: dnsmessage.ClassCHAOS}}}
-	q, err := msg.Pack()
-	if err != nil {
-		return ""
-	}
-	conn, err := (&net.Dialer{Timeout: quickTimeout}).DialContext(ctx, "udp", net.JoinHostPort(ip, "53"))
-	if err != nil {
-		return ""
-	}
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(1500 * time.Millisecond))
-	if _, err := conn.Write(q); err != nil {
-		return ""
-	}
-	buf := make([]byte, 1500)
-	n, err := bufio.NewReader(conn).Read(buf)
-	if err != nil {
-		return ""
-	}
-	var ans dnsmessage.Message
-	if ans.Unpack(buf[:n]) != nil || ans.ID != 0x5050 {
-		return ""
-	}
-	for _, a := range ans.Answers {
-		if t, ok := a.Body.(*dnsmessage.TXTResource); ok {
-			return cleanBanner(strings.Join(t.TXT, " "))
-		}
-	}
-	return ""
 }
 
 // cleanBanner оставляет одну короткую печатную строку.

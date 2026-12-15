@@ -178,7 +178,7 @@ func (c *Collector) startCheck(d Device, ports, full, vulns, auto bool) bool {
 		if full {
 			j.phase = checkFull
 		}
-		j.total = len(portList(full, s.results[key].Ports))
+		j.total = len(portList(full, s.results[key].Ports)) + len(udpServices)
 	}
 	s.jobs[key] = j
 	delete(s.errs, key)
@@ -218,7 +218,7 @@ func (c *Collector) runCheck(ctx context.Context, d Device, j *checkJob, ports, 
 		}
 		list := portList(full, prev.Ports, upnp)
 		s.mu.Lock()
-		j.total = len(list)
+		j.total = len(list) + len(udpServices)
 		s.mu.Unlock()
 		res, err := scanDevicePorts(ctx, d.IP, list, full, printer, j.done)
 		if err != nil {
