@@ -32,7 +32,7 @@ func readConnections(pid int) ([]Connection, error) {
 func readAllConnections() ([]Connection, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := run(ctx, "/usr/bin/nettop", "-L", "1", "-x", "-n", "-J", "interface,state,bytes_in,bytes_out")
+	out, err := run(ctx, "/usr/bin/nettop", "-L", "1", "-x", "-n", "-J", "interface,state,bytes_in,bytes_out,packets_in,packets_out")
 	if err != nil {
 		return nil, fmt.Errorf("nettop: %w", err)
 	}

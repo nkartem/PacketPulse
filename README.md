@@ -12,7 +12,8 @@ A web app that shows in the browser what is happening on your network. The tabs:
 - **Computer**:
   - the computer's **network cards**: name, MAC, IP addresses, MTU, state, download and upload speed, byte and packet counters, a 2-minute mini chart. Clicking a card explains what it is: physical or virtual, who created it and why, and which apps use it right now;
   - **which apps send and receive packets**: process, PID, download/upload speed, total bytes and packets, grouped by app (for example, every "Google Chrome Helper" is grouped under "Google Chrome");
-  - **where packets go**: clicking an app opens its window in a new tab with all its connections: server address and name (reverse DNS), port and service (HTTPS, QUIC, DNS…), internet or local network, which card, state, speed, bytes, packets and latency (RTT).
+  - **where packets go**: clicking an app opens its window in a new tab with all its connections: server address and name (reverse DNS), port and service (HTTPS, QUIC, DNS…), internet or local network, which card, state, speed, bytes, packets and latency (RTT);
+  - **camera, microphone and calls**: whether the camera and microphone are on and which app uses them, and the audio and video streams over the network (calls, AirPlay, RTP), see [Camera, microphone and calls](#camera-microphone-and-calls).
 - **History**: traffic for the last hour, day or week and the apps that used the most.
 - **Log**: every connection, including closed ones, with search by app, site or address.
 - **Connection**: latency and loss to the router and to the internet on a chart, and a verdict on where the problem is.
@@ -100,10 +101,27 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
   - a new device on the network. Devices are remembered separately for each network (by the router's MAC). On an unfamiliar network the agent silently remembers everyone for the first 10 minutes;
   - an unusually large upload: an app sent more than 100 MB to the internet in 10 minutes and at least 5 times more than is usual for it (based on 7 days of history). At most once every 6 hours per app;
   - the internet went down and came back: three failed checks in a row, which is about 20–30 seconds;
-  - a possible dangerous device vulnerability found by the automatic check.
+  - a possible dangerous device vulnerability found by the automatic check;
+  - the camera or microphone turned on, and a call or another audio/video stream started (see below).
 - **Site names** in connections and in the log are read from the start of the TLS connection (SNI) and from DNS answers. This needs `make agent-sudo`; without it only reverse DNS is available. Names appear for connections opened after the agent started. If an app encrypts DNS and SNI, there is no name.
 
 The database shows which sites your apps opened, so the file is readable only by you (mode 0600) and never goes into git. The log is kept for 7 days, history and events for 31 days. To erase everything, stop the agent and delete the `packetpulse.db*` files in `~/Library/Application Support/PacketPulse` (after `make install-agent-sudo` they are in `/Library/Application Support/PacketPulse`). Your custom device names are erased along with the history.
+
+### Camera, microphone and calls
+
+The agent notices audio and video in two independent ways. While something is on, a strip above the tabs shows it on every tab; details are at the top of the "Computer" tab.
+
+- **The Mac's own camera and microphone.** Every 2 seconds the agent asks macOS (CoreMediaIO and CoreAudio) whether the camera and microphone are working right now and which devices they are. This only reads their state: it does not need camera or microphone permission and does not record anything. Since macOS 14.2 the system also says which app is recording audio. macOS does not say which app turned the camera on, so the page shows the apps that are recording audio at the same moment and marks the name as a guess ("probably"). If no app is recording audio, it says that the OS does not report the app.
+- **Audio and video streams over the network** (calls, AirPlay, broadcasts). A call is a long, steady UDP stream: dozens of packets per second in both directions. The agent looks at every connection twice a second and calls it a stream when an app sends or receives at least 32 kbit/s and 15 packets per second for 6 seconds in a row. For each stream it shows the app, the peer, the direction, the speed and what it is:
+  - **Call**: Zoom ports (8801–8810), STUN/TURN and WebRTC (3478–3481, 5349, Google Meet 19302–19309), or a calling app (Zoom, FaceTime, Teams, Telegram, WhatsApp, Discord, Slack, Skype and others);
+  - **AirPlay**: ports 7000/7100 or the AirPlay system processes;
+  - **Broadcast**: RTSP (554, 8554) and RTMP (1935), the only ones counted over TCP;
+  - **Stream**: any other steady UDP stream, for example RTP on 5004/5005.
+  - **Audio or video** is guessed by the speed and packet size: voice is up to about 200 kbit/s in small packets, video is more.
+  - With `make agent-sudo` the agent also reads the packet headers and marks streams that really are RTP (RFC 3550) with "RTP ✓". Without `sudo` the guess is made by speed and ports only.
+  - Not counted as streams: DNS, NTP, mDNS, SSDP, QUIC on port 443 (that is ordinary websites and video sites), VPN tunnels (WireGuard, OpenVPN, IPsec, Tailscale and similar apps) and traffic inside the computer.
+
+The camera or microphone turning on and a new call are also sent as notifications (the bell and macOS). About the same call app, at most once every 10 minutes.
 
 ### Traffic analysis
 
@@ -292,6 +310,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 
 - `GET /api/snapshot`: the latest measurement, `interfaces[]`, `processes[]` and `network` (main interface and gateway).
 - `GET /api/wifi`: Wi-Fi details.
+- `GET /api/media`: the camera and microphone (on, since when, apps, devices) and the audio/video streams over the network.
 - `GET /api/history?range=hour|day|week`: traffic over time and apps by volume.
 - `GET /api/journal?q=chrome&before=123`: connection log, newest first.
 - `GET /api/events`, `POST /api/events/read`: notifications, mark them as read.
@@ -340,6 +359,8 @@ internal/collector/     data collection
   quality.go            pings to the router and the internet, the verdict
   names.go              custom device names
   monitor.go            background work: writing history and events
+  media.go              calls and streams over the network, camera and microphone events
+  sensors_darwin.go     camera and microphone on macOS (CoreMediaIO, CoreAudio)
   sampler.go            per-minute traffic and the log, from connection samples
   alerts.go             notification rules
   sites_darwin.go       site names from TLS (SNI) and DNS
@@ -353,6 +374,7 @@ web/                    pages (main and app window), embedded into the binary
   lan.js                live device list, packet feed, device window
   check.js              device ports and vulnerabilities
   history.js            history, log, notifications
+  media.js              camera, microphone and calls
   quality.js            connection quality
   i18n.js, i18n-en.js   language switch and the English dictionary
 scripts/agent-service.sh  autostart through launchd
@@ -371,6 +393,8 @@ The code is already split by OS. A new platform needs the `readProcessCounters` 
 
 - **Linux**: the agent can run directly in Docker with `network_mode: host` and `pid: host`, reading data from `/proc` or via eBPF.
 - **Windows**: the agent runs on the host, data via `GetExtendedTcpTable` and ETW.
+
+Stream detection over the network is shared code and works wherever connections are collected. The camera and microphone need one more function, `readSensors` (see `sensors_other.go`): on Linux the open `/dev/video*` files and `/proc/asound/*/pcm*c/sub*/status`, on Windows the `CapabilityAccessManager\ConsentStore` registry key.
 
 ## What goes out to the internet
 

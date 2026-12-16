@@ -27,6 +27,10 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 	exportRoutes(mux, st)
 	analysisRoutes(mux, c, st)
 	checkRoutes(mux, c)
+	// Камера, микрофон и аудио/видеопотоки по сети.
+	mux.HandleFunc("GET /api/media", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, c.Media())
+	})
 	mux.HandleFunc("GET /api/wifi", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.WiFi())
 	})

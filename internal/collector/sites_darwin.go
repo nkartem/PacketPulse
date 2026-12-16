@@ -66,6 +66,9 @@ func (c *capture) observe(iface string, k flowKey, out bool, pkt gopacket.Packet
 		if !out && k.rport == 53 {
 			c.learnDNS(pkt)
 		}
+		if u, ok := pkt.TransportLayer().(*layers.UDP); ok {
+			rtpSeen.see(k.lport, u.Payload, pkt.Metadata().Timestamp)
+		}
 		return
 	}
 	tcp, ok := pkt.TransportLayer().(*layers.TCP)

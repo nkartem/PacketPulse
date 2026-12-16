@@ -31,6 +31,8 @@ type Collector struct {
 	models  map[string]string // MAC -> модель, которую вписал пользователь
 
 	checks checkState // порты и уязвимости устройств
+
+	media mediaState // камера, микрофон и аудио/видеопотоки
 }
 
 func New(interval time.Duration) *Collector {

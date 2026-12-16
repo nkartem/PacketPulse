@@ -537,3 +537,30 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 #held { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 30; pointer-events: none; user-select: none;
   background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 18px; padding: 7px 16px; font-size: 13px; box-shadow: 0 8px 22px var(--shadow); white-space: nowrap; }
 @media (max-width: 700px) { .check-row { grid-template-columns: 66px minmax(0, 1fr); } }
+
+/* Камера, микрофон и звонки */
+.media-strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 24px 0; }
+.media-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 16px; cursor: pointer;
+  font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--border);
+}
+.media-chip .muted { font-size: 12px; font-variant-numeric: tabular-nums; }
+.media-chip.cam, .media-chip.mic { background: var(--warn-bg); border-color: var(--warn); color: var(--warn-ink); }
+.media-chip.net { border-color: color-mix(in srgb, var(--purple) 50%, transparent); }
+.media-chip.net .media-ico { color: var(--purple); }
+.media-ico { width: 16px; height: 16px; flex: none; }
+.media-chip.cam .media-ico, .media-chip.mic .media-ico { animation: media-blink 2s infinite; }
+@keyframes media-blink { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .media-chip .media-ico { animation: none; } }
+.media-panel { margin-top: 0; }
+.media-panel h4 { font-size: 13px; margin: 16px 0 8px; }
+.media-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.media-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); line-height: 1.6; }
+.media-row .media-ico { width: 20px; height: 20px; margin-top: 2px; color: var(--muted); }
+.media-row.on { border-color: var(--warn); }
+.media-row.on .media-ico { color: var(--warn); }
+.media-table td, .media-table th { cursor: default; }
+.media-note { margin-top: 10px; }
+.event-ico.e-camera, .event-ico.e-mic { color: var(--warn); }
+.event-ico.e-stream { color: var(--purple); }
+@media (max-width: 700px) { .media-strip { margin: 10px 14px 0; } }
