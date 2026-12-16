@@ -14,6 +14,7 @@ A web app that shows in the browser what is happening on your network. The tabs:
   - **which apps send and receive packets**: process, PID, download/upload speed, total bytes and packets, grouped by app (for example, every "Google Chrome Helper" is grouped under "Google Chrome");
   - **where packets go**: clicking an app opens its window in a new tab with all its connections: server address and name (reverse DNS), port and service (HTTPS, QUIC, DNS…), internet or local network, which card, state, speed, bytes, packets and latency (RTT);
   - **camera, microphone and calls**: whether the camera and microphone are on and which app uses them, and the audio and video streams over the network (calls, AirPlay, RTP), see [Camera, microphone and calls](#camera-microphone-and-calls).
+- **Cameras on the network**: devices that look like IP cameras are marked, with the reasons, see [Cameras on the network](#cameras-on-the-network).
 - **History**: traffic for the last hour, day or week and the apps that used the most.
 - **Log**: every connection, including closed ones, with search by app, site or address.
 - **Connection**: latency and loss to the router and to the internet on a chart, and a verdict on where the problem is.
@@ -56,6 +57,22 @@ While the map tab is open, the agent builds a "passport" for each device: it gen
 The device window has a **"Watch traffic"** button — a manual, clearly warned way to see where another device goes (the agent must run under `sudo`). Such traffic is normally invisible; on the button the Mac briefly becomes a **middleman** between the device and the router (ARP) and shows the destinations: IP, site names (SNI and DNS), services and volume. This is intrusive: the device may have brief connection drops, and it only works on your home network. ARP is restored on stop, the watch turns itself off after 10 minutes, and if the agent is stopped (Ctrl-C, terminal closed) ARP is restored on the termination signal.
 
 While the watch is on, the device's destinations are **saved to the database** (a table like the journal, the same 7 days), and from the domains it talks to the agent infers the **type, OS and brand** even for a device with a randomized MAC and no open ports: HeyTap/ColorOS → OPPO/Realme/OnePlus, Samsung, Xiaomi, Huawei, Apple domains, Google/Android services, Windows. This shows in the device passport with the reason.
+
+### Cameras on the network
+
+A device that can capture and serve video is marked **camera** on its card (**camera?** when the signs are weak), and the device window shows a "Looks like a camera" / "May be a camera" panel listing exactly why. The signs, each worth points:
+
+- open video ports: RTSP `554` and `8554`, Dahua `37777`, XMeye recorders `34567`; `2020` (ONVIF on TP-Link Tapo) counts only together with another sign;
+- a reply to the **ONVIF** search (WS-Discovery, one multicast `Probe` for `NetworkVideoTransmitter` per passport round, the same request any camera viewer sends), with the name and model the camera gives;
+- the UPnP device type (`DigitalSecurityCamera`, `NetworkVideo…`) and the UPnP `SERVER` line;
+- what the device's web page says about itself: the `Server` header, the `<title>` and where it redirects (`App-webs`, `DNVRS-Webs`, Hikvision's `/doc/page/login.asp`, Dahua, Reolink, Amcrest, Foscam…), from one `GET /` on port 80 or 8080 per passport round; routers, printers, computers and phones are not asked;
+- banners and titles found by the manual port check;
+- the MAC vendor, if it makes almost only cameras (Hikvision, Dahua, EZVIZ, Uniview, Axis, Hanwha, VIVOTEK, Reolink…);
+- the name or model (`IPC`, `NVR`, `DVR`, `…cam…`, `Tapo_C200`; Tapo plugs and bulbs are not cameras).
+
+Three points or more mean "looks like a camera" and, if the type was not known for sure, the device type becomes camera; two points mean "may be". A type you set by hand wins: if you say the device is not a camera, the mark goes away.
+
+The mark means the device **can** stream video, not that it is streaming now: other devices' cameras usually send video to their own recorder or to the cloud, past this Mac, so that cannot be seen from here. If this Mac itself is receiving a stream from the device right now, the panel says so. PacketPulse never tries passwords, never opens RTSP or the video and does not probe cameras more often than the rest of the passport (once every 10 minutes per device).
 
 ### Device ports and vulnerabilities
 
@@ -351,6 +368,7 @@ internal/collector/     data collection
   portscan.go, ports.go port probing and the port reference
   udpscan.go            asking well-known UDP services
   devabout.go           what the device says about itself: model, firmware, versions
+  camdetect.go          marking network cameras: ports, ONVIF, UPnP, web page, MAC
   vulns.go              app recognition and NVD lookups
   ifacedetail*.go       what each network card is and who uses it
   firewall_darwin.go    macOS firewall, pf and listening ports

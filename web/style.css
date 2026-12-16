@@ -564,3 +564,10 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .event-ico.e-camera, .event-ico.e-mic { color: var(--warn); }
 .event-ico.e-stream { color: var(--purple); }
 @media (max-width: 700px) { .media-strip { margin: 10px 14px 0; } }
+
+/* пометка «камера» */
+.cam-tag { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 8px; vertical-align: 2px; border: 1px dashed var(--warn); color: var(--warn); }
+.cam-tag.likely { border-style: solid; background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.cam-panel { margin-top: 14px; border-left: 3px solid var(--warn); }
+.cam-why { margin: 4px 0 10px; padding-left: 18px; }
+.cam-why li { margin: 2px 0; }

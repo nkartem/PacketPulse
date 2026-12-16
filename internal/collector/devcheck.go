@@ -330,6 +330,17 @@ func (c *Collector) deviceAbout(d Device) *DeviceAbout {
 	return s.results[checkKey(d)].About
 }
 
+// deviceCheck: сохранённые итоги проверки устройства, nil: ещё не проверяли.
+func (c *Collector) deviceCheck(d Device) *DevCheck {
+	s := &c.checks
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r, ok := s.results[checkKey(d)]; ok {
+		return &r
+	}
+	return nil
+}
+
 // checkBrief возвращает итог для карточки, nil: ещё не проверяли.
 func (c *Collector) checkBrief(d Device) *CheckBrief {
 	s := &c.checks

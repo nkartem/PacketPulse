@@ -118,7 +118,7 @@ function deviceCard(d) {
     <div role="button" class="device ${d.isRouter ? "is-router" : ""} ${d.isSelf ? "is-self" : ""} ${d.online ? "" : "offline"} ${hot ? "hot" : ""}" data-dev="${esc(d.ip)}" tabindex="0">
       <div class="dev-left">${deviceIcon(d)}<span class="status ${d.online ? "on" : ""}" title="${d.online ? "в сети" : "не в сети"}"></span></div>
       <div class="dev-text">
-        <div class="dev-name">${esc(devTitle(d))}${d.new ? ` <span class="new">новое</span>` : ""}</div>
+        <div class="dev-name">${esc(devTitle(d))}${d.new ? ` <span class="new">новое</span>` : ""}${camTag(d)}</div>
         <div class="mono">${esc(d.ip)}</div>
         <div class="muted small ell">${esc(d.isSelf ? d.hostname || "" : d.vendor && d.vendor !== devTitle(d) ? shortVendor(d.vendor) : d.randomMac ? "частный MAC" : d.mac || "")}</div>
         ${passLine(d)}
@@ -126,6 +126,34 @@ function deviceCard(d) {
         ${act}
       </div>
     </div>`;
+}
+
+// ---------- пометка «камера» ----------
+
+const CAM_LEVEL = { likely: "Похоже на камеру", possible: "Может быть камерой" };
+
+// camTag: метка на карточке. Подсказка при наведении: за что пометили.
+function camTag(d) {
+  const c = d.camera;
+  if (!c) return "";
+  return ` <span class="cam-tag ${c.level === "likely" ? "likely" : ""}" title="${esc(CAM_LEVEL[c.level] + ": " + (c.reasons || []).join("; "))}">${c.level === "likely" ? "камера" : "камера?"}</span>`;
+}
+
+// camStream: поток, который этот Mac прямо сейчас получает от устройства.
+function camStream(d) {
+  return (state.media?.streams || []).find((s) => s.remoteAddr === d.ip);
+}
+
+function cameraPanel(d) {
+  const c = d.camera;
+  if (!c || d.isSelf) return "";
+  const live = camStream(d);
+  return `<div class="panel cam-panel"><h3>${CAM_LEVEL[c.level] || CAM_LEVEL.possible}</h3>
+    <div class="label muted small">Почему так решили</div>
+    <ul class="cam-why">${(c.reasons || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+    ${live ? `<div class="banner inline">Сейчас этот Mac получает от него поток: ${esc(live.app || live.process || live.protocol)}.</div>` : ""}
+    <div class="muted small">Это значит только, что устройство умеет снимать и отдавать видео. Идёт ли поток прямо сейчас, отсюда не видно: камеры соседей обычно шлют видео на свой регистратор или в облако, мимо этого Mac. PacketPulse не подбирает пароли и не открывает видео, а смотрит только открытые порты и то, что устройство само сообщает соседям по сети.</div>
+  </div>`;
 }
 
 // Короткая строка паспорта на карточке: тип и ОС, если уже определили.
@@ -212,7 +240,7 @@ async function refreshDeviceModal() {
         ${kv([["Последний пакет от него", t.lastIn ? agoSpan(t.lastIn) : "—", true], ["Последний пакет ему", t.lastOut ? agoSpan(t.lastOut) : "—", true], ["Чаще всего", (t.top || []).join(", ")]])}`
       : `<div class="empty">${state.lan?.passive ? "Пакетов от этого устройства пока не было." : "Чтобы видеть пакеты устройства, запустите агента через sudo: <code>make agent-sudo</code>."}</div>`}
       </div>
-    </div>${passportPanel(d)}`);
+    </div>${cameraPanel(d)}${passportPanel(d)}`);
   renderCheck(d);
   renderWatch(d);
 
