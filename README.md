@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-> **Quick start:** `make up`, then `make agent-sudo`, then open http://localhost:8080. Details in [How to run it](#how-to-run-it).
+> **Quick start:** `make up` (`make start` next time), then `make agent-sudo`, then open http://localhost:8080. Details in [How to run it](#how-to-run-it).
 
 A web app that shows in the browser what is happening on your network. The tabs:
 
@@ -196,11 +196,13 @@ Open the Terminal and go to the project folder:
 cd ~/Documents/PacketPulse
 ```
 
-**Step 1. Web interface in Docker.** This builds the image (about a minute the first time) and starts it in the background:
+**Step 1. Web interface in Docker.** This builds the image from the current code (about a minute the first time) and starts it in the background:
 
 ```bash
 make up
 ```
+
+You need `make up` the first time and after code changes. After that nothing has to be rebuilt: the container runs with `restart: unless-stopped`, so it comes back by itself when Docker Desktop starts, unless you stopped it by hand. If you did, start the already built image without rebuilding: `make start`.
 
 **Step 2. Agent on the Mac.** There are two options, pick one:
 
@@ -238,18 +240,34 @@ runs as root, starts when the Mac boots, sees packets and site names. It asks fo
 
 If the agent crashes, it starts again by itself. To update it after code changes, run the same command again. `make agent-status` shows its state, `make uninstall-agent` removes autostart and keeps the history. Logs: `~/Library/Logs/PacketPulse.log` or `/Library/Logs/PacketPulse.log`. macOS may ask to give `packetpulse` access to the local network: allow it, otherwise it will not see any devices. launchd does not start the Wi-Fi helper: add `bin/PacketPulseWiFi.app` to Login Items if you need network names.
 
+### Docker commands
+
+| Command | What it does | When you need it |
+|---|---|---|
+| `make up` | builds the image from the code and starts the container | the first time and after code changes |
+| `make start` | starts the already built image, no rebuild | after `make stop`, `make down` or stopping it in Docker Desktop |
+| `make stop` | stops the container without removing it | to turn the page off for a while |
+| `make restart` | restarts the container | if the page hangs |
+| `make down` | stops and removes the container, the image stays | for a full cleanup |
+| `make logs` | shows the container log | when something fails |
+| `make status` | shows whether the container and the agent are running | to check |
+
+A container you stopped by hand (`make stop` or the "Stop" button in Docker Desktop) does not start by itself: run `make start`. If Docker Desktop should start when you log in, turn on **Settings → General → Start Docker Desktop when you sign in** in Docker Desktop.
+
+Docker only serves the page; the agent on the Mac collects the network data (step 2). You need both parts. `make agent-sudo` builds the agent from the code each time (this is fast) and runs while the Terminal is open. To avoid starting it every time, set up autostart (see above).
+
 ### How to stop
 
-1. In the Terminal window with the agent, press `Ctrl+C`.
+1. In the Terminal window with the agent, press `Ctrl+C` (or `make uninstall-agent` if autostart is set up).
 2. Stop the web interface:
 
    ```bash
-   make down
+   make stop
    ```
 
 ### Troubleshooting
 
-- **The page does not open:** Docker Desktop is not running or `make up` was not run. Check: `docker ps` should list the `packetpulse` container.
+- **The page does not open:** Docker Desktop is not running or the container is stopped. Run `make start` (`make up` the first time). Check: `make status` or `docker ps` should list the `packetpulse` container.
 - **The page says "no connection to the agent":** the agent is not running (step 2). Check: `curl http://127.0.0.1:9100/healthz` should answer `ok`.
 - **"address already in use":** the agent is already running in another window. Stop it there (`Ctrl+C`) or run `pkill -f "packetpulse -mode=agent"` (if the agent runs with sudo, `sudo pkill -f "packetpulse -mode=agent"`).
 - **Wi-Fi network names are hidden:** the Wi-Fi helper is not running or has no Location access. The Wi-Fi tab explains what to do.
