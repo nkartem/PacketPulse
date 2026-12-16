@@ -122,7 +122,18 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
   - the camera or microphone turned on, and a call or another audio/video stream started (see below).
 - **Site names** in connections and in the log are read from the start of the TLS connection (SNI) and from DNS answers. This needs `make agent-sudo`; without it only reverse DNS is available. Names appear for connections opened after the agent started. If an app encrypts DNS and SNI, there is no name.
 
-The database shows which sites your apps opened, so the file is readable only by you (mode 0600) and never goes into git. The log is kept for 7 days, history and events for 31 days. To erase everything, stop the agent and delete the `packetpulse.db*` files in `~/Library/Application Support/PacketPulse` (after `make install-agent-sudo` they are in `/Library/Application Support/PacketPulse`). Your custom device names are erased along with the history.
+The database shows which sites your apps opened, so the file is readable only by you (mode 0600) and never goes into git. The log is kept for 7 days, history and events for 31 days. To erase everything, stop the agent and delete the `packetpulse.db*` files in `~/Library/Application Support/PacketPulse` (after `make install-agent-sudo` they are in `/Library/Application Support/PacketPulse`). Your custom device names are erased along with the history. To delete only part of the data, use the Database management window (see below).
+
+### Database management (gear)
+
+The gear in the top right corner opens the settings menu with **Database management**:
+
+- **Where the database is.** The path to the file on this Mac. The SQLite database belongs to the agent, not to the Docker container: the container only serves the page and forwards requests to the agent. So `make down`, `make up` and rebuilding the image never touch the history; only cleaning it here or deleting the file removes it.
+- **Size**: total on disk, the file itself, the WAL journal (recent changes SQLite has not yet moved into the file) and free space left by deleted records.
+- **Size by table**: what each table stores, how many records and how much space it has, the period the data covers and how long the agent keeps it on its own.
+- **Structure**: each table's columns with types, primary keys and indexes.
+- **Cleanup**: tick the kinds of data (traffic, connection log, notifications, connection quality, device checks, vulnerability cache and so on) and the age: older than 1, 7 or 30 days, or all records. The window shows in advance how many records will go and roughly how much space it frees. Deleting needs a confirmation and cannot be undone. Cleanup never touches your device names, types and models, the list of known devices or the automatic check settings.
+- **Compacting (VACUUM).** After deleting, SQLite only marks the space as free. The "compact the file after deleting" box or the "Compact now" button rewrites the file without the free space, so it gets smaller. While it runs, the agent holds history writes for a couple of seconds.
 
 ### Camera, microphone and calls
 
@@ -331,6 +342,10 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/history?range=hour|day|week`: traffic over time and apps by volume.
 - `GET /api/journal?q=chrome&before=123`: connection log, newest first.
 - `GET /api/events`, `POST /api/events/read`: notifications, mark them as read.
+- `GET /api/db`: where the database is, its size, tables, columns and indexes.
+- `GET /api/db/clean?tables=conns,traffic&days=7`: how many records and how much space a cleanup would remove (deletes nothing). `days=0`: all records.
+- `POST /api/db/clean` with JSON `{"tables":["conns"],"days":7,"vacuum":true,"confirm":true}`: delete the records and, with `vacuum`, compact the file. Without `"confirm":true` the request is refused.
+- `POST /api/db/vacuum` with JSON `{}`: compact the file without deleting anything.
 - `GET /api/quality?range=hour|day|week`: latency and loss to the router and the internet, and the verdict.
 - `GET /api/export/history.csv?range=…`, `GET /api/export/journal.csv?q=…`: CSV tables.
 - `GET /api/export/packets?proto=…&laddr=…&lport=…&raddr=…&rport=…`: pcap of one connection; without parameters, a pcapng with all packets.
@@ -384,10 +399,12 @@ internal/collector/     data collection
   sites_darwin.go       site names from TLS (SNI) and DNS
   *_other.go            stubs for Linux and Windows
 internal/store/         SQLite database
+  admin.go              database size, structure and cleanup (Database management window)
 internal/server/        HTTP: API, proxy, serving the page, host and token checks (guard.go)
 web/                    pages (main and app window), embedded into the binary
   scheme.js             network map, speed chart, most active apps
   search.js             quick search and keys
+  db.js                 gear menu and the Database management window
   theme.js              light and dark theme
   lan.js                live device list, packet feed, device window
   check.js              device ports and vulnerabilities

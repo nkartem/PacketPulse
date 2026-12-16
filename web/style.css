@@ -571,3 +571,24 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .cam-panel { margin-top: 14px; border-left: 3px solid var(--warn); }
 .cam-why { margin: 4px 0 10px; padding-left: 18px; }
 .cam-why li { margin: 2px 0; }
+
+/* ---------- шестерёнка и «Управление БД» ---------- */
+.gear-wrap { position: relative; }
+.gear-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; min-width: 200px; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px var(--shadow); }
+.gear-menu button { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.gear-menu button:hover, .gear-menu button:focus-visible { background: var(--panel-2); outline: none; }
+.db-where h3 { margin-top: 0; }
+.db-path { margin: 6px 0; word-break: break-all; color: var(--text); }
+.db-where code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
+.db-stats { margin-top: 12px; }
+.db-tables td, .db-cols td { vertical-align: top; }
+.db-structure details { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; background: var(--panel); }
+.db-structure summary { cursor: pointer; }
+.db-structure table { margin: 8px 0 4px; }
+.db-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 16px; margin: 10px 0; }
+.db-kinds .toggle { display: block; color: var(--text); }
+.db-opts { margin: 6px 0 10px; }
+.db-opts select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font: inherit; }
+.db-plan { margin: 6px 0 10px; }
+.db-clean .bad { color: var(--bad); }
+.good-note { color: var(--rx); }

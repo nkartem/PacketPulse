@@ -283,3 +283,71 @@ func TestDeviceCheckIsGuarded(t *testing.T) {
 		}
 	}
 }
+
+func TestDatabaseAPI(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "pp.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	old := time.Now().Add(-30 * 24 * time.Hour)
+	st.AddEvent(store.Event{Time: old, Kind: "device", Title: "t"})
+	st.AddEvent(store.Event{Time: time.Now(), Kind: "device", Title: "t"})
+	h := NewAgent(collector.New(time.Minute), st, static, "")
+	call := func(method, path, ctype, body string, v any) int {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Host = "localhost"
+		if ctype != "" {
+			r.Header.Set("Content-Type", ctype)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if v != nil {
+			json.Unmarshal(w.Body.Bytes(), v)
+		}
+		return w.Code
+	}
+
+	var info store.DBInfo
+	if code := call("GET", "/api/db", "", "", &info); code != 200 || info.Path == "" || len(info.Tables) == 0 {
+		t.Errorf("сведения о базе: %d %+v", code, info)
+	}
+	var plan store.CleanPlan
+	if code := call("GET", "/api/db/clean?tables=events&days=7", "", "", &plan); code != 200 || plan.Rows != 1 {
+		t.Errorf("план очистки: %d %+v", code, plan)
+	}
+	for name, c := range map[string]struct{ path, ctype, body string }{
+		"неизвестная таблица":   {"/api/db/clean?tables=names&days=7", "", ""},
+		"отрицательный срок":    {"/api/db/clean?tables=events&days=-1", "", ""},
+		"без подтверждения":     {"/api/db/clean", "application/json", `{"tables":["events"],"days":7}`},
+		"не JSON":               {"/api/db/clean", "text/plain", `{"tables":["events"],"days":7,"confirm":true}`},
+		"сжатие без JSON":       {"/api/db/vacuum", "application/x-www-form-urlencoded", ""},
+		"чистить чужую таблицу": {"/api/db/clean", "application/json", `{"tables":["names"],"days":0,"confirm":true}`},
+	} {
+		method := "POST"
+		if c.ctype == "" {
+			method = "GET"
+		}
+		if code := call(method, c.path, c.ctype, c.body, nil); code != http.StatusBadRequest {
+			t.Errorf("%s: код %d, нужен 400", name, code)
+		}
+	}
+	var res store.CleanResult
+	if code := call("POST", "/api/db/clean", "application/json", `{"tables":["events"],"days":7,"vacuum":true,"confirm":true}`, &res); code != 200 || res.Rows != 1 || !res.Vacuumed {
+		t.Errorf("очистка: %d %+v", code, res)
+	}
+	var ev struct{ Events []store.Event }
+	if call("GET", "/api/events", "", "", &ev); len(ev.Events) != 1 {
+		t.Errorf("свежее уведомление должно остаться: %+v", ev)
+	}
+	if code := call("POST", "/api/db/vacuum", "application/json", "{}", nil); code != 200 {
+		t.Errorf("сжатие: %d", code)
+	}
+}
+
+func TestDatabaseAPIWithoutDatabase(t *testing.T) {
+	h := newAgent(t, "")
+	if w := get(h, "/api/db", "localhost", nil); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("/api/db без базы: %d", w.Code)
+	}
+}
