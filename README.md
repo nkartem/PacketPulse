@@ -17,6 +17,7 @@ A web app that shows in the browser what is happening on your network. The tabs:
 - **Cameras on the network**: devices that look like IP cameras are marked, with the reasons, see [Cameras on the network](#cameras-on-the-network).
 - **History**: traffic for the last hour, day or week and the apps that used the most.
 - **Log**: every connection, including closed ones, with search by app, site or address.
+- **Packets**: a Wireshark-style packet analyzer: capture on chosen network cards with a BPF filter, a colored packet list, a protocol tree, hex, display filters, Follow Stream, statistics, opening and saving `.pcap`/`.pcapng`, see [Packets tab](#packets-tab-like-wireshark).
 - **Connection**: latency and loss to the router and to the internet on a chart, and a verdict on where the problem is.
 
 The bell in the header shows notifications: a new device on the network, an unusually large upload, the internet going down, a dangerous device vulnerability.
@@ -27,7 +28,7 @@ Data refreshes every 2 seconds (Wi-Fi every 5–8 seconds). The interface langua
 
 Handy things:
 
-- **⌘K** (or `/`) opens quick search across apps, devices, network cards and tabs; the digits **1–7** switch tabs, **Esc** closes windows.
+- **⌘K** (or `/`) opens quick search across apps, devices, network cards and tabs; the digits **1–9** switch tabs, **Esc** closes windows.
 - The button with a circle, sun or moon changes the theme: same as system, light, dark.
 - The "Computer" tab shows only the cards that carry traffic. The "show unused" checkbox reveals the rest.
 - The page adapts to a narrow window and to a phone.
@@ -181,6 +182,28 @@ make agent-sudo
 ```
 
 The agent still listens only on `127.0.0.1`. It picks up new network cards (for example, a VPN) within 10 seconds. Packets are visible from the moment the agent starts: the last 200 packets of each connection are kept in memory (up to 400 connections), and nothing is written to disk. HTTPS and QUIC contents are encrypted, so you see headers, sizes and the site name, but not the data itself.
+
+### Packets tab (like Wireshark)
+
+A separate packet analyzer. It does not get in the way of the other tabs: it has its own capture and its own memory.
+
+- **Capture.** Pick network cards in the "Cards" list, optionally type a **capture filter** in BPF/tcpdump syntax (`port 53`, `host 192.168.1.1 and tcp`) and press "Start capture". The filter field turns green or red as you type. The "all packets on the network" box turns on promiscuous mode. The "show the app" box turns on macOS PKTAP (like `tcpdump -k`): every packet gets an "App" column with the process name and PID. Needs `make agent-sudo`.
+- **Packet list** with number, time since start, addresses, protocol, length and info, like in Wireshark. Rows are colored by protocol: DNS, HTTP, TLS/QUIC, ARP, ICMP, start and end of a TCP connection; damaged packets and resets (RST) are red. The list copes with hundreds of thousands of packets: only visible rows are drawn. The ↑ ↓ arrows move between packets.
+- **Protocol tree**: frame, Ethernet/VLAN, Loopback, ARP, IPv4, IPv6 with extension headers, ICMP, ICMPv6, IGMP, TCP with flags and options, UDP, DNS/mDNS/LLMNR, HTTP and SSDP, TLS (records, Client/Server Hello, SNI, ALPN, versions), DHCP, NTP, QUIC (headers), PKTAP. Next to it, **hex and ASCII**: the selected field is highlighted in the bytes, and clicking a byte selects its field.
+- **Display filter** in Wireshark syntax: `ip.addr == 192.168.1.10 && tcp.port == 443`, `dns || arp`, `!(mdns || ssdp)`, `http.host contains "example"`, `tls.handshake.extensions_server_name matches "(?i)google"`, `tcp.port in {80 443}`, `ip.src == 10.0.0.0/8`, `frame contains 16:03:01`. The field suggests field names and shows errors right away. The field selected in the tree has "Filter", "…and", "…or" and "Hide these" buttons. The "Examples" button offers ready-made filters.
+- **Follow Stream**: a double click on a packet or the "TCP/UDP stream" button puts the whole conversation of a connection together in the right order, without repeats, marking missing bytes. Shown as text or hex, both sides or one.
+- **Statistics** (respecting the filter): protocol hierarchy, IP/TCP/UDP conversations, IP/TCP/UDP endpoints and a packets-over-time graph. Clicking a row sets a filter for that conversation or endpoint.
+- **Files**: "Open file" reads `.pcap` and `.pcapng` (for example from Wireshark or tcpdump, up to 200 MB), "⤓ .pcapng" saves the packets visible with the current filter. "From agent memory" shows packets the agent has already captured for the other tabs (the first 4096 bytes of each).
+
+Packets live only in the agent's memory: up to 300,000 packets or 256 MB. When space runs out, capture stops and the page offers to save the packets or clear the list. Linux and Windows have no live capture yet, but files open and are decoded.
+
+The dissector is written for damaged and deliberately crafted packets and files (Wireshark fixes bugs like that in every release): every read checks bounds, every loop has a limit, compressed DNS names cannot loop, lengths in files are checked before memory is allocated, and regular expressions in filters run in linear time. If decoding still trips, the packet is marked "[malformed packet]" and the agent keeps running. The dissector, filters and file reading are covered by fuzz tests:
+
+```bash
+go test -fuzz=FuzzDissect ./internal/wire
+go test -fuzz=FuzzReadCapture ./internal/wire
+go test -fuzz=FuzzFilter ./internal/wire
+```
 
 ## How it works
 
@@ -361,6 +384,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/lan/packets?ip=192.168.1.5`: recent packets between the Mac and a device (without `ip`: the whole network feed; needs `sudo`).
 - `POST /api/lan/scan`: search the subnet for devices right now.
 - `GET /api/iface?name=en0`: what a network card is and who uses it.
+- Packets tab: `GET /api/wire/status`, `GET /api/wire/ifaces`, `GET /api/wire/fields` (fields for the filter), `GET /api/wire/bpf?expr=` and `GET /api/wire/filter?expr=` (check filters), `GET /api/wire/list?filter=&from=&count=` (list rows, `from=-1`: the last ones), `GET /api/wire/packet?no=` (tree and bytes), `GET /api/wire/follow?no=`, `GET /api/wire/stats?kind=protocols|conv-ip|conv-tcp|conv-udp|end-ip|end-tcp|end-udp|io&filter=`, `GET /api/wire/save?filter=` (pcapng). Actions: `POST /api/wire/start` with JSON `{"ifaces":["en0"],"filter":"port 53","promisc":false,"pktap":true}`, `POST /api/wire/stop`, `POST /api/wire/clear`, `POST /api/wire/memory` with JSON `{}`, `POST /api/wire/open?name=file.pcapng` with the file as the body and `Content-Type: application/octet-stream`.
 - `GET /api/packets?proto=tcp4&laddr=…&lport=…&raddr=…&rport=…&dir=in|out`: captured packets of a connection.
 
 The agent writes its texts in Russian; in English mode the page translates them with the dictionary in `web/i18n-en.js`.
@@ -398,6 +422,14 @@ internal/collector/     data collection
   alerts.go             notification rules
   sites_darwin.go       site names from TLS (SNI) and DNS
   *_other.go            stubs for Linux and Windows
+internal/wire/          Packets tab: protocol decoding, filters, streams, statistics, .pcap/.pcapng
+  dissect*.go           protocol dissectors (field tree and the bytes of every field)
+  filter.go, fields.go  Wireshark-syntax display filter and the field list
+  session.go            packets in memory, stream numbers, filter cache
+  follow.go, stats.go   Follow Stream and statistics
+  pcapfile.go           reading .pcap/.pcapng and writing .pcapng
+  live_darwin.go        live capture (libpcap, BPF, PKTAP)
+  *_test.go             tests, fuzz tests and the English translation check
 internal/store/         SQLite database
   admin.go              database size, structure and cleanup (Database management window)
 internal/server/        HTTP: API, proxy, serving the page, host and token checks (guard.go)
@@ -411,6 +443,7 @@ web/                    pages (main and app window), embedded into the binary
   history.js            history, log, notifications
   media.js              camera, microphone and calls
   quality.js            connection quality
+  wire.js               Packets tab
   i18n.js, i18n-en.js   language switch and the English dictionary
 scripts/agent-service.sh  autostart through launchd
 helper/wifi/            PacketPulse Wi-Fi helper (Swift): Wi-Fi network names

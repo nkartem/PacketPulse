@@ -18,6 +18,7 @@ Where things are:
 - `internal/collector/`: data collection. macOS code is in `*_darwin.go`, stubs are in `*_other.go`. It runs system tools (`nettop`, `arp`, `ping`…) and libpcap.
 - `internal/store/`: SQLite (traffic, connections, devices, events, quality, device names). The database file lives on the host next to the agent, never in the container. `admin.go` backs the gear menu's Database management window; a new time-based table goes into its `kinds` list (cleanup and retention) and every table needs a title in `tableTitles`.
 - `internal/server/`: HTTP API, proxy, export. `guard.go` checks the Host header and the token.
+- `internal/wire/`: the Packets tab (Wireshark-like): pure-Go dissector, display filter, sessions, Follow Stream, statistics, pcap/pcapng. It works on any OS; only `live_darwin.go` needs libpcap. Every read is bounds-checked and every loop has a limit; keep it that way and keep the fuzz tests passing. New dissector text needs EN entries too: `i18n_test.go` checks this.
 - `web/`: plain JavaScript and CSS, no framework and no build step, embedded into the binary by `embed.go`. `index.html` is the main page, `process.html` is the window of one app.
 - `helper/wifi/`: Swift helper that reads Wi-Fi names (needs Location access).
 - `scripts/agent-service.sh`: launchd autostart.

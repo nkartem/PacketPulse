@@ -5,6 +5,8 @@ package collector
 import (
 	"io"
 	"time"
+
+	"github.com/nkartem/PacketPulse/internal/wire"
 )
 
 const packetsSupported = false
@@ -23,3 +25,5 @@ func ExportPackets(w io.Writer, q *PacketQuery) error { return ErrNoCapture }
 func siteName(proto, laddr, lport, raddr, rport string) (string, string) { return "", "" }
 
 func takeFinishedFlows(now time.Time) []shortFlow { return nil }
+
+func RawFrames() ([]*wire.Frame, error) { return nil, ErrNoCapture }

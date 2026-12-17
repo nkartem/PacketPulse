@@ -14,6 +14,7 @@ import (
 
 	"github.com/nkartem/PacketPulse/internal/collector"
 	"github.com/nkartem/PacketPulse/internal/store"
+	"github.com/nkartem/PacketPulse/internal/wire"
 )
 
 // NewAgent собирает HTTP-обработчик агента: API с данными и веб-интерфейс.
@@ -28,6 +29,7 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 	analysisRoutes(mux, c, st)
 	checkRoutes(mux, c)
 	dbRoutes(mux, st)
+	wireRoutes(mux, wire.Default)
 	// Камера, микрофон и аудио/видеопотоки по сети.
 	mux.HandleFunc("GET /api/media", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.Media())
