@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,6 +43,12 @@ type Fingerprint struct {
 	Why        []string   `json:"why,omitempty"`        // по каким признакам определили тип/ОС
 
 	upnpPort int
+
+	// для пометки «камера» (camdetect.go)
+	upnpServer, upnpType string
+	web                  []string // Server, <title> и перенаправление главной страницы
+	onvif                string   // как камера назвалась в ответе ONVIF
+	onvifSeen            bool
 }
 
 // Порты, которые опрашиваем, и как назвать сервис и что он подсказывает.
@@ -61,6 +68,7 @@ var probePorts = map[int]portInfo{
 	515:   {"Печать (LPD)", "printer", ""},
 	548:   {"Файлы Apple (AFP)", "nas", "macOS"},
 	554:   {"Видеопоток (RTSP)", "camera", ""},
+	2020:  {"ONVIF (камеры Tapo)", "", ""},
 	631:   {"Печать (IPP)", "printer", ""},
 	1400:  {"Sonos", "speaker", ""},
 	3389:  {"Удалённый рабочий стол (RDP)", "computer", "Windows"},
@@ -72,8 +80,11 @@ var probePorts = map[int]portInfo{
 	8009:  {"Chromecast", "tv", "Android"},
 	8060:  {"Roku", "tv", ""},
 	8080:  {"Веб (альт.)", "", ""},
+	8554:  {"Видеопоток (RTSP)", "camera", ""},
 	9100:  {"Печать (RAW)", "printer", ""},
 	32400: {"Plex", "nas", ""},
+	34567: {"Видеорегистратор (XMeye)", "camera", ""},
+	37777: {"Камера Dahua", "camera", ""},
 	62078: {"Синхронизация Apple (iOS)", "phone", "iOS"},
 }
 
@@ -142,7 +153,11 @@ func (c *Collector) FingerprintLAN(devices []Device) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	ssdp := ssdpSweep(ctx) // один общий опрос UPnP на всю сеть
+	// один общий опрос UPnP и один поиск ONVIF-камер на всю сеть, параллельно
+	onvifCh := make(chan map[string]string, 1)
+	go func() { onvifCh <- onvifSweep(ctx) }()
+	ssdp := ssdpSweep(ctx)
+	onvif := <-onvifCh
 
 	sem := make(chan struct{}, 8) // не больше 8 устройств разом
 	var wg sync.WaitGroup
@@ -153,6 +168,9 @@ func (c *Collector) FingerprintLAN(devices []Device) {
 			defer wg.Done()
 			defer func() { <-sem }()
 			fp := probeOne(ctx, d, ssdp[d.IP])
+			if desc, ok := onvif[d.IP]; ok {
+				fp.onvif, fp.onvifSeen = desc, true
+			}
 			t := time.Now()
 			fp.Probed = &t
 			fpCache.mu.Lock()
@@ -194,8 +212,19 @@ func probeOne(ctx context.Context, d Device, up ssdpDev) Fingerprint {
 	}
 	sort.Strings(fp.Names)
 	fp.Model, fp.upnpPort = up.model, up.port
+	fp.upnpServer, fp.upnpType = up.server, up.devType
 
 	inferDevice(&fp, d, open, nb, up)
+	// Что о себе говорит веб-страница: так узнаются камеры без RTSP наружу.
+	// Роутеры, принтеры, компьютеры и телефоны не спрашиваем: они уже узнаны.
+	if !slices.Contains([]string{"router", "printer", "computer", "phone"}, fp.Type) {
+		for _, p := range []int{80, 8080} {
+			if slices.Contains(open, p) {
+				fp.web = webIdent(ctx, d.IP, p)
+				break
+			}
+		}
+	}
 	fp.TypeLabel = typeLabels[fp.Type]
 	return fp
 }
@@ -224,7 +253,7 @@ func inferDevice(fp *Fingerprint, d Device, open []int, netbios string, up ssdpD
 		setType("router", "это шлюз в интернет")
 	}
 	// Явные порты-подсказки, от самых характерных к общим.
-	for _, p := range []int{62078, 9100, 631, 515, 554, 8009, 8008, 8060, 1400, 7000, 32400, 548, 445, 3389} {
+	for _, p := range []int{62078, 9100, 631, 515, 554, 8554, 37777, 34567, 8009, 8008, 8060, 1400, 7000, 32400, 548, 445, 3389} {
 		if openSet[p] {
 			pi := probePorts[p]
 			if pi.typ != "" {

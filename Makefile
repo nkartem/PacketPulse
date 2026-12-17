@@ -1,4 +1,4 @@
-.PHONY: token agent agent-sudo build test up down wifi-helper helper-start migrate install-agent install-agent-sudo uninstall-agent agent-status
+.PHONY: token agent agent-sudo build test up start stop restart logs status down wifi-helper helper-start migrate install-agent install-agent-sudo uninstall-agent agent-status
 
 # Общий секрет агента и Docker. Создаётся один раз, лежит в .env (не в git).
 token:
@@ -40,10 +40,30 @@ build:
 test:
 	go test ./...
 
-# Поднять веб-интерфейс в Docker
+# Собрать образ из текущего кода и поднять веб-интерфейс в Docker.
+# Нужно в первый раз и после изменений в коде.
 up: token
 	docker compose up -d --build
 
+# Запустить уже собранный образ без пересборки (быстро).
+start: token
+	docker compose up -d --no-build
+
+# Остановить контейнер, не удаляя его. Запустить снова: make start
+stop:
+	docker compose stop
+
+restart:
+	docker compose restart
+
+logs:
+	docker compose logs -f --tail=100
+
+status:
+	@docker compose ps
+	@curl -fsS -m 2 http://127.0.0.1:9100/healthz >/dev/null 2>&1 && echo "agent: ok" || echo "agent: not running"
+
+# Остановить и удалить контейнер (образ остаётся, make start его поднимет).
 down:
 	docker compose down
 

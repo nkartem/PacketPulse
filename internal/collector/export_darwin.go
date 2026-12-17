@@ -13,6 +13,8 @@ import (
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 	"github.com/gopacket/gopacket/pcapgo"
+
+	"github.com/nkartem/PacketPulse/internal/wire"
 )
 
 // Сырые пакеты для файла .pcap. Лежат только в памяти, старые вытесняются.
@@ -158,4 +160,26 @@ func ExportPackets(w io.Writer, q *PacketQuery) error {
 		return ErrNoCapture
 	}
 	return cap0.export(w, q)
+}
+
+// RawFrames отдаёт копию пакетов, которые агент уже держит в памяти, для
+// вкладки «Пакеты». Байты общие: кольцо их не меняет, а только забывает.
+func RawFrames() ([]*wire.Frame, error) {
+	if !captureEnabled() {
+		return nil, ErrNoCapture
+	}
+	c := cap0
+	c.mu.Lock()
+	var out []*wire.Frame
+	for _, r := range []*rawRing{&c.raw, &c.rawLo} {
+		for _, p := range r.pkts {
+			out = append(out, &wire.Frame{Time: p.ci.Timestamp, Iface: p.iface, Link: wire.NormalizeLink(int(p.link)), OrigLen: p.ci.Length, Data: p.data})
+		}
+	}
+	c.mu.Unlock()
+	if len(out) == 0 {
+		return nil, ErrNoPackets
+	}
+	slices.SortStableFunc(out, func(a, b *wire.Frame) int { return a.Time.Compare(b.Time) })
+	return out, nil
 }

@@ -3,6 +3,7 @@ module github.com/nkartem/PacketPulse
 go 1.26.0
 
 require (
+	github.com/ebitengine/purego v0.11.3
 	github.com/gopacket/gopacket v1.8.1
 	github.com/shirou/gopsutil/v4 v4.26.11
 	golang.org/x/net v0.63.0
@@ -11,7 +12,6 @@ require (
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/go-ole/go-ole v1.2.6 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

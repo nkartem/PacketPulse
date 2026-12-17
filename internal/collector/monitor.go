@@ -59,6 +59,15 @@ func (m *Monitor) Run(ctx context.Context) {
 		wg.Go(func() { m.watchLAN(ctx) })
 	}
 	wg.Go(func() { m.watchQuality(ctx) })
+	if sensorsSupported {
+		wg.Go(func() {
+			every(ctx, sensorEvery, func() {
+				for _, e := range m.c.observeSensors(time.Now(), readSensors()) {
+					m.emit(&e)
+				}
+			})
+		})
+	}
 	wg.Go(func() {
 		every(ctx, time.Hour, func() { logErr("очистка истории", m.st.Prune(time.Now())) })
 	})
@@ -123,6 +132,9 @@ func (m *Monitor) sample(ctx context.Context) {
 		now := time.Now()
 		if err == nil {
 			s.add(now, conns)
+			for _, e := range m.c.observeStreams(now, conns) {
+				m.emit(&e)
+			}
 			lastErr = ""
 		} else if err.Error() != lastErr { // одну и ту же ошибку пишем один раз
 			lastErr = err.Error()

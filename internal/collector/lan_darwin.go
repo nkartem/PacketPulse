@@ -112,6 +112,7 @@ func (c *Collector) LAN() LANInfo {
 			applyManualType(d, t) // тип, заданный вручную, важнее автоопределённого
 		}
 		d.Check = c.checkBrief(*d)
+		applyCamera(d, c.deviceCheck(*d)) // похоже ли на камеру и почему
 		if d.Online {
 			info.Online++
 		}

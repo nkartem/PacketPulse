@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-> **Quick start:** `make up`, then `make agent-sudo`, then open http://localhost:8080. Details in [How to run it](#how-to-run-it).
+> **Quick start:** `make up` (`make start` next time), then `make agent-sudo`, then open http://localhost:8080. Details in [How to run it](#how-to-run-it).
 
 A web app that shows in the browser what is happening on your network. The tabs:
 
@@ -12,9 +12,12 @@ A web app that shows in the browser what is happening on your network. The tabs:
 - **Computer**:
   - the computer's **network cards**: name, MAC, IP addresses, MTU, state, download and upload speed, byte and packet counters, a 2-minute mini chart. Clicking a card explains what it is: physical or virtual, who created it and why, and which apps use it right now;
   - **which apps send and receive packets**: process, PID, download/upload speed, total bytes and packets, grouped by app (for example, every "Google Chrome Helper" is grouped under "Google Chrome");
-  - **where packets go**: clicking an app opens its window in a new tab with all its connections: server address and name (reverse DNS), port and service (HTTPS, QUIC, DNS…), internet or local network, which card, state, speed, bytes, packets and latency (RTT).
+  - **where packets go**: clicking an app opens its window in a new tab with all its connections: server address and name (reverse DNS), port and service (HTTPS, QUIC, DNS…), internet or local network, which card, state, speed, bytes, packets and latency (RTT);
+  - **camera, microphone and calls**: whether the camera and microphone are on and which app uses them, and the audio and video streams over the network (calls, AirPlay, RTP), see [Camera, microphone and calls](#camera-microphone-and-calls).
+- **Cameras on the network**: devices that look like IP cameras are marked, with the reasons, see [Cameras on the network](#cameras-on-the-network).
 - **History**: traffic for the last hour, day or week and the apps that used the most.
 - **Log**: every connection, including closed ones, with search by app, site or address.
+- **Packets**: a Wireshark-style packet analyzer: capture on chosen network cards with a BPF filter, a colored packet list, a protocol tree, hex, display filters, Follow Stream, statistics, opening and saving `.pcap`/`.pcapng`, see [Packets tab](#packets-tab-like-wireshark).
 - **Connection**: latency and loss to the router and to the internet on a chart, and a verdict on where the problem is.
 
 The bell in the header shows notifications: a new device on the network, an unusually large upload, the internet going down, a dangerous device vulnerability.
@@ -25,7 +28,7 @@ Data refreshes every 2 seconds (Wi-Fi every 5–8 seconds). The interface langua
 
 Handy things:
 
-- **⌘K** (or `/`) opens quick search across apps, devices, network cards and tabs; the digits **1–7** switch tabs, **Esc** closes windows.
+- **⌘K** (or `/`) opens quick search across apps, devices, network cards and tabs; the digits **1–9** switch tabs, **Esc** closes windows.
 - The button with a circle, sun or moon changes the theme: same as system, light, dark.
 - The "Computer" tab shows only the cards that carry traffic. The "show unused" checkbox reveals the rest.
 - The page adapts to a narrow window and to a phone.
@@ -55,6 +58,22 @@ While the map tab is open, the agent builds a "passport" for each device: it gen
 The device window has a **"Watch traffic"** button — a manual, clearly warned way to see where another device goes (the agent must run under `sudo`). Such traffic is normally invisible; on the button the Mac briefly becomes a **middleman** between the device and the router (ARP) and shows the destinations: IP, site names (SNI and DNS), services and volume. This is intrusive: the device may have brief connection drops, and it only works on your home network. ARP is restored on stop, the watch turns itself off after 10 minutes, and if the agent is stopped (Ctrl-C, terminal closed) ARP is restored on the termination signal.
 
 While the watch is on, the device's destinations are **saved to the database** (a table like the journal, the same 7 days), and from the domains it talks to the agent infers the **type, OS and brand** even for a device with a randomized MAC and no open ports: HeyTap/ColorOS → OPPO/Realme/OnePlus, Samsung, Xiaomi, Huawei, Apple domains, Google/Android services, Windows. This shows in the device passport with the reason.
+
+### Cameras on the network
+
+A device that can capture and serve video is marked **camera** on its card (**camera?** when the signs are weak), and the device window shows a "Looks like a camera" / "May be a camera" panel listing exactly why. The signs, each worth points:
+
+- open video ports: RTSP `554` and `8554`, Dahua `37777`, XMeye recorders `34567`; `2020` (ONVIF on TP-Link Tapo) counts only together with another sign;
+- a reply to the **ONVIF** search (WS-Discovery, one multicast `Probe` for `NetworkVideoTransmitter` per passport round, the same request any camera viewer sends), with the name and model the camera gives;
+- the UPnP device type (`DigitalSecurityCamera`, `NetworkVideo…`) and the UPnP `SERVER` line;
+- what the device's web page says about itself: the `Server` header, the `<title>` and where it redirects (`App-webs`, `DNVRS-Webs`, Hikvision's `/doc/page/login.asp`, Dahua, Reolink, Amcrest, Foscam…), from one `GET /` on port 80 or 8080 per passport round; routers, printers, computers and phones are not asked;
+- banners and titles found by the manual port check;
+- the MAC vendor, if it makes almost only cameras (Hikvision, Dahua, EZVIZ, Uniview, Axis, Hanwha, VIVOTEK, Reolink…);
+- the name or model (`IPC`, `NVR`, `DVR`, `…cam…`, `Tapo_C200`; Tapo plugs and bulbs are not cameras).
+
+Three points or more mean "looks like a camera" and, if the type was not known for sure, the device type becomes camera; two points mean "may be". A type you set by hand wins: if you say the device is not a camera, the mark goes away.
+
+The mark means the device **can** stream video, not that it is streaming now: other devices' cameras usually send video to their own recorder or to the cloud, past this Mac, so that cannot be seen from here. If this Mac itself is receiving a stream from the device right now, the panel says so. PacketPulse never tries passwords, never opens RTSP or the video and does not probe cameras more often than the rest of the passport (once every 10 minutes per device).
 
 ### Device ports and vulnerabilities
 
@@ -100,10 +119,38 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
   - a new device on the network. Devices are remembered separately for each network (by the router's MAC). On an unfamiliar network the agent silently remembers everyone for the first 10 minutes;
   - an unusually large upload: an app sent more than 100 MB to the internet in 10 minutes and at least 5 times more than is usual for it (based on 7 days of history). At most once every 6 hours per app;
   - the internet went down and came back: three failed checks in a row, which is about 20–30 seconds;
-  - a possible dangerous device vulnerability found by the automatic check.
+  - a possible dangerous device vulnerability found by the automatic check;
+  - the camera or microphone turned on, and a call or another audio/video stream started (see below).
 - **Site names** in connections and in the log are read from the start of the TLS connection (SNI) and from DNS answers. This needs `make agent-sudo`; without it only reverse DNS is available. Names appear for connections opened after the agent started. If an app encrypts DNS and SNI, there is no name.
 
-The database shows which sites your apps opened, so the file is readable only by you (mode 0600) and never goes into git. The log is kept for 7 days, history and events for 31 days. To erase everything, stop the agent and delete the `packetpulse.db*` files in `~/Library/Application Support/PacketPulse` (after `make install-agent-sudo` they are in `/Library/Application Support/PacketPulse`). Your custom device names are erased along with the history.
+The database shows which sites your apps opened, so the file is readable only by you (mode 0600) and never goes into git. The log is kept for 7 days, history and events for 31 days. To erase everything, stop the agent and delete the `packetpulse.db*` files in `~/Library/Application Support/PacketPulse` (after `make install-agent-sudo` they are in `/Library/Application Support/PacketPulse`). Your custom device names are erased along with the history. To delete only part of the data, use the Database management window (see below).
+
+### Database management (gear)
+
+The gear in the top right corner opens the settings menu with **Database management**:
+
+- **Where the database is.** The path to the file on this Mac. The SQLite database belongs to the agent, not to the Docker container: the container only serves the page and forwards requests to the agent. So `make down`, `make up` and rebuilding the image never touch the history; only cleaning it here or deleting the file removes it.
+- **Size**: total on disk, the file itself, the WAL journal (recent changes SQLite has not yet moved into the file) and free space left by deleted records.
+- **Size by table**: what each table stores, how many records and how much space it has, the period the data covers and how long the agent keeps it on its own.
+- **Structure**: each table's columns with types, primary keys and indexes.
+- **Cleanup**: tick the kinds of data (traffic, connection log, notifications, connection quality, device checks, vulnerability cache and so on) and the age: older than 1, 7 or 30 days, or all records. The window shows in advance how many records will go and roughly how much space it frees. Deleting needs a confirmation and cannot be undone. Cleanup never touches your device names, types and models, the list of known devices or the automatic check settings.
+- **Compacting (VACUUM).** After deleting, SQLite only marks the space as free. The "compact the file after deleting" box or the "Compact now" button rewrites the file without the free space, so it gets smaller. While it runs, the agent holds history writes for a couple of seconds.
+
+### Camera, microphone and calls
+
+The agent notices audio and video in two independent ways. While something is on, a strip above the tabs shows it on every tab; details are at the top of the "Computer" tab.
+
+- **The Mac's own camera and microphone.** Every 2 seconds the agent asks macOS (CoreMediaIO and CoreAudio) whether the camera and microphone are working right now and which devices they are. This only reads their state: it does not need camera or microphone permission and does not record anything. Since macOS 14.2 the system also says which app is recording audio. macOS does not say which app turned the camera on, so the page shows the apps that are recording audio at the same moment and marks the name as a guess ("probably"). If no app is recording audio, it says that the OS does not report the app.
+- **Audio and video streams over the network** (calls, AirPlay, broadcasts). A call is a long, steady UDP stream: dozens of packets per second in both directions. The agent looks at every connection twice a second and calls it a stream when an app sends or receives at least 32 kbit/s and 15 packets per second for 6 seconds in a row. For each stream it shows the app, the peer, the direction, the speed and what it is:
+  - **Call**: Zoom ports (8801–8810), STUN/TURN and WebRTC (3478–3481, 5349, Google Meet 19302–19309), or a calling app (Zoom, FaceTime, Teams, Telegram, WhatsApp, Discord, Slack, Skype and others);
+  - **AirPlay**: ports 7000/7100 or the AirPlay system processes;
+  - **Broadcast**: RTSP (554, 8554) and RTMP (1935), the only ones counted over TCP;
+  - **Stream**: any other steady UDP stream, for example RTP on 5004/5005.
+  - **Audio or video** is guessed by the speed and packet size: voice is up to about 200 kbit/s in small packets, video is more.
+  - With `make agent-sudo` the agent also reads the packet headers and marks streams that really are RTP (RFC 3550) with "RTP ✓". Without `sudo` the guess is made by speed and ports only.
+  - Not counted as streams: DNS, NTP, mDNS, SSDP, QUIC on port 443 (that is ordinary websites and video sites), VPN tunnels (WireGuard, OpenVPN, IPsec, Tailscale and similar apps) and traffic inside the computer.
+
+The camera or microphone turning on and a new call are also sent as notifications (the bell and macOS). About the same call app, at most once every 10 minutes.
 
 ### Traffic analysis
 
@@ -135,6 +182,28 @@ make agent-sudo
 ```
 
 The agent still listens only on `127.0.0.1`. It picks up new network cards (for example, a VPN) within 10 seconds. Packets are visible from the moment the agent starts: the last 200 packets of each connection are kept in memory (up to 400 connections), and nothing is written to disk. HTTPS and QUIC contents are encrypted, so you see headers, sizes and the site name, but not the data itself.
+
+### Packets tab (like Wireshark)
+
+A separate packet analyzer. It does not get in the way of the other tabs: it has its own capture and its own memory.
+
+- **Capture.** Pick network cards in the "Cards" list, optionally type a **capture filter** in BPF/tcpdump syntax (`port 53`, `host 192.168.1.1 and tcp`) and press "Start capture". The filter field turns green or red as you type. The "all packets on the network" box turns on promiscuous mode. The "show the app" box turns on macOS PKTAP (like `tcpdump -k`): every packet gets an "App" column with the process name and PID. Needs `make agent-sudo`.
+- **Packet list** with number, time since start, addresses, protocol, length and info, like in Wireshark. Rows are colored by protocol: DNS, HTTP, TLS/QUIC, ARP, ICMP, start and end of a TCP connection; damaged packets and resets (RST) are red. The list copes with hundreds of thousands of packets: only visible rows are drawn. The ↑ ↓ arrows move between packets.
+- **Protocol tree**: frame, Ethernet/VLAN, Loopback, ARP, IPv4, IPv6 with extension headers, ICMP, ICMPv6, IGMP, TCP with flags and options, UDP, DNS/mDNS/LLMNR, HTTP and SSDP, TLS (records, Client/Server Hello, SNI, ALPN, versions), DHCP, NTP, QUIC (headers), PKTAP. Next to it, **hex and ASCII**: the selected field is highlighted in the bytes, and clicking a byte selects its field.
+- **Display filter** in Wireshark syntax: `ip.addr == 192.168.1.10 && tcp.port == 443`, `dns || arp`, `!(mdns || ssdp)`, `http.host contains "example"`, `tls.handshake.extensions_server_name matches "(?i)google"`, `tcp.port in {80 443}`, `ip.src == 10.0.0.0/8`, `frame contains 16:03:01`. The field suggests field names and shows errors right away. The field selected in the tree has "Filter", "…and", "…or" and "Hide these" buttons. The "Examples" button offers ready-made filters.
+- **Follow Stream**: a double click on a packet or the "TCP/UDP stream" button puts the whole conversation of a connection together in the right order, without repeats, marking missing bytes. Shown as text or hex, both sides or one.
+- **Statistics** (respecting the filter): protocol hierarchy, IP/TCP/UDP conversations, IP/TCP/UDP endpoints and a packets-over-time graph. Clicking a row sets a filter for that conversation or endpoint.
+- **Files**: "Open file" reads `.pcap` and `.pcapng` (for example from Wireshark or tcpdump, up to 200 MB), "⤓ .pcapng" saves the packets visible with the current filter. "From agent memory" shows packets the agent has already captured for the other tabs (the first 4096 bytes of each).
+
+Packets live only in the agent's memory: up to 300,000 packets or 256 MB. When space runs out, capture stops and the page offers to save the packets or clear the list. Linux and Windows have no live capture yet, but files open and are decoded.
+
+The dissector is written for damaged and deliberately crafted packets and files (Wireshark fixes bugs like that in every release): every read checks bounds, every loop has a limit, compressed DNS names cannot loop, lengths in files are checked before memory is allocated, and regular expressions in filters run in linear time. If decoding still trips, the packet is marked "[malformed packet]" and the agent keeps running. The dissector, filters and file reading are covered by fuzz tests:
+
+```bash
+go test -fuzz=FuzzDissect ./internal/wire
+go test -fuzz=FuzzReadCapture ./internal/wire
+go test -fuzz=FuzzFilter ./internal/wire
+```
 
 ## How it works
 
@@ -196,11 +265,13 @@ Open the Terminal and go to the project folder:
 cd ~/Documents/PacketPulse
 ```
 
-**Step 1. Web interface in Docker.** This builds the image (about a minute the first time) and starts it in the background:
+**Step 1. Web interface in Docker.** This builds the image from the current code (about a minute the first time) and starts it in the background:
 
 ```bash
 make up
 ```
+
+You need `make up` the first time and after code changes. After that nothing has to be rebuilt: the container runs with `restart: unless-stopped`, so it comes back by itself when Docker Desktop starts, unless you stopped it by hand. If you did, start the already built image without rebuilding: `make start`.
 
 **Step 2. Agent on the Mac.** There are two options, pick one:
 
@@ -238,18 +309,34 @@ runs as root, starts when the Mac boots, sees packets and site names. It asks fo
 
 If the agent crashes, it starts again by itself. To update it after code changes, run the same command again. `make agent-status` shows its state, `make uninstall-agent` removes autostart and keeps the history. Logs: `~/Library/Logs/PacketPulse.log` or `/Library/Logs/PacketPulse.log`. macOS may ask to give `packetpulse` access to the local network: allow it, otherwise it will not see any devices. launchd does not start the Wi-Fi helper: add `bin/PacketPulseWiFi.app` to Login Items if you need network names.
 
+### Docker commands
+
+| Command | What it does | When you need it |
+|---|---|---|
+| `make up` | builds the image from the code and starts the container | the first time and after code changes |
+| `make start` | starts the already built image, no rebuild | after `make stop`, `make down` or stopping it in Docker Desktop |
+| `make stop` | stops the container without removing it | to turn the page off for a while |
+| `make restart` | restarts the container | if the page hangs |
+| `make down` | stops and removes the container, the image stays | for a full cleanup |
+| `make logs` | shows the container log | when something fails |
+| `make status` | shows whether the container and the agent are running | to check |
+
+A container you stopped by hand (`make stop` or the "Stop" button in Docker Desktop) does not start by itself: run `make start`. If Docker Desktop should start when you log in, turn on **Settings → General → Start Docker Desktop when you sign in** in Docker Desktop.
+
+Docker only serves the page; the agent on the Mac collects the network data (step 2). You need both parts. `make agent-sudo` builds the agent from the code each time (this is fast) and runs while the Terminal is open. To avoid starting it every time, set up autostart (see above).
+
 ### How to stop
 
-1. In the Terminal window with the agent, press `Ctrl+C`.
+1. In the Terminal window with the agent, press `Ctrl+C` (or `make uninstall-agent` if autostart is set up).
 2. Stop the web interface:
 
    ```bash
-   make down
+   make stop
    ```
 
 ### Troubleshooting
 
-- **The page does not open:** Docker Desktop is not running or `make up` was not run. Check: `docker ps` should list the `packetpulse` container.
+- **The page does not open:** Docker Desktop is not running or the container is stopped. Run `make start` (`make up` the first time). Check: `make status` or `docker ps` should list the `packetpulse` container.
 - **The page says "no connection to the agent":** the agent is not running (step 2). Check: `curl http://127.0.0.1:9100/healthz` should answer `ok`.
 - **"address already in use":** the agent is already running in another window. Stop it there (`Ctrl+C`) or run `pkill -f "packetpulse -mode=agent"` (if the agent runs with sudo, `sudo pkill -f "packetpulse -mode=agent"`).
 - **Wi-Fi network names are hidden:** the Wi-Fi helper is not running or has no Location access. The Wi-Fi tab explains what to do.
@@ -274,9 +361,14 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 
 - `GET /api/snapshot`: the latest measurement, `interfaces[]`, `processes[]` and `network` (main interface and gateway).
 - `GET /api/wifi`: Wi-Fi details.
+- `GET /api/media`: the camera and microphone (on, since when, apps, devices) and the audio/video streams over the network.
 - `GET /api/history?range=hour|day|week`: traffic over time and apps by volume.
 - `GET /api/journal?q=chrome&before=123`: connection log, newest first.
 - `GET /api/events`, `POST /api/events/read`: notifications, mark them as read.
+- `GET /api/db`: where the database is, its size, tables, columns and indexes.
+- `GET /api/db/clean?tables=conns,traffic&days=7`: how many records and how much space a cleanup would remove (deletes nothing). `days=0`: all records.
+- `POST /api/db/clean` with JSON `{"tables":["conns"],"days":7,"vacuum":true,"confirm":true}`: delete the records and, with `vacuum`, compact the file. Without `"confirm":true` the request is refused.
+- `POST /api/db/vacuum` with JSON `{}`: compact the file without deleting anything.
 - `GET /api/quality?range=hour|day|week`: latency and loss to the router and the internet, and the verdict.
 - `GET /api/export/history.csv?range=…`, `GET /api/export/journal.csv?q=…`: CSV tables.
 - `GET /api/export/packets?proto=…&laddr=…&lport=…&raddr=…&rport=…`: pcap of one connection; without parameters, a pcapng with all packets.
@@ -292,6 +384,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/lan/packets?ip=192.168.1.5`: recent packets between the Mac and a device (without `ip`: the whole network feed; needs `sudo`).
 - `POST /api/lan/scan`: search the subnet for devices right now.
 - `GET /api/iface?name=en0`: what a network card is and who uses it.
+- Packets tab: `GET /api/wire/status`, `GET /api/wire/ifaces`, `GET /api/wire/fields` (fields for the filter), `GET /api/wire/bpf?expr=` and `GET /api/wire/filter?expr=` (check filters), `GET /api/wire/list?filter=&from=&count=` (list rows, `from=-1`: the last ones), `GET /api/wire/packet?no=` (tree and bytes), `GET /api/wire/follow?no=`, `GET /api/wire/stats?kind=protocols|conv-ip|conv-tcp|conv-udp|end-ip|end-tcp|end-udp|io&filter=`, `GET /api/wire/save?filter=` (pcapng). Actions: `POST /api/wire/start` with JSON `{"ifaces":["en0"],"filter":"port 53","promisc":false,"pktap":true}`, `POST /api/wire/stop`, `POST /api/wire/clear`, `POST /api/wire/memory` with JSON `{}`, `POST /api/wire/open?name=file.pcapng` with the file as the body and `Content-Type: application/octet-stream`.
 - `GET /api/packets?proto=tcp4&laddr=…&lport=…&raddr=…&rport=…&dir=in|out`: captured packets of a connection.
 
 The agent writes its texts in Russian; in English mode the page translates them with the dictionary in `web/i18n-en.js`.
@@ -314,6 +407,7 @@ internal/collector/     data collection
   portscan.go, ports.go port probing and the port reference
   udpscan.go            asking well-known UDP services
   devabout.go           what the device says about itself: model, firmware, versions
+  camdetect.go          marking network cameras: ports, ONVIF, UPnP, web page, MAC
   vulns.go              app recognition and NVD lookups
   ifacedetail*.go       what each network card is and who uses it
   firewall_darwin.go    macOS firewall, pf and listening ports
@@ -322,20 +416,34 @@ internal/collector/     data collection
   quality.go            pings to the router and the internet, the verdict
   names.go              custom device names
   monitor.go            background work: writing history and events
+  media.go              calls and streams over the network, camera and microphone events
+  sensors_darwin.go     camera and microphone on macOS (CoreMediaIO, CoreAudio)
   sampler.go            per-minute traffic and the log, from connection samples
   alerts.go             notification rules
   sites_darwin.go       site names from TLS (SNI) and DNS
   *_other.go            stubs for Linux and Windows
+internal/wire/          Packets tab: protocol decoding, filters, streams, statistics, .pcap/.pcapng
+  dissect*.go           protocol dissectors (field tree and the bytes of every field)
+  filter.go, fields.go  Wireshark-syntax display filter and the field list
+  session.go            packets in memory, stream numbers, filter cache
+  follow.go, stats.go   Follow Stream and statistics
+  pcapfile.go           reading .pcap/.pcapng and writing .pcapng
+  live_darwin.go        live capture (libpcap, BPF, PKTAP)
+  *_test.go             tests, fuzz tests and the English translation check
 internal/store/         SQLite database
+  admin.go              database size, structure and cleanup (Database management window)
 internal/server/        HTTP: API, proxy, serving the page, host and token checks (guard.go)
 web/                    pages (main and app window), embedded into the binary
   scheme.js             network map, speed chart, most active apps
   search.js             quick search and keys
+  db.js                 gear menu and the Database management window
   theme.js              light and dark theme
   lan.js                live device list, packet feed, device window
   check.js              device ports and vulnerabilities
   history.js            history, log, notifications
+  media.js              camera, microphone and calls
   quality.js            connection quality
+  wire.js               Packets tab
   i18n.js, i18n-en.js   language switch and the English dictionary
 scripts/agent-service.sh  autostart through launchd
 helper/wifi/            PacketPulse Wi-Fi helper (Swift): Wi-Fi network names
@@ -353,6 +461,8 @@ The code is already split by OS. A new platform needs the `readProcessCounters` 
 
 - **Linux**: the agent can run directly in Docker with `network_mode: host` and `pid: host`, reading data from `/proc` or via eBPF.
 - **Windows**: the agent runs on the host, data via `GetExtendedTcpTable` and ETW.
+
+Stream detection over the network is shared code and works wherever connections are collected. The camera and microphone need one more function, `readSensors` (see `sensors_other.go`): on Linux the open `/dev/video*` files and `/proc/asound/*/pcm*c/sub*/status`, on Windows the `CapabilityAccessManager\ConsentStore` registry key.
 
 ## What goes out to the internet
 

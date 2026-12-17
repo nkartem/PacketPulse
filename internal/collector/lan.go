@@ -34,6 +34,7 @@ type Device struct {
 	Traffic     *DevTraffic  `json:"traffic,omitempty"`     // обмен пакетами с Mac (агент под sudo)
 	FP          *Fingerprint `json:"fp,omitempty"`          // паспорт: тип, ОС, сервисы, имена
 	Check       *CheckBrief  `json:"check,omitempty"`       // итог проверки портов и уязвимостей
+	Camera      *CameraHint  `json:"camera,omitempty"`      // похоже на камеру: за что пометили
 }
 
 // LANInfo это устройства в сети.

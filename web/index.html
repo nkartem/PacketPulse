@@ -21,6 +21,7 @@
       <button data-tab="history">История</button>
       <button data-tab="journal">Журнал</button>
       <button data-tab="analysis">Анализ</button>
+      <button data-tab="packets">Пакеты</button>
       <button data-tab="quality">Связь</button>
     </nav>
     <div class="head-right">
@@ -29,10 +30,14 @@
       <button class="icon-btn bell" id="bell" title="Уведомления" aria-label="Уведомления"><svg viewBox="0 0 20 20" class="ui-ico" aria-hidden="true"><path d="M4.500 14h11l-1.500-2.200V8.500a4 4 0 0 0-8 0v3.300zM8.300 16.500a1.800 1.800 0 0 0 3.400 0"/></svg><span id="bellCount" hidden></span></button>
       <button class="icon-btn" id="theme"></button>
       <button class="icon-btn lang" id="lang"></button>
+      <div class="gear-wrap">
+        <button class="icon-btn" id="gear" title="Настройки" aria-label="Настройки" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 20 20" class="ui-ico" aria-hidden="true"><circle cx="10" cy="10" r="2.600"/><path d="M8.600 2.500h2.800l.4 2.100 1.400.8 2-.8 1.400 2.400-1.600 1.400v1.600l1.600 1.400-1.400 2.400-2-.8-1.400.8-.4 2.100H8.600l-.4-2.100-1.400-.8-2 .8-1.400-2.400 1.600-1.400V9.200L3.400 7.800l1.400-2.400 2 .8 1.400-.8z"/></svg></button>
+      </div>
     </div>
   </header>
 
   <div class="banner" id="banner" hidden></div>
+  <div class="media-strip" id="media" hidden></div>
 
   <main>
     <!-- Схема подключения -->
@@ -102,6 +107,62 @@
       <div id="analysis"></div>
     </section>
 
+    <!-- Пакеты: анализатор в духе Wireshark (wire.js) -->
+    <section class="tab" id="tab-packets">
+      <div class="ws-bar">
+        <div class="ws-group" id="wsLive">
+          <button class="btn2 ws-start" id="wsStart" title="Начать новый захват на выбранных картах">▶ Начать захват</button>
+          <button class="btn2" id="wsStop" title="Остановить захват, пакеты останутся" hidden>■ Остановить</button>
+          <div class="ws-drop">
+            <button class="btn2" id="wsIfBtn" aria-haspopup="true" aria-expanded="false" title="На каких сетевых картах слушать">Карты: <span id="wsIfNames">—</span> ▾</button>
+            <div class="ws-menu" id="wsIfMenu" hidden></div>
+          </div>
+          <input type="text" id="wsBPF" class="ws-input mono" placeholder="Фильтр захвата (BPF), например: port 53 or host 192.168.1.1" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="ws-group">
+          <button class="btn2" id="wsOpen" title="Открыть файл .pcap или .pcapng, например сохранённый в Wireshark">Открыть файл</button>
+          <input type="file" id="wsFile" accept=".pcap,.pcapng,.cap,.ntar" hidden>
+          <button class="btn2" id="wsMemory" title="Показать пакеты, которые агент уже перехватил для других вкладок">Из памяти агента</button>
+          <button class="btn2" id="wsSave" title="Сохранить пакеты, которые видны с этим фильтром, в файл для Wireshark. В файле будет содержимое пакетов: не отправляйте его незнакомым">⤓ .pcapng</button>
+          <button class="btn2" id="wsStats" title="Иерархия протоколов, разговоры, узлы и график">Статистика</button>
+          <button class="btn2 danger" id="wsClear" title="Удалить пакеты из памяти">Очистить</button>
+        </div>
+      </div>
+      <div class="ws-opts">
+        <span class="ws-group" id="wsLiveOpts">
+        <label class="toggle" title="Слушать и чужие пакеты, которые видит карта (promiscuous mode). В Wi-Fi обычно видно только своё"><input type="checkbox" id="wsPromisc"> все пакеты в сети</label>
+        <label class="toggle" title="macOS подписывает каждый пакет именем программы и её PID (как tcpdump -k)"><input type="checkbox" id="wsPktap" checked> показывать программу</label>
+        </span>
+        <label class="toggle"><input type="checkbox" id="wsColors" checked> цвета</label>
+        <label class="toggle" title="При захвате прокручивать список к новым пакетам"><input type="checkbox" id="wsAuto" checked> к новым пакетам</label>
+        <span class="ws-status" id="wsStatus"></span>
+      </div>
+      <div class="ws-filter">
+        <div class="ws-fwrap">
+          <input type="text" id="wsFilter" class="ws-input mono" placeholder="Фильтр отображения, например: ip.addr == 192.168.1.10 && tcp.port == 443" spellcheck="false" autocomplete="off" aria-label="Фильтр отображения">
+          <div class="ws-suggest" id="wsSuggest" hidden></div>
+        </div>
+        <button class="btn2" id="wsApply">Применить</button>
+        <button class="btn2" id="wsReset" title="Убрать фильтр">✕</button>
+        <div class="ws-drop">
+          <button class="btn2" id="wsPresetBtn" aria-haspopup="true" aria-expanded="false">Примеры ▾</button>
+          <div class="ws-menu right" id="wsPresets" hidden></div>
+        </div>
+      </div>
+      <div class="ws-ferr" id="wsFErr" hidden></div>
+      <div class="ws-list" id="wsList" tabindex="0" aria-label="Список пакетов">
+        <div class="ws-head ws-cols" id="wsHead"><span>№</span><span>Время</span><span>Отправитель</span><span>Получатель</span><span>Протокол</span><span>Длина</span><span class="ws-pcol">Программа</span><span>Описание</span></div>
+        <div class="ws-scroll" id="wsScroll"><div class="ws-spacer" id="wsSpacer"><div id="wsRows"></div></div><div class="empty" id="wsEmpty" hidden></div></div>
+      </div>
+      <div class="ws-bottom">
+        <div class="ws-tree-wrap">
+          <div class="ws-fieldbar" id="wsFieldBar" hidden></div>
+          <div class="ws-tree" id="wsTree"><div class="empty">Выберите пакет в списке</div></div>
+        </div>
+        <div class="ws-hex mono" id="wsHex"></div>
+      </div>
+    </section>
+
     <!-- Качество связи -->
     <section class="tab" id="tab-quality">
       <div class="section-head">
@@ -115,6 +176,7 @@
 
     <!-- Компьютер: сетевые карты и программы -->
     <section class="tab" id="tab-computer">
+      <div id="mediaPanel"></div>
       <div class="section-head">
         <h2>Программы и трафик <span class="muted small">· нажмите на программу, чтобы открыть её соединения в новом окне</span></h2>
         <div class="controls">
@@ -159,6 +221,9 @@
   <script src="history.js"></script>
   <script src="analyze.js"></script>
   <script src="quality.js"></script>
+  <script src="media.js"></script>
   <script src="search.js"></script>
+  <script src="db.js"></script>
+  <script src="wire.js"></script>
 </body>
 </html>

@@ -66,7 +66,10 @@ CREATE TABLE IF NOT EXISTS vulncache (query TEXT PRIMARY KEY, at INTEGER NOT NUL
 CREATE TABLE IF NOT EXISTS autocheck (net TEXT PRIMARY KEY, enabled INTEGER NOT NULL) WITHOUT ROWID;
 UPDATE conns SET open = 0 WHERE open = 1;`
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db   *sql.DB
+	path string // файл базы: его размер показывает «Управление БД»
+}
 
 // Open открывает базу, а если её нет, создаёт.
 func Open(path string) (*Store, error) {
@@ -83,7 +86,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("база %s: %w", path, err)
 	}
-	return &Store{db}, nil
+	return &Store{db: db, path: path}, nil
 }
 
 // prepareFile создаёт файл с правами владельца. Под sudo отдаёт его
@@ -567,20 +570,11 @@ func (s *Store) MarkRead() error {
 	return err
 }
 
-// Prune удаляет старые записи.
+// Prune удаляет старые записи: сроки хранения у каждого типа данных свои (kinds).
 func (s *Store) Prune(now time.Time) error {
-	for q, keep := range map[string]time.Duration{
-		`DELETE FROM traffic WHERE minute < ?`: keepTraffic,
-		`DELETE FROM conns WHERE last < ?`:     keepConns,
-		`DELETE FROM devflow WHERE last < ?`:   keepConns,
-		`DELETE FROM devid WHERE updated < ?`:  keepConns,
-		`DELETE FROM events WHERE time < ?`:    keepEvents,
-		`DELETE FROM quality WHERE minute < ?`: keepQuality,
-		`DELETE FROM autoname WHERE at < ?`:    keepTraffic,
-		`DELETE FROM devcheck WHERE at < ?`:    keepTraffic,
-		`DELETE FROM vulncache WHERE at < ?`:   keepConns,
-	} {
-		if _, err := s.db.Exec(q, now.Add(-keep).Unix()); err != nil {
+	for _, k := range kinds {
+		q := fmt.Sprintf(`DELETE FROM %s WHERE %s < ?`, quote(k.table), quote(k.col))
+		if _, err := s.db.Exec(q, now.Add(-k.keep).Unix()); err != nil {
 			return err
 		}
 	}
