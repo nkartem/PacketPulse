@@ -287,6 +287,9 @@ var harmless = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif"
 func (r *Report) add(level, text string) { r.Warnings = append(r.Warnings, Warning{level, text}) }
 
 func (r *Report) warn(b []byte, declared string) {
+	if r.More {
+		r.add("warn", "Файл проверен не до конца: в нём слишком много похожего на вложенные файлы. Внутри может быть и то, чего здесь нет.")
+	}
 	ext := strings.ToLower(path.Ext(r.Name))
 	inner := strings.ToLower(path.Ext(strings.TrimSuffix(r.Name, path.Ext(r.Name))))
 	exec := r.Kind != nil && r.Kind.exec

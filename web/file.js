@@ -52,7 +52,7 @@ function reportHTML(r) {
     </dl>
     ${entropyHTML(r)}
     <h3>Что внутри</h3>
-    ${r.found.length ? foundHTML(r) : `<p class="muted">Других файлов внутри не нашли.</p>`}
+    ${r.found.length ? foundHTML(r) : r.more ? "" : `<p class="muted">Других файлов внутри не нашли.</p>`}
     ${r.files ? entriesHTML(r) : ""}
     ${r.urls ? `<details class="file-more"><summary>Адреса внутри файла: ${r.urls.length}</summary>
       <ul class="mono small file-urls" translate="no">${r.urls.map((u) => `<li>${esc(u)}</li>`).join("")}</ul></details>` : ""}`;

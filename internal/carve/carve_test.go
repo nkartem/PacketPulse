@@ -209,6 +209,14 @@ func TestEntropyTextURLs(t *testing.T) {
 	}
 }
 
+// Обрыв проверки виден: спрятанное за горой подписей не сойдёт за «чисто».
+func TestTruncatedScanWarns(t *testing.T) {
+	r := analyze(t, "a", "", join(bytes.Repeat([]byte("GIF8...."), 20_001), exe()))
+	if !r.More || len(r.Found) != 0 || len(r.Warnings) == 0 || !strings.Contains(r.Warnings[0].Text, "не до конца") {
+		t.Errorf("%v %+v %+v", r.More, r.Found, r.Warnings)
+	}
+}
+
 // Файл из одних подписей не должен занимать агента надолго.
 func TestHostileFileIsFast(t *testing.T) {
 	bomb := gzipOf(make([]byte, 40<<20))

@@ -1295,6 +1295,7 @@ const I18N_EN = {
   "Узнать, что это за файл на самом деле и что внутри": "Find out what the file really is and what is inside",
   "← К файлам из трафика": "← Back to files from traffic",
   "файл больше 100 МБ": "the file is larger than 100 MB",
+  "Файл проверен не до конца: в нём слишком много похожего на вложенные файлы. Внутри может быть и то, чего здесь нет.": "The file was not checked to the end: too much in it looks like embedded files. There may be something inside that is not shown here.",
   "Обычный текст": "Plain text",
   "Формат незнаком": "Unknown format",
   "Что внутри": "What is inside",
