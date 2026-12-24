@@ -60,6 +60,8 @@ const (
 	recheckTimeout = 2 * time.Second
 )
 
+const webAppName = "Веб-приложение" // незнакомый порт, на котором ответил веб-сервер
+
 // portList возвращает порты для проверки. В обычную проверку входят и те, что
 // нашла прошлая: иначе находки полной проверки пропадали бы на следующий день.
 // extra: порты, о которых устройство сообщило само.
@@ -234,7 +236,7 @@ func identifyPort(ctx context.Context, ip string, port int, printer bool) OpenPo
 				}
 			}
 			if text != "" {
-				op.Name, op.Desc = "Веб-приложение", "Веб-сервер программы, часто для разработки или умного дома."
+				op.Name, op.Desc = webAppName, "Веб-сервер программы, часто для разработки или умного дома."
 			}
 		} else if strings.HasPrefix(text, "SSH-") && !known {
 			op.Name, op.Desc = knownPorts[22].name, knownPorts[22].desc

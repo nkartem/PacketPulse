@@ -14,7 +14,7 @@ async function openFixes() {
   if (!body.isConnected) return;
   const draw = (all) => {
     const items = all ? r.items : r.items.slice(0, FIXES_SHOWN);
-    body.innerHTML = `<p class="muted small">Самое срочное сверху. По последним проверкам портов и уязвимостей. Проверено устройств: ${r.checked} из ${r.devices}.</p>
+    body.innerHTML = `<p class="muted small">Самое срочное сверху. По последним проверкам портов, уязвимостей и настроек. Проверено устройств: ${r.checked} из ${r.devices}.</p>
       ${r.checked < r.devices ? `<div class="banner inline">Не все устройства проверены. Откройте устройство и нажмите «Проверить порты» и «Проверить уязвимости» или включите автоматическую проверку над списком.</div>` : ""}
       ${items.length ? `<div class="check-list">${items.map(fixRow).join("")}</div>` : r.checked ? `<div class="check-empty">Срочных дел нет. Это не гарантия: многие устройства не сообщают версии программ.</div>` : ""}
       ${items.length < r.items.length ? `<button class="btn2 more" data-fix-all>Показать все</button>` : ""}`;
@@ -33,6 +33,7 @@ async function openFixes() {
 
 // Что сделать: коротко и для обычного человека.
 function fixAdvice(f) {
+  if (f.do) return esc(f.do); // находка аудита
   if (!f.port) {
     return f.router ? "Обновите прошивку роутера в его настройках." : "Обновите прошивку или программу. Если сервис не нужен, выключите его.";
   }
@@ -50,14 +51,14 @@ function fixRow(f) {
     f.opened && `<span class="tag warn">открылся недавно</span>`,
     f.byModel && `<span class="kind">по модели</span>`,
   ].filter(Boolean).join(" ");
-  const why = f.port ? esc(f.desc) : `${f.ids.map((id) => `<a href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(id)}" target="_blank" rel="noopener noreferrer">${esc(id)}</a>`).join(", ")}
+  const why = f.port ? (f.proof ? `<span class="mono" translate="no">${esc(f.proof)}</span><br>` : "") + esc(f.desc) : `${f.ids.map((id) => `<a href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(id)}" target="_blank" rel="noopener noreferrer">${esc(id)}</a>`).join(", ")}
     ${f.byModel ? `<span class="muted">Нашли по названию устройства, версию прошивки не сверяли.</span>` : f.distro ? `<span class="muted">Программа из сборки Linux: дыра может быть уже закрыта.</span>` : ""}`;
   return `<div class="check-row fix-row">
     <div class="check-key"><span class="tag ${f.level}">${f.level === "bad" ? "срочно" : "проверьте"}</span></div>
     <div><div>${what} ${tags}</div>
       <div class="small">${why}</div>
       <div class="small"><b>Что сделать.</b> ${fixAdvice(f)}</div>
-      <div class="fix-dev"><button class="btn2" data-fix-dev="${esc(f.ip)}" data-tab="${f.port ? "ports" : "vulns"}"><span translate="${d?.custom || d?.name || d?.hostname ? "no" : "yes"}">${esc(d ? devTitle(d) : f.ip)}</span></button>
+      <div class="fix-dev"><button class="btn2" data-fix-dev="${esc(f.ip)}" data-tab="${f.do ? "audit" : f.port ? "ports" : "vulns"}"><span translate="${d?.custom || d?.name || d?.hostname ? "no" : "yes"}">${esc(d ? devTitle(d) : f.ip)}</span></button>
         <span class="muted small"><span class="mono">${esc(f.ip)}</span> · проверено ${agoSpan(f.at)}</span></div></div>
   </div>`;
 }

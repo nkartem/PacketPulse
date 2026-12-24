@@ -17,6 +17,7 @@ const (
 	fixModel            // то же, но найдено по модели: версию не сверяли
 	fixHigh             // дыра высокой опасности
 	fixNewPort          // порт недавно открылся
+	fixAudit            // небезопасная настройка
 	fixWarnPort         // порт лучше закрыть, если не нужен
 )
 
@@ -31,6 +32,8 @@ type Fix struct {
 	Name   string    `json:"name"` // сервис, программа или модель
 	Desc   string    `json:"desc,omitempty"`
 	Opened bool      `json:"opened,omitempty"` // порт открылся к последней проверке
+	Do     string    `json:"do,omitempty"`     // что сделать, для находки аудита
+	Proof  string    `json:"proof,omitempty"`
 	Router bool      `json:"router,omitempty"`
 	At     time.Time `json:"at"` // когда проверяли
 
@@ -90,7 +93,25 @@ func sortFixes(items []Fix) {
 }
 
 func deviceFixes(d Device, r DevCheck) []Fix {
-	return append(portFixes(d, &r), vulnFixes(d, &r)...)
+	return slices.Concat(portFixes(d, &r), vulnFixes(d, &r), auditFixes(d, &r))
+}
+
+func auditFixes(d Device, r *DevCheck) []Fix {
+	if r.Audit == nil {
+		return nil
+	}
+	var res []Fix
+	for _, a := range r.Audit.Findings {
+		if a.Level == "info" || r.closedSince(r.Audit.At, a.Port) {
+			continue
+		}
+		f := Fix{IP: d.IP, Router: d.IsRouter, At: r.Audit.At, Level: a.Level, Port: a.Port, Name: a.Title, Desc: a.Desc, Do: a.Do, Proof: a.Proof, rank: fixAudit}
+		if a.Level == "bad" {
+			f.rank = fixBadPort
+		}
+		res = append(res, f)
+	}
+	return res
 }
 
 func portFixes(d Device, r *DevCheck) []Fix {
@@ -181,17 +202,20 @@ func vulnFixes(d Device, r *DevCheck) []Fix {
 	return res
 }
 
-// portGone: сервис с дырой точно закрыли. Прячем дыру, только если порт
-// ответил отказом, а не промолчал, и той же программы нет на другом порту:
-// база хранит один порт на программу.
+// portGone: сервис с дырой точно закрыли, и той же программы нет на другом
+// порту: база хранит один порт на программу.
 func (r *DevCheck) portGone(port int, product string) bool {
-	if port == 0 || r.Ports == nil || r.Ports.Silent || !r.Ports.At.After(r.Vulns.At) {
+	return r.closedSince(r.Vulns.At, port) && !slices.ContainsFunc(r.Ports.Ports, func(p OpenPort) bool {
+		return slices.ContainsFunc(p.Products, func(x Product) bool { return x.Name+" "+x.Version == product })
+	})
+}
+
+// closedSince: после at порт TCP ответил отказом. Промолчавший порт закрытым
+// не считаем.
+func (r *DevCheck) closedSince(at time.Time, port int) bool {
+	if port == 0 || r.Ports == nil || r.Ports.Silent || !r.Ports.At.After(at) ||
+		slices.ContainsFunc(r.Ports.Ports, func(p OpenPort) bool { return p.Port == port && p.Proto == "" }) {
 		return false
-	}
-	for _, p := range r.Ports.Ports {
-		if p.Port == port || slices.ContainsFunc(p.Products, func(x Product) bool { return x.Name+" "+x.Version == product }) {
-			return false
-		}
 	}
 	for _, d := range r.PortLog { // новые первыми
 		for _, c := range d.Changes {

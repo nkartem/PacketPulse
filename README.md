@@ -77,7 +77,7 @@ The mark means the device **can** stream video, not that it is streaming now: ot
 
 ### Device ports and vulnerabilities
 
-The device window has **"Ports"** and **"Vulnerabilities"** tabs:
+The device window has **"Ports"**, **"Vulnerabilities"** and **"Audit"** tabs:
 
 - **Check ports**: 86 well-known TCP ports plus the port the device itself announced over UPnP, a few seconds. For every open port it says what the service is, what it is for and whether keeping it open is dangerous.
 - **Check all ports**: all 65535 TCP ports and the same UDP services, up to 5–10 minutes. The check can be stopped. The regular check then keeps looking at the ports found this way.
@@ -87,7 +87,17 @@ The device window has **"Ports"** and **"Vulnerabilities"** tabs:
 
 Many devices do not name their model. Then enter it yourself on the "Vulnerabilities" tab: it is on the label and in the device settings. A model you enter wins over the detected one.
 
-**What to fix first**: the button above the device list gathers the most important results from the checks of all devices into one list, the most urgent first: vulnerabilities already used in attacks (according to CISA), dangerous open ports, critical vulnerabilities, ports that opened recently, and ports better closed. All the holes of one program take one line, because one update closes them. Every line says what to do and has a button that opens the device. The list does not start new checks and shows how many devices have been checked.
+**Audit**: the **"Check settings"** button looks at how safely the services on the open ports are set up. It usually takes one or two minutes. It checks:
+
+- web pages: a password without encryption, an open list of files, protection of the sign-in page;
+- TLS: outdated versions, weak ciphers, the certificate's expiry date and key;
+- SSH: the first version of the protocol and outdated algorithms;
+- SMB (file sharing): the old SMBv1 and optional signing;
+- forgotten files and service pages: 21 well-known addresses, such as `/.git/HEAD`, `/.env`, `/backup.zip`, `/phpinfo.php`. A find counts only if the content matches, and the agent neither stores nor shows the content.
+
+The audit runs only on the button and only for devices on your network, never automatically. The agent does not guess passwords, sign in to the device or change anything, but its requests may remain in the device log. It leaves unfamiliar printer ports alone and checks at most six web ports. A clean result is not a guarantee: the check only looks at the most common problems.
+
+**What to fix first**: the button above the device list gathers the most important results from the checks of all devices into one list, the most urgent first: vulnerabilities already used in attacks (according to CISA), dangerous open ports, critical vulnerabilities, ports that opened recently, ports better closed, and audit findings. All the holes of one program take one line, because one update closes them. Every line says what to do and has a button that opens the device. The list does not start new checks and shows how many devices have been checked.
 
 **Automatically**, the agent does the same (well-known ports and vulnerabilities) once a day, one device at a time, even when the page is closed. The switch is above the device list. It is on in the network PacketPulse saw first and off in new networks until you turn it on: the agent does not touch other people's devices unasked. There are no automatic checks on networks larger than /24. A new dangerous vulnerability (score 9.0 or higher, or already used in attacks) triggers a notification. So does a port that opened since the previous check, and the device card then shows a "new ports" mark.
 
@@ -399,8 +409,8 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `POST /api/lan/name` with JSON `{"mac":"…","name":"…"}`: custom device name.
 - `POST /api/lan/type` with JSON `{"mac":"…","type":"…"}`: manual device type (empty clears it).
 - `POST /api/lan/model` with JSON `{"mac":"…","model":"…"}`: set the device model by hand (empty resets it).
-- `GET /api/lan/check?ip=…`: the device's ports and vulnerabilities, and the progress of a check.
-- `POST /api/lan/check` with JSON `{"ip":"…","what":"ports|full|vulns|stop"}`: check well-known ports, all ports or vulnerabilities, or stop the check.
+- `GET /api/lan/check?ip=…`: the device's ports, vulnerabilities and audit, and the progress of a check.
+- `POST /api/lan/check` with JSON `{"ip":"…","what":"ports|full|vulns|audit|stop"}`: check well-known ports, all ports, vulnerabilities or settings, or stop the check.
 - `GET /api/lan/fixes`: what to fix first, based on the latest checks of all devices.
 - `POST /api/lan/autocheck` with JSON `{"on":true}`: automatic checks on the current network.
 - `GET /api/connections?pid=123,456`: connections of the selected processes.
@@ -430,6 +440,8 @@ internal/collector/     data collection
   lanstore.go           device memory, subnet sweep, neighbors' packets
   devcheck.go           device checks: by button and automatic
   portdiff.go           comparing checks: which ports opened and closed
+  audit.go              settings audit: web, TLS, forgotten files
+  auditproto.go         SSH and SMB audit
   fixes.go              the "What to fix first" list
   portscan.go, ports.go port probing and the port reference
   udpscan.go            asking well-known UDP services
@@ -468,7 +480,7 @@ web/                    pages (main and app window), embedded into the binary
   db.js                 gear menu and the Database management window
   theme.js              light and dark theme
   lan.js                live device list, packet feed, device window
-  check.js              device ports and vulnerabilities
+  check.js              device ports, vulnerabilities and audit
   fixes.js              the "What to fix first" window
   history.js            history, log, notifications
   media.js              camera, microphone and calls
