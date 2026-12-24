@@ -87,6 +87,8 @@ The device window has **"Ports"** and **"Vulnerabilities"** tabs:
 
 Many devices do not name their model. Then enter it yourself on the "Vulnerabilities" tab: it is on the label and in the device settings. A model you enter wins over the detected one.
 
+**What to fix first**: the button above the device list gathers the most important results from the checks of all devices into one list, the most urgent first: vulnerabilities already used in attacks (according to CISA), dangerous open ports, critical vulnerabilities, ports that opened recently, and ports better closed. All the holes of one program take one line, because one update closes them. Every line says what to do and has a button that opens the device. The list does not start new checks and shows how many devices have been checked.
+
 **Automatically**, the agent does the same (well-known ports and vulnerabilities) once a day, one device at a time, even when the page is closed. The switch is above the device list. It is on in the network PacketPulse saw first and off in new networks until you turn it on: the agent does not touch other people's devices unasked. There are no automatic checks on networks larger than /24. A new dangerous vulnerability (score 9.0 or higher, or already used in attacks) triggers a notification. So does a port that opened since the previous check, and the device card then shows a "new ports" mark.
 
 Keep in mind:
@@ -392,6 +394,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `POST /api/lan/model` with JSON `{"mac":"…","model":"…"}`: set the device model by hand (empty resets it).
 - `GET /api/lan/check?ip=…`: the device's ports and vulnerabilities, and the progress of a check.
 - `POST /api/lan/check` with JSON `{"ip":"…","what":"ports|full|vulns|stop"}`: check well-known ports, all ports or vulnerabilities, or stop the check.
+- `GET /api/lan/fixes`: what to fix first, based on the latest checks of all devices.
 - `POST /api/lan/autocheck` with JSON `{"on":true}`: automatic checks on the current network.
 - `GET /api/connections?pid=123,456`: connections of the selected processes.
 - `GET /api/ipinfo?ip=1.2.3.4`: who owns an address.
@@ -420,6 +423,7 @@ internal/collector/     data collection
   lanstore.go           device memory, subnet sweep, neighbors' packets
   devcheck.go           device checks: by button and automatic
   portdiff.go           comparing checks: which ports opened and closed
+  fixes.go              the "What to fix first" list
   portscan.go, ports.go port probing and the port reference
   udpscan.go            asking well-known UDP services
   devabout.go           what the device says about itself: model, firmware, versions
@@ -457,6 +461,7 @@ web/                    pages (main and app window), embedded into the binary
   theme.js              light and dark theme
   lan.js                live device list, packet feed, device window
   check.js              device ports and vulnerabilities
+  fixes.js              the "What to fix first" window
   history.js            history, log, notifications
   media.js              camera, microphone and calls
   quality.js            connection quality

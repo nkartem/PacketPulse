@@ -93,6 +93,7 @@ function renderLAN() {
       <div class="lan-tools">
         ${offline ? `<label class="small muted"><input type="checkbox" data-act="offline" ${state.lanShowOffline ? "checked" : ""}> показывать не в сети (${offline})</label>` : ""}
         ${lan.autoCheckCan ? `<label class="small muted" title="Раз в сутки агент сам проверяет порты и уязвимости каждого устройства в этой сети"><input type="checkbox" data-act="autocheck" ${lan.autoCheck ? "checked" : ""}> проверять устройства автоматически</label>` : ""}
+        <button class="btn2" data-act="fixes" title="Самое важное из проверок всех устройств: опасные уязвимости и открытые порты">Что исправить первым</button>
         ${scan}
       </div>
     </div>

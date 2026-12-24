@@ -32,6 +32,8 @@ func checkRoutes(mux *http.ServeMux, c *collector.Collector) {
 		st, err := c.CheckStatus(r.URL.Query().Get("ip"))
 		reply(w, st, err)
 	})
+	// GET /api/lan/fixes — что исправить первым, по всем устройствам.
+	mux.HandleFunc("GET /api/lan/fixes", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, c.Fixes()) })
 	// POST /api/lan/check {ip, what: ports|full|vulns|stop} — проверить или остановить.
 	mux.HandleFunc("POST /api/lan/check", func(w http.ResponseWriter, r *http.Request) {
 		var v struct{ IP, What string }
