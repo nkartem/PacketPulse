@@ -122,6 +122,35 @@ function render() {
   $("connsEmpty").textContent = "Сейчас у программы нет открытых соединений. Трафик мог быть от соединений, которые уже закрылись.";
 }
 
+// ---------- что это за программа ----------
+
+async function loadCard() {
+  let cards;
+  try { cards = await getJSON("api/process?pid=" + pids.join(",")); } catch (e) {
+    $("card").innerHTML = `<h3>Что это за программа</h3><div class="muted small">Не удалось узнать: ${esc(e.message)}</div>`;
+    return;
+  }
+  $("card").innerHTML = "<h3>Что это за программа</h3>" + (cards.length ? cards.map(cardHTML).join("")
+    : `<div class="muted small">Программа уже закрылась.</div>`);
+}
+
+function cardHTML(c, i, all) {
+  const chain = c.parents.map((p) => `<span translate="no" title="${esc(p.path || "")}">${esc(p.name)}</span> <span class="muted small">${p.pid}</span>`).join(" ← ");
+  const body = `${notesHTML(c.notes)}
+    <dl class="kv">
+      <dt>Подпись</dt><dd>${signHTML(c.sign)}${c.sign.notarized ? ` <span class="muted small">проверена Apple (нотаризация)</span>` : ""}</dd>
+      <dt>Где лежит</dt><dd class="mono" translate="no">${esc(c.path || "—")}</dd>
+      <dt>Кто запустил</dt><dd>${chain || "—"}</dd>
+      <dt>Запущена</dt><dd>${c.started ? new Date(c.started).toLocaleString(LOCALE) : "—"}</dd>
+      <dt>От имени</dt><dd><span translate="no">${esc(c.user)}</span>${c.user === "root" ? ` <span class="muted small">права администратора</span>` : ""}</dd>
+      ${c.autostart.length ? `<dt>Автозапуск</dt><dd class="mono" translate="no">${c.autostart.map(esc).join("<br>")}</dd>` : ""}
+      ${c.sha256 ? `<dt>SHA-256</dt><dd class="mono small" title="Отпечаток файла: по нему программу можно найти в базах вредоносных файлов">${esc(c.sha256)}</dd>` : ""}
+    </dl>`;
+  // Замечания не прячем: такую карточку показываем раскрытой.
+  return `<details class="panel proc-card" ${i === 0 || c.notes.some((n) => n.level !== "info") ? "open" : ""}>
+    <summary><b translate="no">${esc(c.name)}</b> <span class="muted small">PID ${c.pids.join(", ")}</span></summary>${body}</details>`;
+}
+
 // ---------- кому принадлежит IP ----------
 
 async function showIP(ip) {
@@ -263,5 +292,6 @@ if (!pids.length) {
   showBanner("Не указан PID программы.", true);
 } else {
   loadCaptureStatus();
+  loadCard();
   poll();
 }

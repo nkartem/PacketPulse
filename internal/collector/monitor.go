@@ -59,6 +59,17 @@ func (m *Monitor) Run(ctx context.Context) {
 		wg.Go(func() { m.watchLAN(ctx) })
 	}
 	wg.Go(func() { m.watchQuality(ctx) })
+	if autostartSupported {
+		wg.Go(func() {
+			var w autostartWatch
+			every(ctx, autostartEvery, func() {
+				items, _ := readAutostart(ctx)
+				for _, e := range w.check(time.Now(), items) {
+					m.emit(&e)
+				}
+			})
+		})
+	}
 	if sensorsSupported {
 		wg.Go(func() {
 			every(ctx, sensorEvery, func() {

@@ -237,6 +237,7 @@ const EVENT_ICON = {
   camera: `<rect x="2.500" y="5.500" width="10.500" height="9" rx="2"/><path d="m13 9 4.500-2.500v7L13 11"/>`,
   mic: `<rect x="7.500" y="2.500" width="5" height="9" rx="2.500"/><path d="M4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500"/>`,
   stream: `<path d="M3 10h2l2-5 3 10 3-8 2 3h2"/>`,
+  autostart: `<path d="M10 2.500v7M6 5.200a6.500 6.500 0 1 0 8 0"/>`,
   suspicious: `<path d="M10 3 17.500 16.500h-15zM10 8v4M10 14v.500"/>`,
   offline: `<circle cx="10" cy="10" r="7"/><path d="m5 5 10 10"/>`, online: `<circle cx="10" cy="10" r="7"/><path d="m6.800 10.200 2.200 2.200 4.200-4.600"/>`,
 };

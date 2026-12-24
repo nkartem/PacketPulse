@@ -131,6 +131,7 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
   - the internet went down and came back: three failed checks in a row, which is about 20–30 seconds;
   - a possible dangerous device vulnerability found by the automatic check;
   - a port opened on a device that was closed at the previous check (also from the automatic check);
+  - a new or changed autostart entry (checked once a minute, macOS only);
   - the camera or microphone turned on, and a call or another audio/video stream started (see below).
 - **Site names** in connections and in the log are read from the start of the TLS connection (SNI) and from DNS answers. This needs `make agent-sudo`; without it only reverse DNS is available. Names appear for connections opened after the agent started. If an app encrypts DNS and SNI, there is no name.
 
@@ -146,6 +147,14 @@ The gear in the top right corner opens the settings menu with **Database managem
 - **Structure**: each table's columns with types, primary keys and indexes.
 - **Cleanup**: tick the kinds of data (traffic, connection log, notifications, connection quality, device checks, vulnerability cache and so on) and the age: older than 1, 7 or 30 days, or all records. The window shows in advance how many records will go and roughly how much space it frees. Deleting needs a confirmation and cannot be undone. Cleanup never touches your device names, types and models, the list of known devices or the automatic check settings.
 - **Compacting (VACUUM).** After deleting, SQLite only marks the space as free. The "compact the file after deleting" box or the "Compact now" button rewrites the file without the free space, so it gets smaller. While it runs, the agent holds history writes for a couple of seconds.
+
+### App card and autostart
+
+Click an app on the Computer tab: its window starts with **"What this app is"**. The card shows where the file is, who signed it, who started it (the whole chain), when and as which user, which autostart entries launch it, and the SHA-256 of the file. The agent notes when an app has no signature, does not match its signature, or sits in a temporary, shared or hidden folder. Launch arguments are not shown, because they may contain passwords.
+
+The **"Autostart"** button on the same tab lists what macOS starts on its own: launchd agents and services from `/Library` and your home folder, and your cron. Entries worth a look come first, for example a command that downloads code, or an administrator service whose file can be replaced without a password. The agent only reads the list and turns nothing off. Files only an administrator can read are listed separately; run the agent with `sudo` to see them. Login items and background helpers inside apps are not in the list: macOS shows them in System Settings, General → Login Items & Extensions.
+
+These are hints, not an antivirus: malware can have a valid signature, and a developer's own app may have none.
 
 ### Camera, microphone and calls
 
@@ -397,6 +406,8 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/lan/fixes`: what to fix first, based on the latest checks of all devices.
 - `POST /api/lan/autocheck` with JSON `{"on":true}`: automatic checks on the current network.
 - `GET /api/connections?pid=123,456`: connections of the selected processes.
+- `GET /api/process?pid=123,456`: what these apps are: path, signature, who started them.
+- `GET /api/autostart`: what macOS starts on its own.
 - `GET /api/ipinfo?ip=1.2.3.4`: who owns an address.
 - `GET /api/lan`, `/api/router`, `/api/isp`, `/api/firewall`: network devices, router, ISP, firewall.
 - `GET /api/lan/packets?ip=192.168.1.5`: recent packets between the Mac and a device (without `ip`: the whole network feed; needs `sudo`).
@@ -416,6 +427,8 @@ internal/collector/     data collection
   processes_darwin.go   per-process traffic on macOS (nettop)
   wifi_darwin.go        Wi-Fi on macOS (system_profiler, ipconfig, networksetup)
   wifihelper_darwin.go  Wi-Fi network names from the helper
+  procinfo*.go          app card: path, signature, who started it
+  autostart.go          autostart: launchd and cron entries
   conns_darwin.go       a process's connections on macOS (nettop -p)
   extras.go             Wi-Fi cache, connection speeds, reverse DNS
   ipinfo.go             IP owner: RDAP, ASN (Team Cymru), DNS
@@ -462,6 +475,7 @@ web/                    pages (main and app window), embedded into the binary
   lan.js                live device list, packet feed, device window
   check.js              device ports and vulnerabilities
   fixes.js              the "What to fix first" window
+  autostart.js          the Autostart window
   history.js            history, log, notifications
   media.js              camera, microphone and calls
   quality.js            connection quality
