@@ -252,14 +252,20 @@ type httpMsg struct {
 	noReply bool // запросу уже нашли ответ
 }
 
-func (x *extractor) http(c *conn) error {
-	// Кто клиент, решает содержимое: начало соединения могло не попасть в захват.
-	req, resp := &c[0], &c[1]
+// sides решает по содержимому, кто клиент: начало соединения могло не попасть
+// в захват.
+func (c *conn) sides() (req, resp *flow) {
+	req, resp = &c[0], &c[1]
 	if n := req.next(0); n >= 0 && bytes.HasPrefix(req.from(n), []byte("HTTP/")) {
 		req, resp = resp, req
 	} else if n := resp.next(0); n >= 0 && !bytes.HasPrefix(resp.from(n), []byte("HTTP/")) {
 		req, resp = resp, req
 	}
+	return req, resp
+}
+
+func (x *extractor) http(c *conn) error {
+	req, resp := c.sides()
 	asks := parseHTTP(req, nil)
 	for i := range asks {
 		if err := x.upload(&asks[i], req.dst); err != nil {

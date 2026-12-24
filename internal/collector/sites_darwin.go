@@ -10,6 +10,8 @@ import (
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
+
+	"github.com/nkartem/PacketPulse/internal/wire"
 )
 
 // Настоящие имена сайтов. Обратный DNS отдаёт имя сервера у хостинга
@@ -88,6 +90,11 @@ func (c *capture) observe(iface string, k flowKey, out bool, pkt gopacket.Packet
 			f.tx += n
 		} else {
 			f.rx += n
+		}
+	}
+	if len(tcp.Payload) > 0 && iface != "lo0" && len(c.attacks) < maxAttackQueue {
+		if signs, host, path := wire.RequestSigns(tcp.Payload); len(signs) > 0 {
+			c.attacks = append(c.attacks, httpAttack{out: out, remote: k.rmt.String(), host: host, path: path, sign: signs[0]})
 		}
 	}
 	if out && len(tcp.Payload) > 0 && c.sites.get(k) == "" {
@@ -190,6 +197,14 @@ func (c *capture) takeFinished(now time.Time) []shortFlow {
 		f := &res[i]
 		f.Site, _ = c.siteName(f.Proto, f.LocalAddr, f.LocalPort, f.RemoteAddr, f.RemotePort)
 	}
+	return res
+}
+
+func takeHTTPAttacks() []httpAttack {
+	cap0.mu.Lock()
+	defer cap0.mu.Unlock()
+	res := cap0.attacks
+	cap0.attacks = nil
 	return res
 }
 

@@ -3,7 +3,7 @@
 // и помечает каждый поток как обычный, требующий внимания или подозрительный
 // с понятной причиной. Правила объяснимые — пользователь видит, почему.
 
-const an = { range: "day", device: "", devices: [], data: null, error: "", q: "", label: "" };
+const an = { range: "day", device: "", devices: [], data: null, error: "", q: "", label: "", beacons: null };
 let anTimer = null;
 
 const AN_LABEL = {
@@ -78,9 +78,27 @@ function renderAnalysis() {
     <tbody>${rows}</tbody></table></div>`;
   const found = shown.length < a.flows.length ? `<div class="muted small an-found">Показано ${shown.length} из ${a.flows.length}</div>` : "";
 
-  setHTML(box, pick + summary + charts +
+  setHTML(box, pick + summary + charts + beaconsHTML(a.beacons || []) +
     `<div class="an-note muted small">Оценка по простым правилам: новый адресат, необычный или небезопасный порт, крупная отправка, частые повторяющиеся соединения. Это подсказка, а не приговор — смотрите на причину.</div>` +
     found + (shown.length ? table : `<div class="panel empty">Ничего не найдено</div>`));
+}
+
+const fmtEvery = (s) => {
+  if (s < 90) return `${s} сек`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч${m % 60 ? ` ${m % 60} мин` : ""}`;
+};
+
+// Связь через равные промежутки: сначала необычные порты в интернете.
+function beaconsHTML(list) {
+  if (!list.length) return "";
+  const rows = list.slice(0, 50).map((b) => `<tr>
+    <td><b translate="no">${esc(b.app || "?")}</b>${b.odd ? ` <span class="tag warn">проверьте</span>` : ""}</td>
+    <td class="obj-name"><span translate="no">${esc(b.host || b.addr)}</span><span class="muted">:${esc(b.port)}</span>${b.scope === "lan" ? `<div class="muted small">локальная сеть</div>` : ""}</td>
+    <td>${fmtEvery(b.every)}</td><td class="num">${fmtNum(b.count)}</td><td class="num">${fmtBytes(b.rx + b.tx)}</td></tr>`).join("");
+  return `<details class="an-beacons" ${an.beacons ?? list.some((b) => b.odd) ? "open" : ""}><summary>Связь через равные промежутки: ${fmtNum(list.length)}</summary>
+    <p class="muted small">Так программы проверяют почту и обновления, но так же ждут команд и вредоносные. Посмотрите, знакома ли вам программа.</p>
+    <div class="table-wrap"><table class="static"><thead><tr><th>Программа</th><th>Адресат</th><th>Каждые</th><th class="num">Раз</th><th class="num">Объём</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
 
 function anCard(kind, n, label) {
@@ -117,6 +135,12 @@ async function pollAnalysis() {
   clearTimeout(anTimer);
   anTimer = setTimeout(pollAnalysis, 15000);
 }
+
+// Список обновляется сам: помним, раскрыл его человек или свернул.
+document.addEventListener("click", (e) => {
+  const s = e.target.closest(".an-beacons summary");
+  if (s) an.beacons = !s.parentElement.open;
+});
 
 $("anSearch").addEventListener("input", (e) => { an.q = e.target.value.trim(); renderAnalysis(); });
 

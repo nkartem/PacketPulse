@@ -67,3 +67,22 @@ func TestCaptureFlowAndTLS(t *testing.T) {
 		t.Fatalf("не найден SNI: %q", f.pkts[2].Summary)
 	}
 }
+
+func TestCaptureSeesHTTPAttacks(t *testing.T) {
+	c := newCapture(nil, nil)
+	c.local = map[netip.Addr]bool{netip.MustParseAddr("192.168.1.10"): true}
+	c.localAt = time.Now()
+	bad := []byte("GET /item?id=1'+or+'1'='1&key=hunter2 HTTP/1.1\r\nHost: shop.example\r\n\r\n")
+	c.handle("en0", buildTCP(t, "192.168.1.66", "192.168.1.10", 50000, 80, false, true, bad))
+	c.handle("en0", buildTCP(t, "192.168.1.10", "1.2.3.4", 50000, 80, false, true, bad))
+	c.handle("en0", buildTCP(t, "192.168.1.10", "1.2.3.4", 50000, 80, false, true, []byte("GET /item?id=1 HTTP/1.1\r\n\r\n")))
+	if len(c.attacks) != 2 || c.attacks[0].out || c.attacks[0].remote != "192.168.1.66" || !c.attacks[1].out || c.attacks[1].path != "/item" || c.attacks[1].host != "shop.example" {
+		t.Fatalf("%+v", c.attacks)
+	}
+	for range maxAttackQueue * 2 {
+		c.handle("en0", buildTCP(t, "192.168.1.66", "192.168.1.10", 50000, 80, false, true, bad))
+	}
+	if len(c.attacks) != maxAttackQueue {
+		t.Errorf("очередь %d", len(c.attacks))
+	}
+}

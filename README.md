@@ -127,6 +127,10 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
     - it looks like a scan: within a minute an app opened TCP connections to 20 or more ports of one address, or to 30 or more addresses on one port (on the internet, common ports such as 443 do not count). PacketPulse's own port checks are not counted;
     - the router may be spoofed (ARP spoofing): the router address started answering with the MAC of another device on this network. Replacing the router with a mesh node can look the same.
 
+    - it looks like password guessing against this Mac: 10 or more connections in 5 minutes from one address to SSH, screen sharing or file sharing. The agent sees the connections, not the passwords, and blocks nothing;
+    - an app contacts an internet address on an unusual port at equal intervals (once every 7 days for the same thing);
+    - with `sudo`: an unencrypted HTTP request has signs of an attack on a site (see "Attack signs" on the Packets tab). The notification contains the page address without its parameters.
+
     These are hints, not an antivirus: the agent may miss connections shorter than half a second, and a torrent client or an app that works with a cloud database can cause a false alarm.
   - the internet went down and came back: three failed checks in a row, which is about 20–30 seconds;
   - a possible dangerous device vulnerability found by the automatic check;
@@ -167,6 +171,8 @@ The camera or microphone turning on and a new call are also sent as notification
 
 The **"Analysis"** tab looks at the Mac's own connections over an hour, a day or a week and labels each destination **normal**, **needs attention** or **suspicious**, with a plain reason: a new destination, an unusual or unsafe port, a large upload, or frequent repeated connections. Alongside are charts of apps by volume and which countries traffic goes to (country and network come from ASN lookups for the larger internet destinations). At the top you can pick a **device**: not only the Mac itself, but any device whose destinations have already been saved through "Watch traffic". It is a hint, not a verdict: you can see why a flow is labeled that way.
 
+The same tab lists **"Contact at equal intervals"** ("beacons"): apps that opened a connection to one destination at least 9 times at almost the same interval, from 15 seconds to 6 hours. This is how mail and updates are checked, but malware waits for commands the same way. The "check" label marks internet destinations on an unusual port. A connection that stays open is not counted as a beacon.
+
 The search field and the rating list above the table keep only the rows you need: by app, destination, port (`:443`), country or network, for example only the suspicious ones.
 
 ### Connection quality
@@ -206,6 +212,7 @@ A separate packet analyzer. It does not get in the way of the other tabs: it has
 - **Protocol tree**: frame, Ethernet/VLAN, Loopback, ARP, IPv4, IPv6 with extension headers, ICMP, ICMPv6, IGMP, TCP with flags and options, UDP, DNS/mDNS/LLMNR, HTTP and SSDP, TLS (records, Client/Server Hello, SNI, ALPN, versions), DHCP, NTP, QUIC (headers), PKTAP. Next to it, **hex and ASCII**: the selected field is highlighted in the bytes, and clicking a byte selects its field.
 - **Display filter** in Wireshark syntax: `ip.addr == 192.168.1.10 && tcp.port == 443`, `dns || arp`, `!(mdns || ssdp)`, `http.host contains "example"`, `tls.handshake.extensions_server_name matches "(?i)google"`, `tcp.port in {80 443}`, `ip.src == 10.0.0.0/8`, `frame contains 16:03:01`. The field suggests field names and shows errors right away. The field selected in the tree has "Filter", "…and", "…or" and "Hide these" buttons. The "Examples" button offers ready-made filters.
 - **Follow Stream**: a double click on a packet or the "TCP/UDP stream" button puts the whole conversation of a connection together in the right order, without repeats, marking missing bytes. Shown as text or hex, both sides or one.
+- **Attack signs**: the button shows HTTP requests that look like an attempt to hack a site: SQL injection, leaving the site folder, running commands, script injection, Log4Shell, Shellshock, PHP code. You see who sent the request to whom, what exactly matched and what the server answered. Double encoding and inserted comments are removed first. Only unencrypted requests are checked, and the agent never sends such requests itself. A match does not mean the attack worked.
 - **Files from traffic** (like "Export Objects" in Wireshark): the "Files" button shows everything sent without encryption over HTTP (downloads, submitted forms and files) and FTP: name, server, type, size. Download files one by one or all at once as a `.zip`. Gzip and deflate compression is removed, out-of-order packets are put back in place, and if some packets are missing from the capture the file is marked "damaged". The filter applies: connections where at least one packet matches it are used. Files cannot be taken from HTTPS, and "From agent memory" cuts large packets, so capture on this tab to get files. The page never opens the files: they can contain anything.
 - **File analysis** (the job of Binwalk and Foremost): the "Analyze a file" button for a file from disk up to 100 MB, or "Analyze" in the "Files" list. It shows what the file really is, whatever its name says, its SHA-256, what is hidden inside and where (pictures, archives, documents, databases, Windows, Linux and macOS programs, parts of router firmware, private keys), the list of files in a ZIP, web addresses, and a chart of byte randomness: tall bars are compressed or encrypted data. Every part found can be downloaded. It warns when a program pretends to be a picture or a document, a file has a double extension, a document contains macros, or extra data is appended after the end of the file. This is not an antivirus: "no warnings" does not mean "safe". The file is analyzed on your computer, nothing in it is run, it is not sent to the internet or written to disk, and it stays in the agent's memory for 15 minutes at most.
 - **Statistics** (respecting the filter): protocol hierarchy, IP/TCP/UDP conversations, IP/TCP/UDP endpoints and a packets-over-time graph. Clicking a row sets a filter for that conversation or endpoint.
@@ -402,7 +409,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/lan/packets?ip=192.168.1.5`: recent packets between the Mac and a device (without `ip`: the whole network feed; needs `sudo`).
 - `POST /api/lan/scan`: search the subnet for devices right now.
 - `GET /api/iface?name=en0`: what a network card is and who uses it.
-- Packets tab: `GET /api/wire/status`, `GET /api/wire/ifaces`, `GET /api/wire/fields` (fields for the filter), `GET /api/wire/bpf?expr=` and `GET /api/wire/filter?expr=` (check filters), `GET /api/wire/list?filter=&from=&count=` (list rows, `from=-1`: the last ones), `GET /api/wire/packet?no=` (tree and bytes), `GET /api/wire/follow?no=`, `GET /api/wire/stats?kind=protocols|conv-ip|conv-tcp|conv-udp|end-ip|end-tcp|end-udp|io&filter=`, `GET /api/wire/save?filter=` (pcapng, or classic pcap with `format=pcap`), `GET /api/wire/objects?filter=` (files from traffic), `GET /api/wire/object?id=` (one file), `GET /api/wire/objects.zip?filter=` (all at once). File analysis: `POST /api/file/analyze?name=` with the file as the body and `Content-Type: application/octet-stream`, or `?object=ID` for a file from traffic, `GET /api/file/part?id=&off=` (download a part that was found). Actions: `POST /api/wire/start` with JSON `{"ifaces":["en0"],"filter":"port 53","promisc":false,"pktap":true}`, `POST /api/wire/stop`, `POST /api/wire/clear`, `POST /api/wire/memory` with JSON `{}`, `POST /api/wire/open?name=file.pcapng` with the file as the body and `Content-Type: application/octet-stream`.
+- Packets tab: `GET /api/wire/status`, `GET /api/wire/ifaces`, `GET /api/wire/fields` (fields for the filter), `GET /api/wire/bpf?expr=` and `GET /api/wire/filter?expr=` (check filters), `GET /api/wire/list?filter=&from=&count=` (list rows, `from=-1`: the last ones), `GET /api/wire/packet?no=` (tree and bytes), `GET /api/wire/follow?no=`, `GET /api/wire/stats?kind=protocols|conv-ip|conv-tcp|conv-udp|end-ip|end-tcp|end-udp|io&filter=`, `GET /api/wire/save?filter=` (pcapng, or classic pcap with `format=pcap`), `GET /api/wire/attacks?filter=` (attack signs), `GET /api/wire/objects?filter=` (files from traffic), `GET /api/wire/object?id=` (one file), `GET /api/wire/objects.zip?filter=` (all at once). File analysis: `POST /api/file/analyze?name=` with the file as the body and `Content-Type: application/octet-stream`, or `?object=ID` for a file from traffic, `GET /api/file/part?id=&off=` (download a part that was found). Actions: `POST /api/wire/start` with JSON `{"ifaces":["en0"],"filter":"port 53","promisc":false,"pktap":true}`, `POST /api/wire/stop`, `POST /api/wire/clear`, `POST /api/wire/memory` with JSON `{}`, `POST /api/wire/open?name=file.pcapng` with the file as the body and `Content-Type: application/octet-stream`.
 - `GET /api/packets?proto=tcp4&laddr=…&lport=…&raddr=…&rport=…&dir=in|out`: captured packets of a connection.
 
 The agent writes its texts in Russian; in English mode the page translates them with the dictionary in `web/i18n-en.js`.
@@ -440,6 +447,7 @@ internal/collector/     data collection
   sensors_darwin.go     camera and microphone on macOS (CoreMediaIO, CoreAudio)
   sampler.go            per-minute traffic and the log, from connection samples
   alerts.go             notification rules
+  beacon.go             beacons, password guessing against the Mac, notifications about HTTP attacks
   sites_darwin.go       site names from TLS (SNI) and DNS
   *_other.go            stubs for Linux and Windows
 internal/wire/          Packets tab: protocol decoding, filters, streams, statistics, .pcap/.pcapng
@@ -466,6 +474,7 @@ web/                    pages (main and app window), embedded into the binary
   media.js              camera, microphone and calls
   quality.js            connection quality
   wire.js               Packets tab
+  attacks.js            attack signs in HTTP (a window on the Packets tab)
   objects.js            files from traffic (a window on the Packets tab)
   file.js               file analysis (a window on the Packets tab)
   i18n.js, i18n-en.js   language switch and the English dictionary

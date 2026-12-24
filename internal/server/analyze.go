@@ -43,15 +43,16 @@ type nameTotal struct {
 }
 
 type analysis struct {
-	Range   string         `json:"range"`
-	Device  string         `json:"device,omitempty"`
-	Start   int64          `json:"start"`
-	Counts  map[string]int `json:"counts"`
-	Flows   []flowView     `json:"flows"`
-	Apps    []nameTotal    `json:"apps"`
-	Lands   []nameTotal    `json:"countries"`
-	TotalRx uint64         `json:"totalRx"`
-	TotalTx uint64         `json:"totalTx"`
+	Range   string             `json:"range"`
+	Device  string             `json:"device,omitempty"`
+	Start   int64              `json:"start"`
+	Counts  map[string]int     `json:"counts"`
+	Flows   []flowView         `json:"flows"`
+	Apps    []nameTotal        `json:"apps"`
+	Lands   []nameTotal        `json:"countries"`
+	Beacons []collector.Beacon `json:"beacons"`
+	TotalRx uint64             `json:"totalRx"`
+	TotalTx uint64             `json:"totalTx"`
 }
 
 func analysisRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store) {
@@ -109,6 +110,15 @@ func analysisRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store)
 		}
 		a := buildAnalysis(key, rng.Start(now), now, flows)
 		a.Device = dev
+		a.Beacons = []collector.Beacon{}
+		if dev == "" { // у чужих устройств начала соединений не видны
+			starts, err := st.ConnStarts(time.Unix(rng.Start(now), 0))
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "не удалось разобрать трафик")
+				return
+			}
+			a.Beacons = append(a.Beacons, collector.Beacons(starts)...)
+		}
 		writeJSON(w, a)
 	})
 }
