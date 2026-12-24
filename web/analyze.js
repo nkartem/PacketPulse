@@ -3,7 +3,7 @@
 // и помечает каждый поток как обычный, требующий внимания или подозрительный
 // с понятной причиной. Правила объяснимые — пользователь видит, почему.
 
-const an = { range: "day", device: "", devices: [], data: null, error: "" };
+const an = { range: "day", device: "", devices: [], data: null, error: "", q: "", label: "" };
 let anTimer = null;
 
 const AN_LABEL = {
@@ -17,6 +17,15 @@ function deviceSelector() {
     an.devices.map((d) => `<option value="${esc(d.mac)}" ${d.mac === an.device ? "selected" : ""}>${esc(d.name || d.ip || d.mac)}</option>`)
   ).join("");
   return `<div class="an-pick"><label>Смотрим трафик: <select id="anDevice">${opts}</select></label>${an.device ? `<span class="muted small">Адресаты этого устройства сохраняются в базе 7 дней (как журнал) и копятся, пока включён «Смотреть трафик».</span>` : ``}</div>`;
+}
+
+// Все слова поиска должны найтись в строке: программа, адресат, порт, страна.
+// Страну и подписи ищем и на языке страницы.
+function anMatch(f) {
+  if (an.label && f.label !== an.label) return false;
+  const where = f.scope === "lan" ? "локальная сеть" : "интернет";
+  const text = [f.app, f.host, f.addr, ":" + f.port, f.proto, f.country, f.asName, where, tr(where)].join(" ").toLowerCase();
+  return an.q.toLowerCase().split(/\s+/).every((w) => text.includes(w));
 }
 
 function renderAnalysis() {
@@ -48,7 +57,8 @@ function renderAnalysis() {
     ${a.countries.length ? barChart("Куда уходит трафик (страны)", a.countries, fmtBytes) : ""}
   </div>`;
 
-  const rows = a.flows.map((f) => {
+  const shown = a.flows.filter(anMatch);
+  const rows = shown.map((f) => {
     const L = AN_LABEL[f.label];
     const where = f.scope === "lan" ? "локальная сеть" : (f.country ? esc(f.country) : "интернет");
     const reasons = (f.reasons || []).map((r) => `<span class="an-why ${r.code === "ok" ? "ok" : ""}">${esc(r.text)}</span>`).join("");
@@ -57,7 +67,7 @@ function renderAnalysis() {
       <td>${f.host ? `<div>${esc(f.host)}</div><div class="muted small mono">${esc(f.addr)}</div>` : `<span class="mono">${esc(f.addr)}</span>`}
           ${f.asName ? `<div class="muted small">${esc(f.asName)}</div>` : ""}</td>
       <td>${esc(f.app)}</td>
-      <td>${esc(f.proto || f.port)} · ${where}</td>
+      <td>${esc([f.proto, f.port].filter(Boolean).join(" "))} · ${where}</td>
       <td class="num">${fmtBytes(f.rx + f.tx)}</td>
       <td class="why-cell">${reasons}</td>
     </tr>`;
@@ -66,10 +76,11 @@ function renderAnalysis() {
   const table = `<div class="table-wrap"><table class="lanpk an-table">
     <thead><tr><th>Оценка</th><th>Адресат</th><th>Программа</th><th>Протокол · где</th><th class="num">Объём</th><th>Почему</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
+  const found = shown.length < a.flows.length ? `<div class="muted small an-found">Показано ${shown.length} из ${a.flows.length}</div>` : "";
 
   setHTML(box, pick + summary + charts +
     `<div class="an-note muted small">Оценка по простым правилам: новый адресат, необычный или небезопасный порт, крупная отправка, частые повторяющиеся соединения. Это подсказка, а не приговор — смотрите на причину.</div>` +
-    table);
+    found + (shown.length ? table : `<div class="panel empty">Ничего не найдено</div>`));
 }
 
 function anCard(kind, n, label) {
@@ -107,7 +118,10 @@ async function pollAnalysis() {
   anTimer = setTimeout(pollAnalysis, 15000);
 }
 
+$("anSearch").addEventListener("input", (e) => { an.q = e.target.value.trim(); renderAnalysis(); });
+
 document.addEventListener("change", (e) => {
+  if (e.target.id === "anLabel") { an.label = e.target.value; renderAnalysis(); return; }
   if (e.target.id !== "anDevice") return;
   an.device = e.target.value;
   an.data = null;

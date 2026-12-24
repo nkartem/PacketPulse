@@ -31,7 +31,12 @@ func historyCSV(st *store.Store, r *http.Request) ([][]string, error) {
 
 // journalCSV: все записи журнала, которые подходят под поиск.
 func journalCSV(st *store.Store, r *http.Request) ([][]string, error) {
-	conns, err := st.Journal(store.JournalQuery{Search: r.URL.Query().Get("q"), Limit: store.NoLimit})
+	q, err := journalQuery(r)
+	if err != nil {
+		return nil, err
+	}
+	q.Limit = store.NoLimit
+	conns, err := st.Journal(q)
 	res := [][]string{{"started", "last_seen", "app", "process", "pid", "protocol", "site", "remote_ip", "remote_port", "interface", "bytes_in", "bytes_out", "open"}}
 	for _, c := range conns {
 		res = append(res, []string{c.First.Format(csvTime), c.Last.Format(csvTime), cell(c.App), cell(c.Process), strconv.Itoa(c.PID),
@@ -59,7 +64,7 @@ func exportRoutes(mux *http.ServeMux, st *store.Store) {
 				return
 			}
 			rows, err := f(st, r)
-			if errors.Is(err, errBadRange) {
+			if errors.Is(err, errBadRange) || errors.Is(err, errBadFilter) {
 				writeError(w, http.StatusBadRequest, err.Error())
 				return
 			} else if err != nil {

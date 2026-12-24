@@ -7,8 +7,10 @@ package store
 
 import (
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -16,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite" // драйвер без cgo: образ Docker собирается с CGO_ENABLED=0
+	"modernc.org/sqlite" // драйвер без cgo: образ Docker собирается с CGO_ENABLED=0
 )
 
 const (
@@ -331,9 +333,67 @@ func (s *Store) SaveConns(conns []*Conn) error {
 const NoLimit = -1
 
 type JournalQuery struct {
-	Search string // программа, сайт или адрес
-	Before int64  // записи старше этого ID (следующая страница)
-	Limit  int
+	// Слова через пробел: программа, сайт или адрес. Подходят записи, где есть
+	// все слова. «-слово» исключает, «:443» ищет порт.
+	Search   string
+	Proto    string    // tcp, udp или пусто
+	Scope    string    // internet, lan или пусто
+	OpenOnly bool      // только открытые сейчас
+	Since    time.Time // были активны не раньше
+	MinBytes int64     // принято и отправлено не меньше
+	Before   int64     // записи старше этого ID (следующая страница)
+	Limit    int
+}
+
+// pp_lan(адрес): 1, если адрес из локальной сети.
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("pp_lan", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		s, _ := args[0].(string)
+		a, err := netip.ParseAddr(s)
+		if err == nil && (a.IsPrivate() || a.IsLinkLocalUnicast()) {
+			return int64(1), nil
+		}
+		return int64(0), nil
+	})
+}
+
+// where собирает условие и его значения.
+func (q JournalQuery) where() (string, []any) {
+	cond, args := []string{"id < ?"}, []any{q.Before}
+	add := func(c string, v ...any) { cond, args = append(cond, c), append(args, v...) }
+	for _, word := range strings.Fields(q.Search) {
+		not := ""
+		if w := strings.TrimPrefix(word, "-"); w != word && w != "" {
+			not, word = "NOT ", w
+		}
+		if p, ok := strings.CutPrefix(word, ":"); ok {
+			if _, err := strconv.ParseUint(p, 10, 16); err == nil {
+				add(not+"rport = ?", p)
+				continue
+			}
+		}
+		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(word) + "%"
+		add(not+`(app LIKE ? ESCAPE '\' OR process LIKE ? ESCAPE '\' OR site LIKE ? ESCAPE '\' OR raddr LIKE ? ESCAPE '\')`, like, like, like, like)
+	}
+	if q.Proto != "" {
+		add("substr(proto, 1, 3) = ?", q.Proto) // в базе tcp4, tcp6, udp4, udp6
+	}
+	switch q.Scope {
+	case "lan":
+		add("pp_lan(raddr) = 1")
+	case "internet":
+		add("pp_lan(raddr) = 0")
+	}
+	if q.OpenOnly {
+		add("open = 1")
+	}
+	if !q.Since.IsZero() {
+		add("last >= ?", q.Since.Unix())
+	}
+	if q.MinBytes > 0 {
+		add("rx + tx >= ?", q.MinBytes)
+	}
+	return strings.Join(cond, " AND "), args
 }
 
 // Journal возвращает записи, новые сверху.
@@ -341,10 +401,9 @@ func (s *Store) Journal(q JournalQuery) ([]Conn, error) {
 	if q.Before <= 0 {
 		q.Before = 1<<63 - 1
 	}
-	like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q.Search) + "%"
+	where, args := q.where()
 	rows, err := s.db.Query(`SELECT id,first,last,app,process,pid,proto,raddr,rport,site,iface,rx,tx,open FROM conns
-		WHERE id < ?1 AND (app LIKE ?2 ESCAPE '\' OR process LIKE ?2 ESCAPE '\' OR site LIKE ?2 ESCAPE '\' OR raddr LIKE ?2 ESCAPE '\')
-		ORDER BY id DESC LIMIT ?3`, q.Before, like, q.Limit)
+		WHERE `+where+` ORDER BY id DESC LIMIT ?`, append(args, q.Limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -526,7 +585,7 @@ func (s *Store) QualityHistory(now time.Time, r Range) (QualityHistory, error) {
 
 // ---------- события ----------
 
-// Event это уведомление. Kind: device, upload, offline, online.
+// Event это уведомление. Kind: device, upload, suspicious, offline, online, vuln, camera, mic, stream.
 type Event struct {
 	ID    int64     `json:"id"`
 	Time  time.Time `json:"time"`

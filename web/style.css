@@ -429,7 +429,7 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .lang { font-weight: 600; }
 .second { margin-top: 28px; }
 .event-ico { color: var(--muted); }
-.event-ico.e-offline { color: var(--bad); }
+.event-ico.e-offline, .event-ico.e-suspicious { color: var(--bad); }
 .event-ico.e-online { color: var(--rx); }
 .hstats .value, .stats .value, .wifi-hero-title, .owner-name, h1, h2 { font-family: var(--round); }
 
@@ -512,7 +512,11 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 
 .an-pick { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 16px 0 4px; }
 .an-pick label { font-size: 13px; color: var(--muted); }
-.an-pick select { background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+.an-pick select, .filters select { background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+.an-found { margin: 8px 0; }
+.filters { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+#jourFilters { margin-bottom: 12px; }
+.filters select { max-width: 100%; }
 
 /* выбор типа устройства в окне устройства */
 .dev-rename .dev-type-lbl { color: var(--muted); font-size: 13px; margin-left: 8px; }

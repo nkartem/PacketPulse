@@ -20,7 +20,7 @@ A web app that shows in the browser what is happening on your network. The tabs:
 - **Packets**: a Wireshark-style packet analyzer: capture on chosen network cards with a BPF filter, a colored packet list, a protocol tree, hex, display filters, Follow Stream, statistics, opening and saving `.pcap`/`.pcapng`, see [Packets tab](#packets-tab-like-wireshark).
 - **Connection**: latency and loss to the router and to the internet on a chart, and a verdict on where the problem is.
 
-The bell in the header shows notifications: a new device on the network, an unusually large upload, the internet going down, a dangerous device vulnerability.
+The bell in the header shows notifications: a new device on the network, suspicious activity, an unusually large upload, the internet going down, a dangerous device vulnerability.
 
 While text is selected on the page, that block is not refreshed, so you can copy it calmly. Clear the selection and the data catches up at once.
 
@@ -115,9 +115,16 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
 
 - **History**: traffic for an hour, a day or a week, and apps by volume. It counts the internet and the local network; traffic inside the computer (`lo0`) is left out. With a VPN on, traffic may be counted twice: for the app and for the VPN itself.
 - **Log**: every connection with its app, site, duration and volume, including closed ones. Connections are measured twice a second, so the last fraction of a second of a closed connection may be missed. With `sudo`, packet capture adds shorter TCP connections, but their app cannot be determined.
+  - The search understands several words at once: `chrome google` finds entries that contain both, `-word` excludes, `:443` searches for a port. Next to it are filters: period, TCP or UDP, internet or local network, size, open only. The CSV is downloaded with the same search and filters.
 - **Notifications** (the bell and macOS system notifications):
   - a new device on the network. Devices are remembered separately for each network (by the router's MAC). On an unfamiliar network the agent silently remembers everyone for the first 10 minutes;
   - an unusually large upload: an app sent more than 100 MB to the internet in 10 minutes and at least 5 times more than is usual for it (based on 7 days of history). At most once every 6 hours per app;
+  - suspicious activity, at most once a day for the same thing:
+    - an app connects to an internet address on an unsafe port: Telnet, FTP, SMB, NetBIOS, RDP, MySQL, PostgreSQL;
+    - it looks like a scan: within a minute an app opened TCP connections to 20 or more ports of one address, or to 30 or more addresses on one port (on the internet, common ports such as 443 do not count). PacketPulse's own port checks are not counted;
+    - the router may be spoofed (ARP spoofing): the router address started answering with the MAC of another device on this network. Replacing the router with a mesh node can look the same.
+
+    These are hints, not an antivirus: the agent may miss connections shorter than half a second, and a torrent client or an app that works with a cloud database can cause a false alarm.
   - the internet went down and came back: three failed checks in a row, which is about 20–30 seconds;
   - a possible dangerous device vulnerability found by the automatic check;
   - the camera or microphone turned on, and a call or another audio/video stream started (see below).
@@ -156,6 +163,8 @@ The camera or microphone turning on and a new call are also sent as notification
 
 The **"Analysis"** tab looks at the Mac's own connections over an hour, a day or a week and labels each destination **normal**, **needs attention** or **suspicious**, with a plain reason: a new destination, an unusual or unsafe port, a large upload, or frequent repeated connections. Alongside are charts of apps by volume and which countries traffic goes to (country and network come from ASN lookups for the larger internet destinations). At the top you can pick a **device**: not only the Mac itself, but any device whose destinations have already been saved through "Watch traffic". It is a hint, not a verdict: you can see why a flow is labeled that way.
 
+The search field and the rating list above the table keep only the rows you need: by app, destination, port (`:443`), country or network, for example only the suspicious ones.
+
 ### Connection quality
 
 The "Connection" tab: every 3 seconds the agent pings the router and `1.1.1.1` and charts latency and loss for an hour, a day or a week. From the last 5 minutes it works out where the problem is: between the Mac and the router (Wi-Fi, cable) or further on (the ISP, a VPN). No administrator rights are needed. The data is kept for 31 days.
@@ -167,7 +176,8 @@ Click a device on the map, type a "Custom name" and save it. The name is stored 
 ### Export
 
 - "History" → **CSV**: traffic by time and by app for the selected period.
-- "Log" → **CSV**: every entry that matches the search.
+- "Log" → **CSV**: every entry that matches the search and the filters.
+- "Packets" → **⤓ .pcapng** or **⤓ .pcap**: the packets visible with the current filter.
 - "Log" → **Packets .pcapng**: the latest packets of all apps (up to 40 MB) for Wireshark. Needs `make agent-sudo`.
 - In a connection's packet window → **Save .pcap**: this connection only.
 
@@ -193,7 +203,7 @@ A separate packet analyzer. It does not get in the way of the other tabs: it has
 - **Display filter** in Wireshark syntax: `ip.addr == 192.168.1.10 && tcp.port == 443`, `dns || arp`, `!(mdns || ssdp)`, `http.host contains "example"`, `tls.handshake.extensions_server_name matches "(?i)google"`, `tcp.port in {80 443}`, `ip.src == 10.0.0.0/8`, `frame contains 16:03:01`. The field suggests field names and shows errors right away. The field selected in the tree has "Filter", "…and", "…or" and "Hide these" buttons. The "Examples" button offers ready-made filters.
 - **Follow Stream**: a double click on a packet or the "TCP/UDP stream" button puts the whole conversation of a connection together in the right order, without repeats, marking missing bytes. Shown as text or hex, both sides or one.
 - **Statistics** (respecting the filter): protocol hierarchy, IP/TCP/UDP conversations, IP/TCP/UDP endpoints and a packets-over-time graph. Clicking a row sets a filter for that conversation or endpoint.
-- **Files**: "Open file" reads `.pcap` and `.pcapng` (for example from Wireshark or tcpdump, up to 200 MB), "⤓ .pcapng" saves the packets visible with the current filter. "From agent memory" shows packets the agent has already captured for the other tabs (the first 4096 bytes of each).
+- **Files**: "Open file" reads `.pcap` and `.pcapng` (for example from Wireshark or tcpdump, up to 200 MB), "⤓ .pcapng" saves the packets visible with the current filter. "⤓ .pcap" does the same in the older format, but it holds packets from one kind of card only (Wi-Fi and VPN together do not fit): in that case keep one card with the filter `frame.interface_name == "en0"`. "From agent memory" shows packets the agent has already captured for the other tabs (the first 4096 bytes of each).
 
 Packets live only in the agent's memory: up to 300,000 packets or 256 MB. When space runs out, capture stops and the page offers to save the packets or clear the list. Linux and Windows have no live capture yet, but files open and are decoded.
 
@@ -363,7 +373,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/wifi`: Wi-Fi details.
 - `GET /api/media`: the camera and microphone (on, since when, apps, devices) and the audio/video streams over the network.
 - `GET /api/history?range=hour|day|week`: traffic over time and apps by volume.
-- `GET /api/journal?q=chrome&before=123`: connection log, newest first.
+- `GET /api/journal?q=chrome&before=123`: connection log, newest first. Filters: `proto=tcp|udp`, `scope=internet|lan`, `range=hour|day|week`, `open=1`, `min=` (bytes). They also work in `journal.csv`.
 - `GET /api/events`, `POST /api/events/read`: notifications, mark them as read.
 - `GET /api/db`: where the database is, its size, tables, columns and indexes.
 - `GET /api/db/clean?tables=conns,traffic&days=7`: how many records and how much space a cleanup would remove (deletes nothing). `days=0`: all records.
@@ -384,7 +394,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/lan/packets?ip=192.168.1.5`: recent packets between the Mac and a device (without `ip`: the whole network feed; needs `sudo`).
 - `POST /api/lan/scan`: search the subnet for devices right now.
 - `GET /api/iface?name=en0`: what a network card is and who uses it.
-- Packets tab: `GET /api/wire/status`, `GET /api/wire/ifaces`, `GET /api/wire/fields` (fields for the filter), `GET /api/wire/bpf?expr=` and `GET /api/wire/filter?expr=` (check filters), `GET /api/wire/list?filter=&from=&count=` (list rows, `from=-1`: the last ones), `GET /api/wire/packet?no=` (tree and bytes), `GET /api/wire/follow?no=`, `GET /api/wire/stats?kind=protocols|conv-ip|conv-tcp|conv-udp|end-ip|end-tcp|end-udp|io&filter=`, `GET /api/wire/save?filter=` (pcapng). Actions: `POST /api/wire/start` with JSON `{"ifaces":["en0"],"filter":"port 53","promisc":false,"pktap":true}`, `POST /api/wire/stop`, `POST /api/wire/clear`, `POST /api/wire/memory` with JSON `{}`, `POST /api/wire/open?name=file.pcapng` with the file as the body and `Content-Type: application/octet-stream`.
+- Packets tab: `GET /api/wire/status`, `GET /api/wire/ifaces`, `GET /api/wire/fields` (fields for the filter), `GET /api/wire/bpf?expr=` and `GET /api/wire/filter?expr=` (check filters), `GET /api/wire/list?filter=&from=&count=` (list rows, `from=-1`: the last ones), `GET /api/wire/packet?no=` (tree and bytes), `GET /api/wire/follow?no=`, `GET /api/wire/stats?kind=protocols|conv-ip|conv-tcp|conv-udp|end-ip|end-tcp|end-udp|io&filter=`, `GET /api/wire/save?filter=` (pcapng, or classic pcap with `format=pcap`). Actions: `POST /api/wire/start` with JSON `{"ifaces":["en0"],"filter":"port 53","promisc":false,"pktap":true}`, `POST /api/wire/stop`, `POST /api/wire/clear`, `POST /api/wire/memory` with JSON `{}`, `POST /api/wire/open?name=file.pcapng` with the file as the body and `Content-Type: application/octet-stream`.
 - `GET /api/packets?proto=tcp4&laddr=…&lport=…&raddr=…&rport=…&dir=in|out`: captured packets of a connection.
 
 The agent writes its texts in Russian; in English mode the page translates them with the dictionary in `web/i18n-en.js`.

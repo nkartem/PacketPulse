@@ -86,10 +86,18 @@
       <div class="section-head">
         <h2>Журнал соединений <span class="muted small">· хранится 7 дней, вместе с уже закрытыми</span></h2>
         <div class="controls">
-          <input type="search" id="jourSearch" placeholder="Программа, сайт или адрес">
-          <button class="btn2" id="jourCSV" title="Скачать все записи журнала, которые подходят под поиск">⤓ CSV</button>
+          <input type="search" id="jourSearch" placeholder="Программа, сайт или адрес" title="Несколько слов ищутся вместе. «-слово» исключает, «:443» ищет порт">
+          <button class="btn2" id="jourCSV" title="Скачать все записи журнала, которые подходят под поиск и фильтры">⤓ CSV</button>
           <button class="btn2" id="allPcap" title="Скачать последние перехваченные пакеты всех программ для Wireshark. В файле будет содержимое пакетов: не отправляйте его незнакомым">⤓ Пакеты .pcapng</button>
         </div>
+      </div>
+      <div class="filters" id="jourFilters">
+        <select data-f="range" aria-label="Период"><option value="">За все 7 дней</option><option value="hour">За последний час</option><option value="day">За последние сутки</option></select>
+        <select data-f="proto" aria-label="Протокол"><option value="">Любой протокол</option><option value="tcp">TCP</option><option value="udp">UDP</option></select>
+        <select data-f="scope" aria-label="Куда"><option value="">Интернет и локальная сеть</option><option value="internet">Только интернет</option><option value="lan">Только локальная сеть</option></select>
+        <select data-f="min" aria-label="Объём"><option value="">Любой объём</option><option value="1048576">Больше 1 МБ</option><option value="10485760">Больше 10 МБ</option><option value="104857600">Больше 100 МБ</option></select>
+        <label class="toggle"><input type="checkbox" data-f="open"> только открытые</label>
+        <button class="btn2" id="jourReset" hidden>Сбросить фильтры</button>
       </div>
       <div id="journal"></div>
     </section>
@@ -99,6 +107,8 @@
       <div class="section-head">
         <h2>Анализ трафика <span class="muted small">· куда ходит этот Mac и что из этого необычно</span></h2>
         <div class="controls">
+          <input type="search" id="anSearch" placeholder="Программа, адресат, порт или страна">
+          <div class="filters"><select id="anLabel" aria-label="Оценка"><option value="">Любая оценка</option><option value="suspicious">Подозрительные</option><option value="standard">Требуют внимания</option><option value="normal">Обычные</option></select></div>
           <div class="tabs seg" id="anRange">
             <button data-range="hour">Час</button><button data-range="day">День</button><button data-range="week">Неделя</button>
           </div>
@@ -124,6 +134,7 @@
           <input type="file" id="wsFile" accept=".pcap,.pcapng,.cap,.ntar" hidden>
           <button class="btn2" id="wsMemory" title="Показать пакеты, которые агент уже перехватил для других вкладок">Из памяти агента</button>
           <button class="btn2" id="wsSave" title="Сохранить пакеты, которые видны с этим фильтром, в файл для Wireshark. В файле будет содержимое пакетов: не отправляйте его незнакомым">⤓ .pcapng</button>
+          <button class="btn2" id="wsSavePcap" title="То же самое в старом формате .pcap: его понимают и программы, которые не умеют .pcapng">⤓ .pcap</button>
           <button class="btn2" id="wsStats" title="Иерархия протоколов, разговоры, узлы и график">Статистика</button>
           <button class="btn2 danger" id="wsClear" title="Удалить пакеты из памяти">Очистить</button>
         </div>

@@ -81,6 +81,7 @@ function initWire() {
   $("wsOpen").addEventListener("click", () => $("wsFile").click());
   $("wsFile").addEventListener("change", openCaptureFile);
   $("wsSave").addEventListener("click", (e) => saveFile("api/wire/save?filter=" + encodeURIComponent(ws.applied), e.currentTarget));
+  $("wsSavePcap").addEventListener("click", (e) => saveFile("api/wire/save?format=pcap&filter=" + encodeURIComponent(ws.applied), e.currentTarget));
   $("wsStats").addEventListener("click", () => openStats("protocols"));
 
   // карты

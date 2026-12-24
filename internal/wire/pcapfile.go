@@ -306,3 +306,39 @@ func WritePcapng(w io.Writer, frames []*Frame) error {
 	}
 	return bw.Flush()
 }
+
+// ErrMixedLinks: в классическом .pcap тип кадра один на весь файл.
+var ErrMixedLinks = errors.New("пакеты с разных видов карт в один .pcap не помещаются: сохраните .pcapng или оставьте фильтром одну карту")
+
+// WritePcap пишет кадры в классическом формате .pcap (микросекунды): его
+// понимают и старые программы.
+func WritePcap(w io.Writer, frames []*Frame) error {
+	if len(frames) == 0 {
+		return errors.New("нет пакетов для сохранения")
+	}
+	for _, f := range frames {
+		if f.Link != frames[0].Link {
+			return ErrMixedLinks
+		}
+	}
+	bw := bufio.NewWriter(w)
+	le := binary.LittleEndian
+	h := make([]byte, 24)
+	le.PutUint32(h, 0xa1b2c3d4)
+	le.PutUint16(h[4:], 2) // версия 2.4
+	le.PutUint16(h[6:], 4)
+	le.PutUint32(h[16:], MaxFrameSize)
+	le.PutUint32(h[20:], uint32(frames[0].Link))
+	bw.Write(h)
+	for _, f := range frames {
+		us := max(f.Time.UnixMicro(), 0)
+		rec := make([]byte, 16)
+		le.PutUint32(rec, uint32(min(us/1e6, math.MaxUint32)))
+		le.PutUint32(rec[4:], uint32(us%1e6))
+		le.PutUint32(rec[8:], uint32(len(f.Data)))
+		le.PutUint32(rec[12:], uint32(max(f.OrigLen, len(f.Data))))
+		bw.Write(rec)
+		bw.Write(f.Data)
+	}
+	return bw.Flush()
+}

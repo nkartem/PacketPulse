@@ -87,7 +87,7 @@ func wireRoutes(mux *http.ServeMux, s *wire.Session) {
 		iv, _ := strconv.ParseFloat(q.Get("interval"), 64)
 		writeJSON(w, s.Stats(q.Get("filter"), q.Get("kind"), iv))
 	})
-	// /api/wire/save?filter= — пакеты, которые сейчас видны, в .pcapng.
+	// /api/wire/save?filter=&format=pcap — пакеты, которые сейчас видны, в .pcapng или .pcap.
 	mux.HandleFunc("GET /api/wire/save", func(w http.ResponseWriter, r *http.Request) {
 		frames, err := s.Export(r.URL.Query().Get("filter"))
 		if err != nil {
@@ -99,11 +99,18 @@ func wireRoutes(mux *http.ServeMux, s *wire.Session) {
 			return
 		}
 		var buf bytes.Buffer
-		if err := wire.WritePcapng(&buf, frames); err != nil {
+		write, ext := wire.WritePcapng, "pcapng"
+		if r.URL.Query().Get("format") == "pcap" {
+			write, ext = wire.WritePcap, "pcap"
+		}
+		if err := write(&buf, frames); errors.Is(err, wire.ErrMixedLinks) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		} else if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		fileHeaders(w, "application/vnd.tcpdump.pcap", "capture", "pcapng")
+		fileHeaders(w, "application/vnd.tcpdump.pcap", "capture", ext)
 		buf.WriteTo(w)
 	})
 

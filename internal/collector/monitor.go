@@ -104,7 +104,7 @@ func (m *Monitor) emit(e *store.Event) {
 }
 
 func (m *Monitor) sample(ctx context.Context) {
-	s, up := newSampler(), newUploadWatch()
+	s, up, sus := newSampler(), newUploadWatch(), newSuspectWatch()
 	lastFlush, lastErr := time.Now(), ""
 	flush := func(now time.Time) {
 		s.addShort(takeFinishedFlows(now))
@@ -133,6 +133,9 @@ func (m *Monitor) sample(ctx context.Context) {
 		if err == nil {
 			s.add(now, conns)
 			for _, e := range m.c.observeStreams(now, conns) {
+				m.emit(&e)
+			}
+			for _, e := range sus.observe(now, conns) {
 				m.emit(&e)
 			}
 			lastErr = ""
@@ -175,6 +178,7 @@ func online(ctx context.Context) bool {
 
 func (m *Monitor) watchLAN(ctx context.Context) {
 	w := deviceWatch{st: m.st}
+	var router routerWatch
 	current := ""
 	every(ctx, lanEvery, func() {
 		lan := m.c.LAN()
@@ -182,6 +186,7 @@ func (m *Monitor) watchLAN(ctx context.Context) {
 		if id == "" {
 			return
 		}
+		m.emit(router.check(time.Now(), lan)) // до смены сети: подмена тоже меняет MAC роутера
 		if current != "" && id != current {
 			m.c.stopChecks()
 			resetLAN() // другая сеть: прежние устройства к ней не относятся
