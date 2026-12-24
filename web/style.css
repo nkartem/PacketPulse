@@ -534,9 +534,12 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .check-key .muted { font-weight: 400; margin-top: 3px; }
 .check-empty { margin-top: 8px; }
 .check-chips { margin: 8px 0; }
+.port-changes { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; overflow-wrap: anywhere; }
+.port-when { margin-top: 10px; }
 .panel.pass p { margin: 6px 0; line-height: 1.5; max-width: 90ch; }
 .check-row a { color: var(--tx); }
 .dev-check { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; }
+.event-ico.e-port { color: var(--warn); }
 .event-ico.e-vuln { color: var(--bad); }
 #held { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 30; pointer-events: none; user-select: none;
   background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 18px; padding: 7px 16px; font-size: 13px; box-shadow: 0 8px 22px var(--shadow); white-space: nowrap; }

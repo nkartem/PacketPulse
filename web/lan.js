@@ -202,6 +202,7 @@ function deviceModal(d) {
       <span class="muted small" id="dev-name-note">${d.randomMac ? "MAC у этого устройства случайный: если оно его сменит, имя придётся дать заново" : "Пустое имя вернёт прежнее"}</span>
     </form>` : ""}<div id="dev-info"></div>${d.isSelf ? "" : checkPanel(d)}<div id="dev-watch"></div><div id="dev-pkts"></div>`, true);
   state.checkAll = false;
+  state.portLog = false;
   state.checkTab = "ports";
   state.devModal = d.ip; // после openModal: он закрывает прошлое окно и сбрасывает devModal
   refreshDeviceModal();

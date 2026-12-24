@@ -46,6 +46,8 @@ type PortScan struct {
 	Silent  bool       `json:"silent"`        // не ответил ни один порт, даже отказом
 	Ports   []OpenPort `json:"ports"`         // TCP, затем UDP
 	UDP     *UDPScan   `json:"udp,omitempty"` // nil: результат старой версии, UDP не проверяли
+
+	refused map[int]bool // прежде открытые порты TCP, которые теперь отвечают отказом
 }
 
 const (
@@ -54,6 +56,8 @@ const (
 	fullTimeout  = 600 * time.Millisecond
 	fullWorkers  = 128
 	allPorts     = 65535
+
+	recheckTimeout = 2 * time.Second
 )
 
 // portList возвращает порты для проверки. В обычную проверку входят и те, что
@@ -138,19 +142,55 @@ func dialPort(ctx context.Context, ip string, port int, timeout time.Duration) e
 	}
 }
 
-// scanDevicePorts проверяет порты и узнаёт, что на открытых работает.
-func scanDevicePorts(ctx context.Context, ip string, ports []int, full, printer bool, done *atomic.Int64) (*PortScan, error) {
+// recheckPorts ещё раз, без спешки, пробует порты, которые были открыты в
+// прошлую проверку, а сейчас не открылись: одиночный пакет мог потеряться.
+func recheckPorts(ctx context.Context, ip string, prev *PortScan, open []int) (again []int, refused map[int]bool) {
+	refused = map[int]bool{}
+	if prev == nil {
+		return nil, refused
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 16)
+	for _, p := range prev.Ports {
+		if p.Proto != "" || slices.Contains(open, p.Port) {
+			continue
+		}
+		wg.Go(func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			err := dialPort(ctx, ip, p.Port, recheckTimeout)
+			mu.Lock()
+			defer mu.Unlock()
+			if err == nil {
+				again = append(again, p.Port)
+			} else if errors.Is(err, syscall.ECONNREFUSED) {
+				refused[p.Port] = true
+			}
+		})
+	}
+	wg.Wait()
+	return again, refused
+}
+
+// scanDevicePorts проверяет порты и узнаёт, что на открытых работает. prev:
+// прошлая проверка, nil: её не было.
+func scanDevicePorts(ctx context.Context, ip string, ports []int, prev *PortScan, full, printer bool, done *atomic.Int64) (*PortScan, error) {
 	workers, timeout := quickWorkers, quickTimeout
 	if full {
 		workers, timeout = fullWorkers, fullTimeout
 	}
 	open, answered := dialPorts(ctx, ip, ports, workers, timeout, done)
+	again, refused := recheckPorts(ctx, ip, prev, open)
+	open = append(open, again...)
+	slices.Sort(open)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	// Принтер может напечатать любой запрос, пришедший на незнакомый порт.
 	printer = printer || slices.Contains(open, 9100) || slices.Contains(open, 515)
-	res := &PortScan{At: time.Now(), Full: full, Checked: len(ports), Silent: answered == 0, Ports: make([]OpenPort, len(open))}
+	res := &PortScan{At: time.Now(), Full: full, Checked: len(ports), Silent: answered+len(again)+len(refused) == 0,
+		Ports: make([]OpenPort, len(open)), refused: refused}
 	sem := make(chan struct{}, 6)
 	var wg sync.WaitGroup
 	for i, p := range open {
