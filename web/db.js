@@ -2,7 +2,7 @@
 // Шестерёнка в шапке: меню настроек и окно «Управление БД» (размер базы,
 // её структура и очистка ненужных данных).
 
-const GEAR_MENU = [{ id: "db", text: "Управление БД", open: () => openDB() }];
+const GEAR_MENU = [{ id: "db", text: "Управление БД", open: () => openDB() }, { id: "password", text: "Проверка пароля", open: () => openPassword() }];
 
 function closeGearMenu() {
   $("gearMenu")?.remove();

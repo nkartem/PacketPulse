@@ -587,6 +587,17 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .gear-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; min-width: 200px; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px var(--shadow); }
 .gear-menu button { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; cursor: pointer; }
 .gear-menu button:hover, .gear-menu button:focus-visible { background: var(--panel-2); outline: none; }
+/* проверка пароля */
+.pw-row { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+.pw-row input { flex: 1 1 220px; min-width: 0; }
+.pw-meter { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 4px 0 10px; }
+.pw-meter i { height: 6px; border-radius: 3px; background: var(--border); }
+.pw-meter i.bad { background: var(--bad); }
+.pw-meter i.warn { background: var(--warn); }
+.pw-meter i.ok { background: var(--rx); }
+.pw-tips { margin: 0 0 10px; padding-left: 20px; }
+#pwLeak { margin-top: 12px; }
+#pwLeak .good { background: color-mix(in srgb, var(--rx) 14%, var(--panel)); border-color: var(--rx); color: var(--text); }
 .db-where h3 { margin-top: 0; }
 .db-path { margin: 6px 0; word-break: break-all; color: var(--text); }
 .db-where code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
