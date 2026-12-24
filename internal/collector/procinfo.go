@@ -73,17 +73,57 @@ const (
 	storeAuth = "Apple Mac OS Application Signing"
 )
 
-// parseCodesign разбирает вывод codesign -dvv.
+// signRules: чему должна отвечать подпись, чтобы верить её виду. Имена в выводе
+// codesign пишет тот, кто подписал: свой сертификат можно назвать как угодно.
+// Поэтому вид подтверждает сама macOS по цепочке сертификатов.
+var signRules = map[string]string{
+	signApple: "anchor apple",
+	signStore: "anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.9] exists",
+	signDev:   "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists",
+}
+
+// confirm уточняет подпись по ответу codesign -v. ok: проверка прошла. done:
+// codesign закончил сам, а не по времени.
+func (s *Signature) confirm(ok, done bool, out string) {
+	switch {
+	case ok:
+	case done && strings.Contains(out, "failed to satisfy"): // назвалась чужим именем
+		s.Kind, s.Notarized = signOther, false
+	case done && signatureBroken(out):
+		s.Kind, s.Team, s.Notarized, s.Broken = signOther, "", false, true
+	default: // проверить не вышло: не выдаём за проверенную
+		s.Kind, s.Team, s.Notarized = "", "", false
+	}
+}
+
+// signatureBroken отличает испорченную подпись от «не удалось посмотреть»:
+// процесс закрылся или на него нет прав.
+func signatureBroken(out string) bool {
+	return strings.Contains(out, "invalid") || strings.Contains(out, "altered") || strings.Contains(out, "modified")
+}
+
+// parseCodesign разбирает вывод codesign -dvv. Вид подписи здесь только со слов
+// подписавшего, его ещё надо подтвердить: confirm.
 func parseCodesign(out string) Signature {
 	var s Signature
 	first, platform := "", false
 	for line := range strings.Lines(out) {
+		// Раньше разбора по «=»: этот знак бывает и в пути.
+		if strings.HasSuffix(strings.TrimSpace(line), ": code object is not signed at all") {
+			return Signature{Kind: signNone}
+		}
+	}
+	seen := map[string]bool{}
+	for line := range strings.Lines(out) {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if !ok {
-			if strings.Contains(k, "code object is not signed at all") {
-				s.Kind = signNone
-			}
 			continue
+		}
+		if k == "Executable" || k == "Identifier" {
+			if seen[k] { // перевод строки в пути подделывает вывод
+				return Signature{}
+			}
+			seen[k] = true
 		}
 		switch k {
 		case "Executable":

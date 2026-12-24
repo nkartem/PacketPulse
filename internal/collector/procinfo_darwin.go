@@ -16,16 +16,33 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 )
 
 const autostartSupported = true
 
-// codesign смотрит подпись. target: путь к файлу или PID.
+// codesign смотрит и проверяет подпись. target: путь к файлу или PID.
 func codesign(ctx context.Context, target string) Signature {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	if strings.ContainsFunc(target, unicode.IsControl) {
+		return Signature{}
+	}
+	dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, _ := exec.CommandContext(ctx, "/usr/bin/codesign", "-dvv", "--", target).CombinedOutput()
-	return parseCodesign(string(out))
+	out, _ := exec.CommandContext(dctx, "/usr/bin/codesign", "-dvv", "--", target).CombinedOutput()
+	s := parseCodesign(string(out))
+	if s.Kind == "" || s.Kind == signNone {
+		return s
+	}
+	args := []string{"-v"}
+	if rule := signRules[s.Kind]; rule != "" {
+		args = append(args, "-R="+rule)
+	}
+	vctx, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	out, err := exec.CommandContext(vctx, "/usr/bin/codesign", append(args, "--", target)...).CombinedOutput()
+	var exit *exec.ExitError
+	s.confirm(err == nil, errors.As(err, &exit) && vctx.Err() == nil, string(out))
+	return s
 }
 
 // psAll возвращает все процессы.
@@ -78,13 +95,6 @@ func (c *Collector) Processes(ctx context.Context, pids []int) ([]ProcCard, erro
 			if !filepath.IsAbs(p.Path) {
 				p.Path = ""
 			}
-			if p.Sign.Kind != signNone && p.Sign.Kind != "" {
-				vctx, stop := context.WithTimeout(ctx, 5*time.Second)
-				defer stop()
-				var exit *exec.ExitError
-				out, err := exec.CommandContext(vctx, "/usr/bin/codesign", "-v", "--", pid).CombinedOutput()
-				p.Sign.Broken = errors.As(err, &exit) && vctx.Err() == nil && signatureBroken(string(out))
-			}
 			if p.Path != "" {
 				p.SHA256 = fileHash(p.Path)
 			}
@@ -98,12 +108,6 @@ func (c *Collector) Processes(ctx context.Context, pids []int) ([]ProcCard, erro
 		res[i] = *p
 	}
 	return res, ctx.Err()
-}
-
-// signatureBroken отличает испорченную подпись от «не удалось посмотреть»:
-// процесс закрылся или на него нет прав.
-func signatureBroken(out string) bool {
-	return strings.Contains(out, "invalid") || strings.Contains(out, "altered") || strings.Contains(out, "modified")
 }
 
 // ---------- автозапуск ----------

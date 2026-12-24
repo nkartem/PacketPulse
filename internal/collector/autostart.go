@@ -2,6 +2,8 @@ package collector
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -36,6 +38,8 @@ type AutostartItem struct {
 	Notes    []Note    `json:"notes"`
 
 	inline string // команда прямо в записи: в ней бывают ключи, странице не отдаём
+	fetch  bool   // среди аргументов есть загрузка или скрытый код
+	sum    string // отпечаток всего, что влияет на запуск
 }
 
 // AutostartInfo это ответ для окна «Автозапуск».
@@ -131,8 +135,6 @@ const (
 	whenDemand   = "по запросу другой программы"
 )
 
-var reInterp = regexp.MustCompile(`^(sh|bash|zsh|dash|ksh|csh|tcsh|env|osascript|node|ruby|perl[\d.]*|python[\d.]*|php)$`)
-
 // launchItem превращает plist в запись автозапуска.
 func launchItem(file, kind string, m map[string]any) AutostartItem {
 	it := AutostartItem{File: file, Kind: kind, When: []string{}, Notes: []Note{}}
@@ -155,7 +157,7 @@ func launchItem(file, kind string, m map[string]any) AutostartItem {
 	if it.Program == "" && len(args) > 0 {
 		it.Program = args[0]
 	}
-	it.interp(args)
+	it.finish(args, m["EnvironmentVariables"])
 	it.Disabled, _ = m["Disabled"].(bool)
 	it.Root = kind == "daemon" && (str("UserName") == "" || str("UserName") == "root")
 
@@ -186,21 +188,99 @@ func launchItem(file, kind string, m map[string]any) AutostartItem {
 	return it
 }
 
-// interp узнаёт, что запускает оболочка: файл или команду прямо в записи.
+// interpOpts: ключи оболочек и языков. code: дальше идёт сама команда. value:
+// у ключа есть значение отдельным словом, это не имя скрипта.
+var interpOpts = []struct {
+	name              *regexp.Regexp
+	code, value       string
+	longCode, longVal []string
+}{
+	{regexp.MustCompile(`^(sh|bash|zsh|dash|ksh|csh|tcsh)$`), "c", "oO", nil, []string{"--rcfile", "--init-file"}},
+	{regexp.MustCompile(`^python[\d.]*$`), "cm", "WX", nil, []string{"--check-hash-based-pycs"}},
+	{regexp.MustCompile(`^node$`), "ep", "rC", []string{"--eval", "--print"}, []string{"--require", "--import", "--loader", "--conditions"}},
+	{regexp.MustCompile(`^perl[\d.]*$`), "eE", "", nil, nil},
+	{regexp.MustCompile(`^ruby$`), "e", "Ir", nil, nil},
+	{regexp.MustCompile(`^php$`), "r", "dc", []string{"--run"}, []string{"--define", "--php-ini"}},
+	{regexp.MustCompile(`^osascript$`), "e", "ls", nil, nil},
+}
+
+// wrappers запускают другую программу: смотреть надо на неё.
+var wrappers = map[string]string{"env": "uP", "nohup": "", "nice": "n", "caffeinate": "tw", "arch": "", "sudo": "uUghpCrtT"}
+
+// reScript: похоже на файл. Слово, непохожее на файл, может быть ключом или
+// паролем, его странице не отдаём.
+var reScript = regexp.MustCompile(`/|\.\w{1,5}$`)
+
+// interp узнаёт, что запускается на самом деле: файл или команда прямо в записи.
 func (it *AutostartItem) interp(args []string) {
-	if !reInterp.MatchString(filepath.Base(it.Program)) || len(args) < 2 {
-		return
-	}
-	for i, a := range args[1:] {
-		switch {
-		case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsAny(a, "ce"):
-			it.inline = strings.Join(args[i+2:], " ")
-			return
-		case strings.HasPrefix(a, "-") || strings.Contains(a, "=") || reInterp.MatchString(filepath.Base(a)):
-		default:
-			it.Script = a
+	name := filepath.Base(it.Program)
+	for range 4 {
+		vals, ok := wrappers[name]
+		if !ok || len(args) < 2 {
+			break
+		}
+		i := 1
+		for ; i < len(args); i++ {
+			a := args[i]
+			if name == "env" && (strings.HasPrefix(a, "-S") || strings.HasPrefix(a, "--split-string")) {
+				it.inline = strings.Join(args[i:], " ")
+				return
+			}
+			if reCronVar.MatchString(a) && strings.ContainsAny(a, "\"'\\`$") { // где кончается значение, не угадать
+				it.inline = strings.Join(args[i:], " ")
+				return
+			}
+			if strings.HasPrefix(a, "-") {
+				if len(a) == 2 && strings.Contains(vals, a[1:]) {
+					i++
+				}
+			} else if !reCronVar.MatchString(a) {
+				break
+			}
+		}
+		if i >= len(args) {
 			return
 		}
+		args = args[i:]
+		name = filepath.Base(args[0])
+		if filepath.IsAbs(args[0]) {
+			it.Program = args[0]
+		}
+	}
+	for _, o := range interpOpts {
+		if !o.name.MatchString(name) {
+			continue
+		}
+		for i := 1; i < len(args); i++ {
+			a := args[i]
+			long, _, joined := strings.Cut(a, "=")
+			switch {
+			case a == "--" || a == "-":
+			case strings.HasPrefix(a, "--"):
+				if slices.Contains(o.longCode, long) {
+					it.inline = strings.Join(args[i:], " ")
+					return
+				}
+				if !joined && slices.Contains(o.longVal, long) {
+					i++
+				}
+			case strings.HasPrefix(a, "-") || strings.HasPrefix(a, "+") && o.code == "c":
+				if strings.ContainsAny(a[1:], o.code) {
+					it.inline = strings.Join(args[i:], " ")
+					return
+				}
+				if strings.Contains(o.value, a[len(a)-1:]) {
+					i++
+				}
+			case reScript.MatchString(a):
+				it.Script = a
+				return
+			default:
+				it.inline = strings.Join(args[i:], " ")
+				return
+			}
+		}
+		return
 	}
 }
 
@@ -212,20 +292,38 @@ func (it *AutostartItem) target() string {
 	return it.Program
 }
 
-var reFetch = regexp.MustCompile(`\b(curl|wget|base64|nc|osascript|eval)\b|/dev/tcp/`)
+var reFetch = regexp.MustCompile(`(^|[^-\w])(curl|wget|base64|nc|osascript|eval)\b|/dev/tcp/`)
+
+// finish разбирает аргументы. env: переменные окружения записи, они тоже
+// меняют то, что запустится.
+func (it *AutostartItem) finish(args []string, env any) {
+	first := it.Program
+	it.interp(args)
+	h := sha256.New()
+	fmt.Fprintf(h, "%q %q %v", first, args, env) // map печатается по порядку ключей
+	it.sum = hex.EncodeToString(h.Sum(nil))
+	// Смотрим все аргументы, а не только разобранную команду: обёртку или ключ
+	// мы можем не знать. Имя скрипта не в счёт: /opt/curl-update.sh не загрузка.
+	it.fetch = slices.Contains([]string{"curl", "wget", "nc", "base64"}, filepath.Base(it.Program)) || reFetch.MatchString(it.inline)
+	for i, a := range args {
+		if i > 0 && a != it.Script && a != it.Program && filepath.Base(a) != "osascript" {
+			it.fetch = it.fetch || reFetch.MatchString(a)
+		}
+	}
+}
 
 // notes собирает замечания. missing: файла нет. loose: файл может заменить
 // программа без прав администратора.
 func (it *AutostartItem) notes(missing, loose bool) {
 	add := func(n ...Note) { it.Notes = append(it.Notes, n...) }
-	if it.inline != "" {
-		if reFetch.MatchString(it.inline) {
+	if it.inline != "" || it.fetch {
+		if it.fetch {
 			add(Note{"bad", "Запись запускает команду, которая скачивает или скрывает код. Так часто закрепляются вредоносные программы. Откройте файл записи и проверьте, ваша ли она."})
 		} else {
 			add(Note{"info", "Команда записана прямо в автозапуске, отдельного файла программы нет."})
 		}
 	}
-	if it.Program == "" {
+	if it.Program == "" && it.inline == "" {
 		add(Note{"info", "Запись пустая: она ничего не запускает."})
 		return
 	}
@@ -269,6 +367,9 @@ func sortAutostart(items []AutostartItem) {
 
 // ---------- cron ----------
 
+// reCronProgram: имя программы без кавычек, переменных и знаков оболочки.
+var reCronProgram = regexp.MustCompile(`^[\w./~+@-]+$`)
+
 var reCronVar = regexp.MustCompile(`^\s*[A-Za-z_][A-Za-z0-9_]*\s*=`)
 
 func parseCron(out string) []AutostartItem {
@@ -285,10 +386,25 @@ func parseCron(out string) []AutostartItem {
 		if len(f) <= skip {
 			continue
 		}
-		it := AutostartItem{Label: "cron: " + filepath.Base(f[skip]), Kind: "cron", Program: f[skip], When: []string{whenSchedule}, Notes: []Note{}}
-		it.interp(f[skip:])
-		if it.inline == "" && len(f) > skip+1 && it.Script == "" {
-			it.inline = strings.Join(f[skip:], " ")
+		cmd := f[skip:]
+		it := AutostartItem{Label: "cron", Kind: "cron", When: []string{whenSchedule}, Notes: []Note{}}
+		// Перед командой бывают переменные, а в них пароли и ключи. С кавычками
+		// и подстановками не угадать, где кончается значение: тогда не гадаем.
+		rest := cmd
+		for len(rest) > 0 && reCronVar.MatchString(rest[0]) && !strings.ContainsAny(rest[0], "\"'\\`$") {
+			rest = rest[1:]
+		}
+		if len(rest) > 0 && reCronProgram.MatchString(rest[0]) {
+			it.Program, it.Label = rest[0], "cron: "+filepath.Base(rest[0])
+			it.finish(rest, cmd)
+		} else {
+			it.finish(cmd, nil)
+		}
+		if strings.ContainsAny(it.Script, "\"'\\`$") { // кусок значения в кавычках, а не файл
+			it.Script, it.inline = "", strings.Join(cmd, " ")
+		}
+		if it.inline == "" && (len(rest) > 1 || it.Program == "") && it.Script == "" {
+			it.inline = strings.Join(cmd, " ")
 		}
 		res = append(res, it)
 	}
@@ -325,7 +441,7 @@ func (w *autostartWatch) check(now time.Time, items []AutostartItem) []store.Eve
 	}
 	var res []store.Event
 	for _, it := range items {
-		key, what := it.File, it.target()+"\x00"+it.inline
+		key, what := it.File, it.target()+"\x00"+it.sum
 		if key == "" {
 			key = it.Kind
 			what = it.Label + "\x00" + what
