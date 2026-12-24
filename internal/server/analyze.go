@@ -54,19 +54,6 @@ type analysis struct {
 	TotalTx uint64         `json:"totalTx"`
 }
 
-// порты, которые для устройства в быту обычны
-var commonPorts = map[int]bool{
-	80: true, 443: true, 53: true, 123: true, 853: true,
-	993: true, 995: true, 587: true, 465: true, 143: true,
-}
-
-// порты, открытый текст которых наружу — повод насторожиться
-var riskyPorts = map[int]string{
-	23: "Telnet (открытый вход без шифрования)", 21: "FTP (передача файлов открытым текстом)",
-	445: "SMB (общий доступ Windows наружу)", 139: "NetBIOS наружу",
-	3389: "RDP (удалённый рабочий стол наружу)", 3306: "база данных наружу", 5432: "база данных наружу",
-}
-
 func analysisRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store) {
 	if st == nil {
 		return
@@ -182,10 +169,10 @@ func classify(f store.Flow, port int, scope string, winStart time.Time) (string,
 	}
 	risky := false
 	if scope == "internet" {
-		if txt, bad := riskyPorts[port]; bad {
+		if txt, bad := collector.RiskyPorts[port]; bad {
 			rs = append(rs, reason{"risky", "Небезопасный порт: " + txt})
 			risky = true
-		} else if port > 0 && !commonPorts[port] {
+		} else if port > 0 && !collector.CommonPorts[port] {
 			rs = append(rs, reason{"port", "Необычный порт " + strconv.Itoa(port)})
 		}
 	}
@@ -201,7 +188,7 @@ func classify(f store.Flow, port int, scope string, winStart time.Time) (string,
 	switch {
 	case risky,
 		newDest && bigUp,
-		newDest && port > 0 && !commonPorts[port] && scope == "internet",
+		newDest && port > 0 && !collector.CommonPorts[port] && scope == "internet",
 		beacon && newDest:
 		return "suspicious", rs
 	case len(rs) > 0:

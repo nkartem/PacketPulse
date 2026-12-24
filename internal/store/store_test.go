@@ -3,6 +3,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -318,5 +319,48 @@ func TestDeviceChecksAndCache(t *testing.T) {
 	must(t, err)
 	if on, ok := nets["n1"]; !ok || on {
 		t.Errorf("сети: %v", nets)
+	}
+}
+
+func TestJournalFilters(t *testing.T) {
+	s := open(t)
+	old := now.Add(-3 * time.Hour)
+	must(t, s.SaveConns([]*Conn{
+		{First: now, Last: now, App: "Google Chrome", Proto: "tcp4", RemoteAddr: "203.0.113.4", RemotePort: "443", Site: "example.com", Rx: 5 << 20, Open: true},
+		{First: now, Last: now, App: "Google Drive", Proto: "udp6", RemoteAddr: "2001:db8::1", RemotePort: "4430"},
+		{First: old, Last: old, App: "Files", Proto: "tcp4", RemoteAddr: "192.168.0.9", RemotePort: "445"},
+		{First: old, Last: old, App: "AirPlay", Proto: "tcp6", RemoteAddr: "fe80::1%en0", RemotePort: "7000"},
+	}))
+	cases := []struct {
+		q    JournalQuery
+		want string
+	}{
+		{JournalQuery{}, "AirPlay,Files,Google Drive,Google Chrome"},
+		{JournalQuery{Search: "google"}, "Google Drive,Google Chrome"},
+		{JournalQuery{Search: "example google"}, "Google Chrome"},
+		{JournalQuery{Search: "google -drive"}, "Google Chrome"},
+		{JournalQuery{Search: ":443"}, "Google Chrome"},
+		{JournalQuery{Search: "-:443"}, "AirPlay,Files,Google Drive"},
+		{JournalQuery{Search: "' OR 1=1"}, ""},
+		{JournalQuery{Proto: "tcp"}, "AirPlay,Files,Google Chrome"},
+		{JournalQuery{Proto: "udp"}, "Google Drive"},
+		{JournalQuery{Scope: "lan"}, "AirPlay,Files"},
+		{JournalQuery{Scope: "internet"}, "Google Drive,Google Chrome"},
+		{JournalQuery{OpenOnly: true}, "Google Chrome"},
+		{JournalQuery{Since: now.Add(-time.Hour)}, "Google Drive,Google Chrome"},
+		{JournalQuery{MinBytes: 1 << 20}, "Google Chrome"},
+		{JournalQuery{Search: "google", Proto: "tcp", Scope: "lan"}, ""},
+	}
+	for _, c := range cases {
+		c.q.Limit = NoLimit
+		conns, err := s.Journal(c.q)
+		must(t, err)
+		var apps []string
+		for _, x := range conns {
+			apps = append(apps, x.App)
+		}
+		if got := strings.Join(apps, ","); got != c.want {
+			t.Errorf("%+v: %q, нужно %q", c.q, got, c.want)
+		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,11 +24,39 @@ const (
 )
 
 var (
-	errBadRange = errors.New("range: нужен hour, day или week")
-	errBadName  = errors.New("нужен JSON вида {mac, name}, имя не длиннее 64 символов")
-	errBadType  = errors.New("нужен JSON вида {mac, type} с известным типом")
-	errBadModel = errors.New("впишите обозначение модели с буквами и цифрами, например QE55Q60B")
+	errBadFilter = errors.New("фильтр журнала: proto tcp или udp, scope internet или lan, range hour, day или week, min число байт")
+	errBadRange  = errors.New("range: нужен hour, day или week")
+	errBadName   = errors.New("нужен JSON вида {mac, name}, имя не длиннее 64 символов")
+	errBadType   = errors.New("нужен JSON вида {mac, type} с известным типом")
+	errBadModel  = errors.New("впишите обозначение модели с буквами и цифрами, например QE55Q60B")
 )
+
+// journalQuery читает поиск и фильтры журнала:
+// q=chrome&proto=tcp&scope=internet&open=1&range=hour&min=1048576
+func journalQuery(r *http.Request) (store.JournalQuery, error) {
+	v := r.URL.Query()
+	q := store.JournalQuery{Search: v.Get("q"), Proto: v.Get("proto"), Scope: v.Get("scope"), OpenOnly: v.Get("open") == "1"}
+	if !slices.Contains([]string{"", "tcp", "udp"}, q.Proto) || !slices.Contains([]string{"", "internet", "lan"}, q.Scope) {
+		return q, errBadFilter
+	}
+	if key := v.Get("range"); key != "" {
+		d, ok := journalRanges[key]
+		if !ok {
+			return q, errBadFilter
+		}
+		q.Since = time.Now().Add(-d)
+	}
+	if s := v.Get("min"); s != "" {
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil || n < 0 {
+			return q, errBadFilter
+		}
+		q.MinBytes = n
+	}
+	return q, nil
+}
+
+var journalRanges = map[string]time.Duration{"hour": time.Hour, "day": 24 * time.Hour, "week": 7 * 24 * time.Hour}
 
 // historyRoutes добавляет API поверх базы: историю, журнал и события.
 func historyRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store) {
@@ -39,7 +68,7 @@ func historyRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store) 
 			}
 			v, err := f(r)
 			switch {
-			case errors.Is(err, errBadRange), errors.Is(err, errBadName), errors.Is(err, errBadType), errors.Is(err, errBadModel):
+			case errors.Is(err, errBadRange), errors.Is(err, errBadFilter), errors.Is(err, errBadName), errors.Is(err, errBadType), errors.Is(err, errBadModel):
 				writeError(w, http.StatusBadRequest, err.Error())
 			case err != nil:
 				writeError(w, http.StatusInternalServerError, err.Error())
@@ -57,10 +86,15 @@ func historyRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store) 
 		}
 		return st.History(time.Now(), rng)
 	})
-	// /api/journal?q=chrome&before=123 — соединения, новые сверху.
+	// /api/journal?q=chrome&before=123 — соединения, новые сверху. Фильтры: journalQuery.
 	handle("GET /api/journal", func(r *http.Request) (any, error) {
-		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-		conns, err := st.Journal(store.JournalQuery{Search: r.URL.Query().Get("q"), Before: before, Limit: journalPage})
+		q, err := journalQuery(r)
+		if err != nil {
+			return nil, err
+		}
+		q.Before, _ = strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		q.Limit = journalPage
+		conns, err := st.Journal(q)
 		for i := range conns {
 			if conns[i].Site == "" {
 				conns[i].Host = c.ReverseDNS(conns[i].RemoteAddr)

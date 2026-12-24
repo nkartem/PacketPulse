@@ -3,6 +3,7 @@ package wire
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"net"
 	"strings"
 	"testing"
@@ -374,5 +375,34 @@ func TestHostilePackets(t *testing.T) {
 		if time.Since(start) > time.Second {
 			t.Errorf("пакет %d разбирался слишком долго", i)
 		}
+	}
+}
+
+func TestWritePcap(t *testing.T) {
+	s := NewSession()
+	s.Add(frame(1, dnsPkt(t, false)))
+	s.Add(frame(2, dnsPkt(t, true)))
+	frames, _ := s.Export("")
+	var buf bytes.Buffer
+	if err := WritePcap(&buf, frames); err != nil {
+		t.Fatal(err)
+	}
+	// файл должен читать и чужой код
+	r, err := pcapgo.NewReader(bytes.NewReader(buf.Bytes()))
+	if err != nil || r.LinkType() != layers.LinkTypeEthernet {
+		t.Fatal(err)
+	}
+	data, ci, err := r.ReadPacketData()
+	if err != nil || !bytes.Equal(data, frames[0].Data) || !ci.Timestamp.Equal(frames[0].Time.Truncate(time.Microsecond)) {
+		t.Fatal(err, ci)
+	}
+	n := 0
+	if err := ReadCapture(&buf, func(*Frame) error { n++; return nil }); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	other := *frames[1]
+	other.Link = 0
+	if err := WritePcap(&buf, []*Frame{frames[0], &other}); !errors.Is(err, ErrMixedLinks) {
+		t.Errorf("разные типы кадров: %v", err)
 	}
 }

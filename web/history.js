@@ -2,7 +2,7 @@
 // Вкладки «История» и «Журнал», список уведомлений. Данные хранит агент.
 
 const hist = { range: "hour", data: null, error: "" };
-const jour = { rows: [], more: false, paged: false, loaded: false, error: "", q: "" };
+const jour = { rows: [], more: false, paged: false, loaded: false, error: "", q: "", f: {} };
 const RANGES = { hour: "Час", day: "День", week: "Неделя" };
 
 // ---------- история трафика ----------
@@ -137,11 +137,14 @@ async function pollJournal() {
   jourTimer = setTimeout(pollJournal, 5000);
 }
 
+const jourParams = () => new URLSearchParams({ q: jour.q, ...jour.f }).toString();
+const jourFiltered = () => Object.keys(jour.f).length > 0;
+
 async function loadJournal(before) {
-  const q = jour.q;
+  const params = jourParams();
   try {
-    const d = await getJSON("api/journal?" + new URLSearchParams({ q, before }));
-    if (q !== jour.q) return;
+    const d = await getJSON("api/journal?" + params + "&before=" + before);
+    if (params !== jourParams()) return; // пока грузили, выбрали другое
     jour.rows = before ? jour.rows.concat(d.connections) : d.connections;
     jour.more = d.more;
     jour.paged = before > 0;
@@ -183,7 +186,7 @@ function renderJournal() {
         <td>${c.open ? `<span class="pill good">открыто</span>` : `<span class="muted">закрыто</span>`}</td></tr>`;
     }).join("")}</tbody></table></div>
     ${jour.more ? `<button class="btn2 more" id="jourMore">Показать ещё</button>` : ""}`
-    : `<div class="panel empty">${jour.q ? "Ничего не найдено" : "Пока ни одного соединения"}</div>`));
+    : `<div class="panel empty">${jour.q || jourFiltered() ? "Ничего не найдено" : "Пока ни одного соединения"}</div>`));
 }
 
 $("journal").addEventListener("click", async (e) => {
@@ -206,7 +209,23 @@ $("jourSearch").addEventListener("input", () => {
   }, 250);
 });
 
-$("jourCSV").addEventListener("click", (e) => saveFile("api/export/journal.csv?" + new URLSearchParams({ q: jour.q }), e.target));
+const jourInputs = [...document.querySelectorAll("#jourFilters [data-f]")];
+function readJourFilters() {
+  jour.f = {};
+  for (const el of jourInputs) {
+    const v = el.type === "checkbox" ? (el.checked ? "1" : "") : el.value;
+    if (v) jour.f[el.dataset.f] = v;
+  }
+  $("jourReset").hidden = !jourFiltered();
+  loadJournal(0);
+}
+$("jourFilters").addEventListener("change", readJourFilters);
+$("jourReset").addEventListener("click", () => {
+  for (const el of jourInputs) if (el.type === "checkbox") el.checked = false; else el.value = "";
+  readJourFilters();
+});
+
+$("jourCSV").addEventListener("click", (e) => saveFile("api/export/journal.csv?" + jourParams(), e.target));
 $("allPcap").addEventListener("click", (e) => saveFile("api/export/packets", e.target));
 
 // ---------- уведомления ----------
@@ -217,6 +236,7 @@ const EVENT_ICON = {
   camera: `<rect x="2.500" y="5.500" width="10.500" height="9" rx="2"/><path d="m13 9 4.500-2.500v7L13 11"/>`,
   mic: `<rect x="7.500" y="2.500" width="5" height="9" rx="2.500"/><path d="M4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500"/>`,
   stream: `<path d="M3 10h2l2-5 3 10 3-8 2 3h2"/>`,
+  suspicious: `<path d="M10 3 17.500 16.500h-15zM10 8v4M10 14v.500"/>`,
   offline: `<circle cx="10" cy="10" r="7"/><path d="m5 5 10 10"/>`, online: `<circle cx="10" cy="10" r="7"/><path d="m6.800 10.200 2.200 2.200 4.200-4.600"/>`,
 };
 
@@ -237,7 +257,7 @@ $("bell").addEventListener("click", async () => {
       <div class="event ${e.read ? "" : "unread"}"><svg viewBox="0 0 20 20" class="ui-ico event-ico e-${esc(e.kind)}" aria-hidden="true">${EVENT_ICON[e.kind] || ""}</svg>
         <div><div class="event-title">${esc(e.title)}</div><div class="muted">${esc(e.text)}</div></div>
         <span class="muted small">${esc(new Date(e.time).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span></div>`).join("")}</div>`
-      : `<div class="empty">Пока ничего не случилось. Здесь появятся новые устройства в сети, необычно большая отправка данных, пропажа интернета, опасные уязвимости устройств, включение камеры и микрофона и звонки.</div>`;
+      : `<div class="empty">Пока ничего не случилось. Здесь появятся новые устройства в сети, подозрительные соединения, необычно большая отправка данных, пропажа интернета, опасные уязвимости устройств, включение камеры и микрофона и звонки.</div>`;
     await fetch("api/events/read", { method: "POST" });
     $("bellCount").hidden = true;
   } catch (e) {

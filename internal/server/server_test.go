@@ -148,6 +148,16 @@ func TestHistoryAPI(t *testing.T) {
 	if call("GET", "/api/journal?q=nothing", &j); len(j.Connections) != 0 {
 		t.Errorf("поиск в журнале: %+v", j)
 	}
+	if call("GET", "/api/journal?q=example&proto=udp", &j); len(j.Connections) != 0 {
+		t.Errorf("фильтр журнала: %+v", j)
+	}
+	for _, bad := range []string{"proto=x", "scope=x", "range=x", "min=x", "min=-1"} {
+		for _, p := range []string{"/api/journal?", "/api/export/journal.csv?"} {
+			if code := call("GET", p+bad, &j); code != http.StatusBadRequest {
+				t.Errorf("%s%s: %d", p, bad, code)
+			}
+		}
+	}
 	var ev struct{ Unread int }
 	if call("GET", "/api/events", &ev); ev.Unread != 1 {
 		t.Errorf("события: %+v", ev)
