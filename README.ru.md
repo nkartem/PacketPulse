@@ -203,6 +203,7 @@ make agent-sudo
 - **Фильтр отображения** в синтаксисе Wireshark: `ip.addr == 192.168.1.10 && tcp.port == 443`, `dns || arp`, `!(mdns || ssdp)`, `http.host contains "example"`, `tls.handshake.extensions_server_name matches "(?i)google"`, `tcp.port in {80 443}`, `ip.src == 10.0.0.0/8`, `frame contains 16:03:01`. Поле подсказывает имена полей, ошибки видны сразу. У выбранного поля в дереве есть кнопки «Фильтр», «…и», «…или», «Скрыть такие». Кнопка «Примеры» даёт готовые фильтры.
 - **Follow Stream**: двойной щелчок по пакету или кнопка «Поток TCP/UDP» собирают весь разговор соединения в правильном порядке, без повторов, с пометкой пропущенных байт. Показ текстом или hex, обе стороны или одна.
 - **Файлы из трафика** (как «Export Objects» в Wireshark): кнопка «Файлы» показывает всё, что передали без шифрования по HTTP (скачанное, отправленные формы и файлы) и по FTP: имя, сервер, тип, размер. Файл можно скачать по одному или все сразу в `.zip`. Сжатие gzip и deflate снимается, пакеты не по порядку встают на место, а если часть пакетов не попала в захват, файл помечен «повреждён». Учитывается фильтр: берутся соединения, в которых ему подходит хоть один пакет. Из HTTPS файлы достать нельзя, а «Из памяти агента» большие пакеты обрезаны, поэтому для файлов нужен захват на этой вкладке. Страница файлы не открывает: в них может быть что угодно.
+- **Разбор файла** (задачи Binwalk и Foremost): кнопка «Разобрать файл» для файла с диска до 100 МБ или «Разобрать» в списке «Файлы». Показывает, что это за файл на самом деле, а не по имени, его SHA-256, что спрятано внутри и на каком месте (картинки, архивы, документы, базы, программы Windows, Linux и macOS, части прошивок роутеров, закрытые ключи), список файлов в ZIP, адреса сайтов и график случайности байтов: высокие столбики это сжатое или зашифрованное. Каждую найденную часть можно скачать. Предупреждает, если программа выдаёт себя за картинку или документ, у файла двойное расширение, в документе есть макросы, а после конца файла дописаны лишние данные. Это не антивирус: «предупреждений нет» не значит «безопасно». Файл разбирается на вашем компьютере, ничего из него не запускается, в интернет и на диск он не пишется, а в памяти агента остаётся не дольше 15 минут.
 - **Статистика** (с учётом фильтра): иерархия протоколов, разговоры IP/TCP/UDP, узлы IP/TCP/UDP и график пакетов по времени. Щелчок по строке ставит фильтр на этот разговор или узел.
 - **Файлы**: «Открыть файл» читает `.pcap` и `.pcapng` (например, из Wireshark или tcpdump, до 200 МБ), «⤓ .pcapng» сохраняет пакеты, которые видны с текущим фильтром. «⤓ .pcap» делает то же в старом формате, но в нём помещаются пакеты только одного вида карт (например, Wi-Fi и VPN вместе нельзя): тогда оставьте одну карту фильтром `frame.interface_name == "en0"`. «Из памяти агента» показывает пакеты, которые агент уже перехватил для других вкладок (первые 4096 байт каждого).
 
@@ -397,7 +398,7 @@ Docker показывает только страницу, а данные о с
 - `POST /api/lan/scan`: найти устройства в подсети прямо сейчас.
 - `GET /api/iface?name=en0`: что это за сетевая карта и кто ею пользуется.
 - `GET /api/packets?proto=tcp4&laddr=…&lport=…&raddr=…&rport=…&dir=in|out`: перехваченные пакеты соединения.
-- Вкладка «Пакеты»: `GET /api/wire/status`, `GET /api/wire/ifaces`, `GET /api/wire/fields` (поля для фильтра), `GET /api/wire/bpf?expr=` и `GET /api/wire/filter?expr=` (проверить фильтры), `GET /api/wire/list?filter=&from=&count=` (строки списка, `from=-1`: последние), `GET /api/wire/packet?no=` (дерево и байты), `GET /api/wire/follow?no=`, `GET /api/wire/stats?kind=protocols|conv-ip|conv-tcp|conv-udp|end-ip|end-tcp|end-udp|io&filter=`, `GET /api/wire/save?filter=` (pcapng, с `format=pcap` классический pcap), `GET /api/wire/objects?filter=` (файлы из трафика), `GET /api/wire/object?id=` (один файл), `GET /api/wire/objects.zip?filter=` (все сразу). Действия: `POST /api/wire/start` с JSON `{"ifaces":["en0"],"filter":"port 53","promisc":false,"pktap":true}`, `POST /api/wire/stop`, `POST /api/wire/clear`, `POST /api/wire/memory` с JSON `{}`, `POST /api/wire/open?name=файл.pcapng` с телом-файлом и `Content-Type: application/octet-stream`.
+- Вкладка «Пакеты»: `GET /api/wire/status`, `GET /api/wire/ifaces`, `GET /api/wire/fields` (поля для фильтра), `GET /api/wire/bpf?expr=` и `GET /api/wire/filter?expr=` (проверить фильтры), `GET /api/wire/list?filter=&from=&count=` (строки списка, `from=-1`: последние), `GET /api/wire/packet?no=` (дерево и байты), `GET /api/wire/follow?no=`, `GET /api/wire/stats?kind=protocols|conv-ip|conv-tcp|conv-udp|end-ip|end-tcp|end-udp|io&filter=`, `GET /api/wire/save?filter=` (pcapng, с `format=pcap` классический pcap), `GET /api/wire/objects?filter=` (файлы из трафика), `GET /api/wire/object?id=` (один файл), `GET /api/wire/objects.zip?filter=` (все сразу). Разбор файла: `POST /api/file/analyze?name=` с телом-файлом и `Content-Type: application/octet-stream` или `?object=ID` для файла из трафика, `GET /api/file/part?id=&off=` (скачать найденную часть). Действия: `POST /api/wire/start` с JSON `{"ifaces":["en0"],"filter":"port 53","promisc":false,"pktap":true}`, `POST /api/wire/stop`, `POST /api/wire/clear`, `POST /api/wire/memory` с JSON `{}`, `POST /api/wire/open?name=файл.pcapng` с телом-файлом и `Content-Type: application/octet-stream`.
 
 ## Структура проекта
 
@@ -433,6 +434,7 @@ internal/collector/     сбор данных
   sites_darwin.go       имена сайтов из TLS (SNI) и DNS
   *_other.go            заглушки для Linux и Windows
 internal/wire/          вкладка «Пакеты»: разбор протоколов, фильтры, потоки, статистика, .pcap/.pcapng
+internal/carve/         разбор файла: подписи форматов, вложенные файлы, энтропия
   dissect*.go           разборщики протоколов (дерево полей и байты каждого поля)
   filter.go, fields.go  фильтр отображения в синтаксисе Wireshark и список полей
   session.go            пакеты в памяти, номера потоков, кэш фильтра
@@ -455,6 +457,7 @@ web/                    страницы (главная и окно прогр�
   quality.js            качество связи
   wire.js               вкладка «Пакеты»
   objects.js            файлы из трафика (окно на вкладке «Пакеты»)
+  file.js               разбор файла (окно на вкладке «Пакеты»)
   i18n.js, i18n-en.js   переключение языка и английский словарь
 scripts/agent-service.sh  автозапуск через launchd
 helper/wifi/            помощник PacketPulse Wi-Fi (Swift): имена Wi-Fi-сетей

@@ -31,6 +31,8 @@ async function openObjects() {
   body.addEventListener("click", (e) => {
     const save = e.target.closest("[data-obj]");
     if (save) return saveFile("api/wire/object?id=" + encodeURIComponent(save.dataset.obj), save, save.dataset.name);
+    const look = e.target.closest("[data-obj-look]");
+    if (look) return analyzeObject(look.dataset.objLook, look.dataset.name);
     const zip = e.target.closest("#objZip");
     if (zip) return saveFile("api/wire/objects.zip?filter=" + encodeURIComponent(ws.applied), zip);
     if (e.target.closest("[data-obj-all]")) { v.all = true; return draw(); }
@@ -70,7 +72,8 @@ function objectNotes(o) {
 
 function objectRow(o) {
   const stream = o.id.split("-")[1];
-  return `<tr><td><button class="btn2" data-obj="${esc(o.id)}" data-name="${esc(o.name)}" title="Скачать файл" aria-label="Скачать файл">⤓</button></td>
+  return `<tr><td><button class="btn2" data-obj="${esc(o.id)}" data-name="${esc(o.name)}" title="Скачать файл" aria-label="Скачать файл">⤓</button>
+      <button class="btn2" data-obj-look="${esc(o.id)}" data-name="${esc(o.name)}" title="Узнать, что это за файл на самом деле и что внутри">Разобрать</button></td>
     <td class="obj-name"><b translate="no">${esc(o.name)}</b>
       ${objectNotes(o).map(([cls, text, hint]) => `<span class="${cls ? "tag " + cls : "kind"}" title="${esc(hint)}">${esc(text)}</span>`).join(" ")}
       ${o.url ? `<div class="muted small mono obj-url" title="${esc(o.url)}" translate="no">${esc(o.url)}</div>` : ""}</td>

@@ -681,6 +681,18 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .obj-search { flex: 0 1 340px; }
 .obj-table td { vertical-align: top; }
 .obj-name { min-width: 220px; overflow-wrap: anywhere; white-space: normal; }
+.obj-table td:first-child { white-space: nowrap; }
+.file-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 14px 0; }
+.file-facts dt { color: var(--muted); }
+.file-facts dd { margin: 0; overflow-wrap: anywhere; }
+.ent { display: flex; align-items: stretch; height: 72px; border-bottom: 1px solid var(--border); }
+.ent i { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; }
+.ent i b { width: 100%; background: var(--c-tx); }
+.ent i:hover { background: var(--panel-2); }
+.ent-axis { display: flex; justify-content: space-between; margin-top: 4px; }
+.file-more { margin-top: 14px; }
+.file-more summary { cursor: pointer; font-weight: 600; }
+.file-urls { overflow-wrap: anywhere; padding-left: 18px; }
 .obj-url { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-stat-tabs { margin-bottom: 10px; flex-wrap: wrap; }
 .ws-stat tr[data-filter] { cursor: pointer; }

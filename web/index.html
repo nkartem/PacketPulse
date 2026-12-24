@@ -136,6 +136,8 @@
           <button class="btn2" id="wsSave" title="Сохранить пакеты, которые видны с этим фильтром, в файл для Wireshark. В файле будет содержимое пакетов: не отправляйте его незнакомым">⤓ .pcapng</button>
           <button class="btn2" id="wsSavePcap" title="То же самое в старом формате .pcap: его понимают и программы, которые не умеют .pcapng">⤓ .pcap</button>
           <button class="btn2" id="wsObjects" title="Достать файлы, которые передали без шифрования (HTTP и FTP)">Файлы</button>
+          <button class="btn2" id="wsAnalyze" title="Узнать, что это за файл на самом деле и что спрятано внутри: картинка, архив, прошивка, программа. Файл разбирает агент на этом компьютере, в интернет он не уходит">Разобрать файл</button>
+          <input type="file" id="wsAnalyzeFile" hidden>
           <button class="btn2" id="wsStats" title="Иерархия протоколов, разговоры, узлы и график">Статистика</button>
           <button class="btn2 danger" id="wsClear" title="Удалить пакеты из памяти">Очистить</button>
         </div>
@@ -238,5 +240,6 @@
   <script src="db.js"></script>
   <script src="wire.js"></script>
   <script src="objects.js"></script>
+  <script src="file.js"></script>
 </body>
 </html>
