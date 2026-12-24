@@ -542,7 +542,7 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .check-row a { color: var(--tx); }
 .fix-dev { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
 .dev-check { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; }
-.event-ico.e-port { color: var(--warn); }
+.event-ico.e-port, .event-ico.e-autostart { color: var(--warn); }
 .event-ico.e-vuln { color: var(--bad); }
 #held { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 30; pointer-events: none; user-select: none;
   background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 18px; padding: 7px 16px; font-size: 13px; box-shadow: 0 8px 22px var(--shadow); white-space: nowrap; }
@@ -719,3 +719,10 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
   .ws-fwrap { flex-basis: 100%; }
   .ws-status { margin-left: 0; }
 }
+
+/* ---------- карточка программы и автозапуск ---------- */
+.proc-card { margin-bottom: 10px; padding: 12px 16px; }
+.proc-card summary { cursor: pointer; overflow-wrap: anywhere; }
+.proc-card .kv { margin-top: 10px; }
+.note-row { margin-top: 6px; line-height: 1.5; }
+@media (max-width: 700px) { .proc-card .kv { grid-template-columns: 96px minmax(0, 1fr); } }

@@ -135,6 +135,26 @@ function closeModal() {
 }
 const modalBody = () => document.querySelector("#modal .modal-body");
 
+// ---------- подпись программы ----------
+
+const SIGN_KIND = {
+  apple: ["ok", "часть macOS"], store: ["ok", "из App Store"], developer: ["ok", "подписана разработчиком"],
+  adhoc: ["", "без имени разработчика"], other: ["warn", "подписана неизвестным сертификатом"], none: ["bad", "не подписана"],
+};
+const NOTE_LEVEL = { bad: ["bad", "опасно"], warn: ["warn", "проверьте"], info: ["", "к сведению"] };
+
+const levelTag = (cls, text) => `<span class="${cls ? "tag " + cls : "kind"}">${esc(text)}</span>`;
+
+function signHTML(s) {
+  const [cls, label] = s.broken ? ["warn", "подпись не совпадает"] : SIGN_KIND[s.kind] || ["", "подпись узнать не удалось"];
+  return `${levelTag(cls, label)}${s.team ? ` <span translate="no">${esc(s.team)}</span>` : ""}`;
+}
+
+const notesHTML = (notes) => notes.map((n) => {
+  const [cls, label] = NOTE_LEVEL[n.level] || ["", n.level];
+  return `<div class="small note-row">${levelTag(cls, label)} ${esc(n.text)}</div>`;
+}).join("");
+
 // ---------- состояния TCP ----------
 
 const TCP_STATES = {

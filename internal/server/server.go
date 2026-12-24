@@ -9,8 +9,6 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
-	"strconv"
-	"strings"
 
 	"github.com/nkartem/PacketPulse/internal/collector"
 	"github.com/nkartem/PacketPulse/internal/store"
@@ -28,6 +26,7 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 	exportRoutes(mux, st)
 	analysisRoutes(mux, c, st)
 	checkRoutes(mux, c)
+	processRoutes(mux, c)
 	dbRoutes(mux, st)
 	wireRoutes(mux, wire.Default)
 	// Камера, микрофон и аудио/видеопотоки по сети.
@@ -39,12 +38,7 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 	})
 	// /api/connections?pid=123,456 — соединения выбранных процессов.
 	mux.HandleFunc("GET /api/connections", func(w http.ResponseWriter, r *http.Request) {
-		var pids []int
-		for _, s := range strings.Split(r.URL.Query().Get("pid"), ",") {
-			if pid, err := strconv.Atoi(strings.TrimSpace(s)); err == nil && pid > 0 && len(pids) < 64 {
-				pids = append(pids, pid)
-			}
-		}
+		pids := pidList(r)
 		if len(pids) == 0 {
 			http.Error(w, "нужен параметр pid", http.StatusBadRequest)
 			return
