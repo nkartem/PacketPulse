@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gopacket/gopacket/layers"
 	"github.com/gopacket/gopacket/pcap"
 )
 
@@ -50,8 +49,7 @@ func CheckBPF(expr string) error {
 	if len(expr) > 2000 {
 		return errors.New("фильтр захвата слишком длинный")
 	}
-	_, err := pcap.CompileBPFFilter(layers.LinkTypeEthernet, 65535, expr)
-	return err
+	return compileBPF(expr)
 }
 
 type liveCap struct {

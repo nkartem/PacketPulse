@@ -1645,6 +1645,7 @@ const I18N_EN = {
   "пакет длиннее своего блока": "the packet is longer than its block",
   "простой блок пакета без интерфейса": "a simple packet block without an interface",
   "не относится к TCP- или UDP-потоку": "does not belong to a TCP or UDP stream",
+  "не удалось проверить фильтр захвата": "could not check the capture filter",
   "фильтр захвата слишком длинный": "the capture filter is too long",
   "фильтр захвата": "capture filter",
   "выберите хотя бы одну сетевую карту": "choose at least one network card",
