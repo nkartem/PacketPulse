@@ -40,6 +40,7 @@ go vet ./... && GOOS=linux go vet ./... && go test -race ./...
 for f in web/*.js; do node --check "$f"; done
 ```
 
+- `.github/workflows/ci.yml` runs the same checks on Linux and macOS and builds the Docker image after every push.
 - The page is embedded, so after a change in `web/` run `make up` again (and restart the agent if you open the page from port 9100).
 - After a change in the collector, the store or the agent's API, restart the agent.
 - There are no automated tests for the page. Check it in the browser in Russian and English, in the light and dark themes, and at phone width.

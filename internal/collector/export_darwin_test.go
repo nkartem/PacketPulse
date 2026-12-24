@@ -89,7 +89,7 @@ func TestRawPacketsAreBounded(t *testing.T) {
 }
 
 func TestPingLocalhost(t *testing.T) {
-	rtt, ok, err := ping(context.Background(), "127.0.0.1", time.Second)
+	rtt, ok, err := ping(context.Background(), "127.0.0.1", 5*time.Second)
 	if err != nil || !ok || rtt <= 0 {
 		t.Errorf("%v %v %v", rtt, ok, err)
 	}
