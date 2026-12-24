@@ -1264,7 +1264,6 @@ const I18N_EN = {
   "Проверено запросов": "Requests checked",
   "Признаков": "Signs",
   "Признак": "Sign",
-  "Запрос HTTP": "HTTP request",
   "От кого и кому": "From and to",
   "Признаков атак не нашли": "No attack signs found",
   "Запросов HTTP без шифрования в этих пакетах нет": "There are no unencrypted HTTP requests in these packets",
