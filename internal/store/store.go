@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -986,4 +987,36 @@ func (s *Store) FirstNet() (string, error) {
 		return "", nil
 	}
 	return net, err
+}
+
+// ConnStart: когда программа открыла соединение и куда.
+type ConnStart struct {
+	App, Addr, Port, Site, Proto string
+	At                           time.Time
+	Rx, Tx                       uint64
+}
+
+const maxStarts = 100_000
+
+// ConnStarts возвращает начала соединений после since, по порядку. Если их
+// слишком много, остаются последние.
+func (s *Store) ConnStarts(since time.Time) ([]ConnStart, error) {
+	rows, err := s.db.Query(`SELECT app, raddr, rport, site, proto, first, rx, tx FROM conns
+		WHERE last >= ?1 AND first >= ?1 AND raddr <> '' ORDER BY first DESC LIMIT ?2`, since.Unix(), maxStarts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var res []ConnStart
+	for rows.Next() {
+		var c ConnStart
+		var at int64
+		if err := rows.Scan(&c.App, &c.Addr, &c.Port, &c.Site, &c.Proto, &at, &c.Rx, &c.Tx); err != nil {
+			return nil, err
+		}
+		c.At = time.Unix(at, 0)
+		res = append(res, c)
+	}
+	slices.Reverse(res)
+	return res, rows.Err()
 }

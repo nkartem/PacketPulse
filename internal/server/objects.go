@@ -22,6 +22,15 @@ func objectRoutes(mux *http.ServeMux, s *wire.Session) {
 		}
 		writeJSON(w, res)
 	})
+	// /api/wire/attacks?filter= — признаки атак в запросах HTTP.
+	mux.HandleFunc("GET /api/wire/attacks", func(w http.ResponseWriter, r *http.Request) {
+		res, err := s.Attacks(r.Context(), r.URL.Query().Get("filter"))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, res)
+	})
 	// /api/wire/object?id= — один файл.
 	mux.HandleFunc("GET /api/wire/object", func(w http.ResponseWriter, r *http.Request) {
 		_, body, err := s.Object(r.Context(), r.URL.Query().Get("id"))

@@ -513,6 +513,8 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .an-pick { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 16px 0 4px; }
 .an-pick label { font-size: 13px; color: var(--muted); }
 .an-pick select, .filters select { background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+.an-beacons { margin-bottom: 16px; }
+.an-beacons summary { cursor: pointer; font-weight: 600; }
 .an-found { margin: 8px 0; }
 .filters { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
 #jourFilters { margin-bottom: 12px; }
@@ -697,6 +699,7 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .file-more { margin-top: 14px; }
 .file-more summary { cursor: pointer; font-weight: 600; }
 .file-urls { overflow-wrap: anywhere; padding-left: 18px; }
+.atk-sample { color: var(--bad); overflow-wrap: anywhere; }
 .obj-url { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-stat-tabs { margin-bottom: 10px; flex-wrap: wrap; }
 .ws-stat tr[data-filter] { cursor: pointer; }

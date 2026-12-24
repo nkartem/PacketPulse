@@ -6,6 +6,7 @@ import (
 	"log"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -71,6 +72,17 @@ func (m *Monitor) Run(ctx context.Context) {
 	wg.Go(func() {
 		every(ctx, time.Hour, func() { logErr("очистка истории", m.st.Prune(time.Now())) })
 	})
+	wg.Go(func() {
+		var w beaconWatch
+		every(ctx, beaconEvery, func() {
+			now := time.Now()
+			starts, err := m.st.ConnStarts(now.Add(-beaconWindow))
+			logErr("поиск маяков", err)
+			for _, e := range w.check(now, Beacons(starts)) {
+				m.emit(&e)
+			}
+		})
+	})
 	wg.Wait()
 }
 
@@ -105,9 +117,15 @@ func (m *Monitor) emit(e *store.Event) {
 
 func (m *Monitor) sample(ctx context.Context) {
 	s, up, sus := newSampler(), newUploadWatch(), newSuspectWatch()
+	var guess guessWatch
+	var web attackWatch
 	lastFlush, lastErr := time.Now(), ""
 	flush := func(now time.Time) {
-		s.addShort(takeFinishedFlows(now))
+		short := takeFinishedFlows(now)
+		s.addShort(short)
+		for _, e := range slices.Concat(guess.flows(now, short), web.check(now, takeHTTPAttacks())) {
+			m.emit(&e)
+		}
 		traffic, conns := s.take(now)
 		if len(traffic) > 0 {
 			logErr("история трафика", m.st.AddTraffic(traffic))
@@ -135,7 +153,7 @@ func (m *Monitor) sample(ctx context.Context) {
 			for _, e := range m.c.observeStreams(now, conns) {
 				m.emit(&e)
 			}
-			for _, e := range sus.observe(now, conns) {
+			for _, e := range slices.Concat(sus.observe(now, conns), guess.conns(now, conns)) {
 				m.emit(&e)
 			}
 			lastErr = ""
