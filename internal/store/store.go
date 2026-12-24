@@ -482,6 +482,11 @@ func (s *Store) WiFiPoints() ([]WiFiPoint, error) {
 	return res, rows.Err()
 }
 
+func (s *Store) DeleteWiFiPoint(ssid, bssid string) error {
+	_, err := s.db.Exec(`DELETE FROM wifiap WHERE ssid = ? AND bssid = ?`, ssid, bssid)
+	return err
+}
+
 func (s *Store) SaveWiFiPoint(p WiFiPoint) error {
 	_, err := s.db.Exec(`INSERT INTO wifiap VALUES (?,?,?,?,?) ON CONFLICT DO UPDATE SET security = excluded.security, trusted = excluded.trusted`,
 		p.SSID, p.BSSID, p.Security, p.First.Unix(), p.Trusted)

@@ -105,8 +105,22 @@ func TestWiFiTwins(t *testing.T) {
 	if c := see(time.Minute, ap("02:22:22:22:22:22", "1", "WPA2 Personal")); len(c.Twins) != 0 || len(events) != 0 || c.Points != 2 {
 		t.Errorf("в новой сети точки запоминаем молча: %+v %v", c, events)
 	}
-	if c := see(time.Hour, ap(homeAP5, "36", "WPA2 Personal"), ap("02:22:22:22:22:22", "1", "WPA3 Personal")); len(c.Twins) != 0 || c.Learning {
-		t.Errorf("точки того же роутера и известные не двойники: %+v", c)
+	if c := see(time.Hour, ap("02:22:22:22:22:22", "1", "WPA3 Personal")); len(c.Twins) != 0 || c.Learning {
+		t.Errorf("известная точка не двойник: %+v", c)
+	}
+	// Похожий адрес не пропуск: его легко подделать.
+	for range 2 {
+		c := see(time.Hour, ap(homeAP5, "36", "WPA2 Personal"))
+		if len(c.Twins) != 1 || c.Twins[0].Reason != reasonKin {
+			t.Errorf("похожий адрес: %+v", c)
+		}
+	}
+	// Открытая копия на том же канале не прячется за настоящей точкой.
+	if c := see(time.Hour, ap(homeAP, "6", "Open")); len(c.Twins) != 1 || c.Twins[0].Level != "bad" || len(events) != 1 {
+		t.Errorf("копия на том же канале: %+v %v", c, events)
+	}
+	if c := see(time.Minute, ap("02:22:22:22:22:22", "1", "")); len(c.Twins) != 1 || c.Twins[0].Level != "info" || c.Twins[0].CanTrust {
+		t.Errorf("защита неизвестна: %+v", c)
 	}
 	c := see(time.Hour, ap("02:33:33:33:33:33", "1", "WPA2 Personal"))
 	if len(c.Twins) != 1 || c.Twins[0].Level != "warn" || len(events) != 1 {
@@ -127,6 +141,23 @@ func TestWiFiTwins(t *testing.T) {
 	if see(time.Hour, many...); len(events) != 1 || len(g.known) > wifiMaxKnown {
 		t.Errorf("поток точек: уведомлений %d, в памяти %d", len(events), len(g.known))
 	}
+	// После потока опасная точка всё равно видна, и новая тоже.
+	if see(time.Hour, ap("02:66:66:66:66:66", "1", "Open")); len(events) != 1 || !strings.Contains(events[0].Title, "двойника") {
+		t.Errorf("после потока: %v", events)
+	}
+	if see(time.Hour, ap("02:77:77:77:77:77", "1", "WPA2 Personal")); len(events) != 1 {
+		t.Errorf("новая точка после потока: %v", events)
+	}
+	// По одной выдуманной точке за раз: предел в час и одно общее уведомление.
+	total := 0
+	now = now.Add(2 * time.Hour)
+	for i := range 20 {
+		see(time.Minute, ap("02:88:88:88:88:"+string("0123456789abcdef"[i/16])+string("0123456789abcdef"[i%16]), "1", "Open"))
+		total += len(events)
+	}
+	if total != wifiPerHour+1 {
+		t.Errorf("уведомлений %d", total)
+	}
 }
 
 func TestWiFiClone(t *testing.T) {
@@ -142,6 +173,22 @@ func TestWiFiClone(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("уведомлений %d", n)
+	}
+}
+
+// Сеть с неизвестной защитой не делает открытую точку своей.
+func TestWiFiUnknownSecurity(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	g := &wifiGuard{}
+	info := home(ap(otherAP, "1", "Open"))
+	info.Security, info.Nearby[0].Security = "", ""
+	g.observe(now, info)
+	if g.known[wifiKey{"Example", otherAP}].Trusted || len(info.Check.Twins) != 1 {
+		t.Errorf("%+v", info.Check)
+	}
+	g.observe(now.Add(time.Minute), home())
+	if s := g.known[wifiKey{"Example", homeAP}].Security; s != "WPA2 Personal" {
+		t.Errorf("защита не уточнилась: %q", s)
 	}
 }
 

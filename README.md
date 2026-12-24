@@ -122,7 +122,7 @@ Next to it is the **"Evil twin"** block: someone else's access point can take yo
 - **attention**: a new access point with the same name appeared. A new router or extender looks the same: click "This one is mine" and the agent remembers it;
 - **attention**: one access point address is seen on two channels for more than a minute.
 
-On a new network the agent silently remembers its access points for the first 10 minutes, except those with weak protection. It recognizes access points of the same router by itself (their addresses are almost the same). A full copy with the same name, address, channel and protection cannot be told apart this way.
+On a new network the agent silently remembers its access points for the first 10 minutes, except those with weak protection. If a new access point has almost the same address as your router, the page says so, but you still have to confirm it: an address can be forged. There are at most 5 notifications of each kind an hour, then one general one. A full copy with the same name, address, channel and protection cannot be told apart this way.
 
 The agent only listens to the air and sends nothing to the network. It needs the PacketPulse Wi-Fi helper. To see WPS, TKIP and 802.11w, run `make wifi-helper` once after the update; macOS may ask for Location access again. Names and addresses of your network's access points are stored in the database on this Mac.
 

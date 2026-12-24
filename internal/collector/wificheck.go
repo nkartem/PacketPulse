@@ -24,6 +24,7 @@ const (
 	wifiEvery    = 5 * time.Minute
 	wifiQuiet    = 24 * time.Hour
 	wifiMaxKnown = 100 // точек одного имени в памяти
+	wifiPerHour  = 5   // уведомлений каждого вида в час, дальше одно общее
 	wifiCrowd    = 5   // чужих сетей на том же канале
 )
 
@@ -272,13 +273,16 @@ type wifiGuard struct {
 	emit   func(store.Event)
 	known  map[wifiKey]store.WiFiPoint
 	muted  map[string]time.Time
-	double map[string]time.Time // BSSID на двух каналах: когда заметили
+	sent   map[string][]time.Time // вид уведомления -> когда отправляли за последний час
+	double map[string]time.Time   // BSSID на двух каналах: когда заметили
 }
 
 const (
-	reasonWeak  = "Защита слабее, чем у вашей сети. Так выглядит поддельная сеть: к ней подключаются по знакомому имени."
-	reasonNew   = "Раньше этой точки не было. Это может быть новый роутер или усилитель, а может и подделка. Если точка ваша, отметьте это."
-	reasonClone = "Один и тот же адрес точки виден на двух каналах сразу: возможно, его скопировали."
+	reasonWeak    = "Защита слабее, чем у вашей сети. Так выглядит поддельная сеть: к ней подключаются по знакомому имени."
+	reasonNew     = "Раньше этой точки не было. Это может быть новый роутер или усилитель, а может и подделка. Если точка ваша, отметьте это."
+	reasonKin     = "Раньше этой точки не было. Адрес почти как у вашего роутера, скорее всего это он и есть, но адрес можно подделать. Если точка ваша, отметьте это."
+	reasonUnknown = "Не удалось узнать защиту этой точки, поэтому сравнить её с вашей сетью нельзя."
+	reasonClone   = "Один и тот же адрес точки виден на двух каналах сразу: возможно, его скопировали."
 )
 
 // usual возвращает лучшую защиту проверенных точек и с какого времени знаем сеть.
@@ -353,48 +357,78 @@ func (g *wifiGuard) observe(now time.Time, info *WiFiInfo) {
 	}
 	check.Learning = now.Sub(since) < wifiLearn
 
+	if r, _ := wifiSecurity(usual); r == secUnknown {
+		usual = info.Security
+	}
+	usualRank, _ := wifiSecurity(usual)
+
 	channels := map[string]map[string]bool{}
-	fresh := 0
-	var last WiFiTwin
+	done := map[string]bool{}
+	var fresh []WiFiTwin
 	for _, n := range points {
 		if channels[n.BSSID] == nil {
 			channels[n.BSSID] = map[string]bool{}
 			check.Points++
-		} else if channels[n.BSSID][n.Band+n.Channel] {
-			continue
 		}
 		channels[n.BSSID][n.Band+n.Channel] = true
-		t := WiFiTwin{SSID: n.SSID, BSSID: n.BSSID, Channel: n.Channel, Band: n.Band, Security: n.Security, RSSI: n.RSSI, Connected: n.BSSID == mine}
-		p, seen := g.known[wifiKey{n.SSID, n.BSSID}]
-		switch {
-		case seen && p.Trusted && !wifiWeaker(n.Security, p.Security):
+		// Защита входит в ключ: открытая копия на том же канале не должна
+		// спрятаться за настоящей точкой.
+		if key := n.BSSID + n.Band + n.Channel + n.Security; done[key] {
 			continue
-		case wifiWeaker(n.Security, usual):
-			t.Level, t.Reason, t.CanTrust = "bad", reasonWeak, true
+		} else {
+			done[key] = true
+		}
+		t := WiFiTwin{SSID: n.SSID, BSSID: n.BSSID, Channel: n.Channel, Band: n.Band, Security: n.Security, RSSI: n.RSSI, Connected: n.BSSID == mine, CanTrust: true}
+		rank, _ := wifiSecurity(n.Security)
+		p, seen := g.known[wifiKey{n.SSID, n.BSSID}]
+		trusted := seen && p.Trusted
+		want := usual // с чем сравнивать защиту этой точки
+		if r, _ := wifiSecurity(p.Security); trusted && r != secUnknown {
+			want = p.Security
+		}
+		switch {
+		case wifiWeaker(n.Security, want):
+			t.Level, t.Reason = "bad", reasonWeak
 			if g.quiet("weak|"+n.SSID+"|"+n.BSSID, now) {
-				g.event(now, "Похоже на сеть-двойника Wi-Fi", t)
+				g.limited("weak", now, "Похоже на сеть-двойника Wi-Fi", t)
 			}
-		case check.Learning || g.kin(n.SSID, n.BSSID):
-			if !seen && count < wifiMaxKnown || seen && !p.Trusted {
+		case rank == secUnknown && usualRank != secUnknown:
+			t.Level, t.Reason, t.CanTrust = "info", reasonUnknown, false
+		case trusted:
+			if r, _ := wifiSecurity(p.Security); r == secUnknown && rank != secUnknown {
+				p.Security = n.Security
+				g.save(p)
+			}
+			continue
+		case check.Learning && !seen && rank >= min(max(usualRank, secMixed), secWPA2):
+			if count < wifiMaxKnown {
 				count++
 				g.save(store.WiFiPoint{SSID: n.SSID, BSSID: n.BSSID, Security: n.Security, First: now, Trusted: true})
 			}
 			continue
 		default:
-			t.Level, t.Reason, t.CanTrust = "warn", reasonNew, true
-			if !seen && count < wifiMaxKnown {
-				count++
-				fresh++
-				last = t
-				g.save(store.WiFiPoint{SSID: n.SSID, BSSID: n.BSSID, Security: n.Security, First: now})
+			t.Level, t.Reason = "warn", reasonNew
+			if g.kin(n.SSID, n.BSSID) {
+				t.Reason = reasonKin
+			}
+			if !seen {
+				if g.quiet("new|"+n.SSID+"|"+n.BSSID, now) {
+					fresh = append(fresh, t)
+				}
+				if count < wifiMaxKnown || g.forget(n.SSID) {
+					count = min(count+1, wifiMaxKnown)
+					g.save(store.WiFiPoint{SSID: n.SSID, BSSID: n.BSSID, Security: n.Security, First: now})
+				}
 			}
 		}
 		check.Twins = append(check.Twins, t)
 	}
-	if fresh > 1 && g.quiet("many|"+info.SSID, now) {
-		g.send(now, "Новые точки с именем вашей сети Wi-Fi", fmt.Sprintf("%s · новых точек: %d", info.SSID, fresh))
-	} else if fresh == 1 {
-		g.event(now, "Новая точка с именем вашей сети Wi-Fi", last)
+	if len(fresh) > 1 {
+		if g.quiet("many|"+info.SSID, now) {
+			g.send(now, "Новые точки с именем вашей сети Wi-Fi", fmt.Sprintf("%s · новых точек: %d", info.SSID, len(fresh)))
+		}
+	} else if len(fresh) == 1 {
+		g.limited("new", now, "Новая точка с именем вашей сети Wi-Fi", fresh[0])
 	}
 	g.clones(now, info, points, channels, check)
 	slices.SortStableFunc(check.Twins, func(a, b WiFiTwin) int { return cmp.Compare(a.Level, b.Level) }) // bad раньше warn
@@ -433,7 +467,43 @@ func (g *wifiGuard) clones(now time.Time, info *WiFiInfo, points []WiFiNetwork, 
 	}
 }
 
-// kin: точка того же роутера, что и уже проверенная.
+// forget освобождает место: убирает самую старую непроверенную точку сети.
+func (g *wifiGuard) forget(ssid string) bool {
+	var old wifiKey
+	var first time.Time
+	for k, p := range g.known {
+		if k.ssid == ssid && !p.Trusted && (old.bssid == "" || p.First.Before(first)) {
+			old, first = k, p.First
+		}
+	}
+	if old.bssid == "" {
+		return false
+	}
+	delete(g.known, old)
+	if g.st != nil {
+		logErr("точки Wi-Fi", g.st.DeleteWiFiPoint(old.ssid, old.bssid))
+	}
+	return true
+}
+
+// limited отправляет уведомление, но не больше wifiPerHour в час каждого вида:
+// поток выдуманных точек не должен завалить владельца или скрыть опасную.
+func (g *wifiGuard) limited(kind string, now time.Time, title string, t WiFiTwin) {
+	if g.sent == nil {
+		g.sent = map[string][]time.Time{}
+	}
+	g.sent[kind] = slices.DeleteFunc(g.sent[kind], func(at time.Time) bool { return now.Sub(at) >= time.Hour })
+	if t.Connected { // Mac уже на этой точке: сообщаем всегда
+		g.event(now, title, t)
+	} else if len(g.sent[kind]) < wifiPerHour {
+		g.sent[kind] = append(g.sent[kind], now)
+		g.event(now, title, t)
+	} else if g.quiet("flood|"+kind, now) {
+		g.send(now, "Много точек с именем вашей сети Wi-Fi", "Их список на вкладке «Wi-Fi». Новые уведомления об этом временно приостановлены.")
+	}
+}
+
+// kin: адрес почти как у проверенной точки. Это только подсказка: адрес легко подделать.
 func (g *wifiGuard) kin(ssid, bssid string) bool {
 	for k, p := range g.known {
 		if k.ssid == ssid && p.Trusted && wifiKin(k.bssid, bssid) {
@@ -452,8 +522,17 @@ func (g *wifiGuard) quiet(key string, now time.Time) bool {
 			delete(g.muted, k)
 		}
 	}
-	if _, ok := g.muted[key]; ok || len(g.muted) >= wifiMaxKnown {
+	if _, ok := g.muted[key]; ok {
 		return false
+	}
+	if len(g.muted) >= 4*wifiMaxKnown { // место кончилось: забываем самую старую запись, а не молчим
+		var old string
+		for k, until := range g.muted {
+			if old == "" || until.Before(g.muted[old]) {
+				old = k
+			}
+		}
+		delete(g.muted, old)
 	}
 	g.muted[key] = now.Add(wifiQuiet)
 	return true
