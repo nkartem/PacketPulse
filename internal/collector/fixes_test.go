@@ -10,7 +10,7 @@ func TestDeviceFixes(t *testing.T) {
 	at := time.Now()
 	r := DevCheck{
 		Ports:   &PortScan{At: at, Ports: append(tcpPorts(22, 23, 80, 554, 45678), OpenPort{Port: 53, Proto: "udp"})},
-		PortLog: []PortDiff{{At: at, Changes: []PortChange{{Port: 45678, Kind: portOpened}, {Port: 53, Kind: portOpened}, {Port: 22, Kind: portFound}}}},
+		PortLog: []PortDiff{{At: at, Changes: []PortChange{{Port: 45678, Kind: portOpened}, {Port: 53, Kind: portOpened}, {Port: 22, Kind: portFound}, {Port: 8080, Kind: portClosed}}}},
 		Vulns: &VulnScan{At: at.Add(-time.Hour), Checked: []VulnCheck{{Name: "OpenSSH 8.4", Distro: true}}, Vulns: []Vuln{
 			{ID: "a", Product: "OpenSSH 8.4", Port: 22, Severity: "high", Score: 8},
 			{ID: "b", Product: "OpenSSH 8.4", Port: 22, Severity: "medium", Score: 5, Exploited: true},
@@ -35,6 +35,16 @@ func TestDeviceFixes(t *testing.T) {
 	}
 	if n := len(deviceFixes(Device{}, DevCheck{})); n != 0 {
 		t.Errorf("устройство не проверяли, а дел %d", n)
+	}
+	// Порт промолчал или программа осталась на другом порту: дыру не прячем.
+	r.PortLog[0].Changes[3].Kind = portSilent
+	if n := len(vulnFixes(Device{}, &r)); n != 3 {
+		t.Errorf("порт промолчал: дел %d, нужно 3", n)
+	}
+	r.PortLog[0].Changes[3].Kind = portClosed
+	r.Ports.Ports[2].Products = []Product{{Name: "nginx", Version: "1.0"}}
+	if n := len(vulnFixes(Device{}, &r)); n != 3 {
+		t.Errorf("программа на другом порту: дел %d, нужно 3", n)
 	}
 	// Устройство спит: о закрытых портах это ничего не говорит.
 	r.Ports = &PortScan{At: at, Silent: true}

@@ -143,7 +143,7 @@ func vulnFixes(d Device, r *DevCheck) []Fix {
 	})
 	for _, v := range vulns {
 		serious := v.Exploited || v.Severity == "critical" || v.Severity == "high"
-		if !serious || v.Similar || r.portGone(v.Port) {
+		if !serious || v.Similar || r.portGone(v.Port, v.Product) {
 			continue
 		}
 		rank := fixHigh
@@ -181,10 +181,26 @@ func vulnFixes(d Device, r *DevCheck) []Fix {
 	return res
 }
 
-// portGone: сервис с дырой нашли на порту, который с тех пор закрылся.
-func (r *DevCheck) portGone(port int) bool {
-	return port != 0 && r.Ports != nil && !r.Ports.Silent && r.Ports.At.After(r.Vulns.At) &&
-		!slices.ContainsFunc(r.Ports.Ports, func(p OpenPort) bool { return p.Port == port })
+// portGone: сервис с дырой точно закрыли. Прячем дыру, только если порт
+// ответил отказом, а не промолчал, и той же программы нет на другом порту:
+// база хранит один порт на программу.
+func (r *DevCheck) portGone(port int, product string) bool {
+	if port == 0 || r.Ports == nil || r.Ports.Silent || !r.Ports.At.After(r.Vulns.At) {
+		return false
+	}
+	for _, p := range r.Ports.Ports {
+		if p.Port == port || slices.ContainsFunc(p.Products, func(x Product) bool { return x.Name+" "+x.Version == product }) {
+			return false
+		}
+	}
+	for _, d := range r.PortLog { // новые первыми
+		for _, c := range d.Changes {
+			if c.Port == port && c.Proto == "" {
+				return c.Kind == portClosed
+			}
+		}
+	}
+	return false
 }
 
 func (r *DevCheck) fromDistro(product string) bool {
