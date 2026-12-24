@@ -169,12 +169,15 @@ func TestAttackFloodIsLimited(t *testing.T) {
 		for j := range maxAttackQueue + 50 {
 			q.add(httpAttack{remote: fmt.Sprintf("203.0.%d.%d", i, j), sign: wire.AttackSign{Kind: "sql", Title: "x"}})
 		}
-		if len(q.list) != maxAttackQueue || !q.lost {
+		if len(q.list) != maxAttackQueue || !q.lost[false] || q.lost[true] {
 			t.Fatalf("очередь %d %v", len(q.list), q.lost)
+		}
+		if i == 59 { // исходящий признак виден и посреди потока
+			q.add(httpAttack{out: true, host: "shop.example", path: "/a", sign: wire.AttackSign{Kind: "sql", Title: "x"}})
 		}
 		n += len(w.check(t0.Add(time.Duration(i)*time.Minute), q))
 	}
-	if n != attackPerHour+1 || len(w.muted) > attackPerHour {
+	if n != attackPerHour+2 || len(w.muted) > attackPerHour+1 {
 		t.Errorf("событий %d, адресов в памяти %d", n, len(w.muted))
 	}
 	var q attackQueue
@@ -190,7 +193,8 @@ func TestBeaconTextsAreTranslated(t *testing.T) {
 		t.Fatal(err)
 	}
 	src, _ := os.ReadFile("beacon.go")
-	texts := []string{"каждые", "раз", "порт", "соединений за 5 минут", "этот Mac", "Показаны не все. Остальные видны на вкладке «Пакеты», кнопка «Признаки атак»"}
+	texts := []string{"каждые", "раз", "порт", "соединений за 5 минут", "этот Mac", "Показаны не все. Остальные видны на вкладке «Пакеты», кнопка «Признаки атак»",
+		"Много запросов с признаками атак к этому Mac", "Много запросов с признаками атак с этого Mac"}
 	for _, m := range regexp.MustCompile(`Title: ("[^"]+")|"\d+": ("[^"]+")`).FindAllStringSubmatch(string(src), -1) {
 		s, _ := strconv.Unquote(m[1] + m[2])
 		texts = append(texts, s)
