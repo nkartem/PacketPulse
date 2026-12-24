@@ -456,8 +456,19 @@ web/                    pages (main and app window), embedded into the binary
   wire.js               Packets tab
   i18n.js, i18n-en.js   language switch and the English dictionary
 scripts/agent-service.sh  autostart through launchd
+.github/workflows/ci.yml  automatic checks on GitHub
 helper/wifi/            PacketPulse Wi-Fi helper (Swift): Wi-Fi network names
 ```
+
+## Automatic checks on GitHub
+
+After every push to any branch GitHub Actions checks the code. The result is on the **Actions** tab and in the pull request:
+
+- **Linux**: formatting, `go vet`, tests with the race detector, builds for Linux and Windows, JavaScript syntax;
+- **macOS**: `go vet`, tests including the macOS code, the agent build, a check of the Wi-Fi helper;
+- **Docker**: builds the image, starts the container and checks that the page opens.
+
+Live packet capture and the look of the page cannot be checked this way; that is done on a Mac.
 
 ## Limitations of the first version
 

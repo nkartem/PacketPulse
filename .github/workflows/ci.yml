@@ -1,0 +1,86 @@
+# Проверка каждого изменения: анализ кода, тесты, сборка, образ Docker.
+# Секретов здесь нет и не нужно: PP_TOKEN для проверки образа одноразовый.
+name: CI
+
+on:
+  push: # любая ветка
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  linux:
+    name: Linux
+    # Свои ветки уже проверены по push, из pull request берём только форки.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          bad=$(gofmt -l .)
+          if [ -n "$bad" ]; then echo "Нужен gofmt -w:"; echo "$bad"; exit 1; fi
+      - name: go vet (Linux и Windows)
+        run: |
+          go vet ./...
+          GOOS=windows go vet ./...
+      - name: Тесты
+        run: go test -race ./...
+      - name: Сборка для Linux и Windows
+        run: |
+          CGO_ENABLED=0 go build -o /dev/null ./cmd/packetpulse
+          CGO_ENABLED=0 GOOS=windows go build -o /dev/null ./cmd/packetpulse
+      - name: Синтаксис JavaScript
+        run: for f in web/*.js; do node --check "$f" || exit 1; done
+
+  macos:
+    name: macOS
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: go vet
+        run: go vet ./...
+      - name: Тесты
+        run: go test -race ./...
+      - name: Сборка агента
+        run: make build
+      - name: Помощник Wi-Fi компилируется
+        run: xcrun swiftc -typecheck helper/wifi/main.swift
+
+  docker:
+    name: Docker
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Собрать образ и запустить, как make up
+        run: PP_TOKEN=$(openssl rand -hex 32) docker compose up -d --build
+      - name: Страница открывается
+        run: |
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz
+          curl -fsS http://127.0.0.1:8080/ | grep -q PacketPulse
+      - name: Журнал контейнера
+        if: failure()
+        run: docker compose logs
