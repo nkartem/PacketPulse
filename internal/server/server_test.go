@@ -294,6 +294,13 @@ func TestDeviceCheckIsGuarded(t *testing.T) {
 	}
 }
 
+func TestFixesAPI(t *testing.T) {
+	w := get(newAgent(t, ""), "/api/lan/fixes", "localhost", nil)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"items":[]`) {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
 func TestDatabaseAPI(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "pp.db"))
 	if err != nil {

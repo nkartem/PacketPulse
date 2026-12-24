@@ -538,6 +538,7 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .port-when { margin-top: 10px; }
 .panel.pass p { margin: 6px 0; line-height: 1.5; max-width: 90ch; }
 .check-row a { color: var(--tx); }
+.fix-dev { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
 .dev-check { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; }
 .event-ico.e-port { color: var(--warn); }
 .event-ico.e-vuln { color: var(--bad); }
