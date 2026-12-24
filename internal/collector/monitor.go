@@ -60,17 +60,6 @@ func (m *Monitor) Run(ctx context.Context) {
 		wg.Go(func() { m.watchLAN(ctx) })
 	}
 	wg.Go(func() { m.watchQuality(ctx) })
-	wg.Go(func() {
-		var w beaconWatch
-		every(ctx, beaconEvery, func() {
-			now := time.Now()
-			starts, err := m.st.ConnStarts(now.Add(-beaconWindow))
-			logErr("поиск маяков", err)
-			for _, e := range w.check(now, Beacons(starts)) {
-				m.emit(&e)
-			}
-		})
-	})
 	if sensorsSupported {
 		wg.Go(func() {
 			every(ctx, sensorEvery, func() {
@@ -82,6 +71,17 @@ func (m *Monitor) Run(ctx context.Context) {
 	}
 	wg.Go(func() {
 		every(ctx, time.Hour, func() { logErr("очистка истории", m.st.Prune(time.Now())) })
+	})
+	wg.Go(func() {
+		var w beaconWatch
+		every(ctx, beaconEvery, func() {
+			now := time.Now()
+			starts, err := m.st.ConnStarts(now.Add(-beaconWindow))
+			logErr("поиск маяков", err)
+			for _, e := range w.check(now, Beacons(starts)) {
+				m.emit(&e)
+			}
+		})
 	})
 	wg.Wait()
 }
