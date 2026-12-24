@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
 	"encoding/json"
@@ -375,6 +376,46 @@ func TestObjectsAPI(t *testing.T) {
 	} {
 		if w := get(h, path, "localhost", nil); w.Code != code {
 			t.Errorf("%s: %d, нужно %d", path, w.Code, code)
+		}
+	}
+}
+
+func TestFileAPI(t *testing.T) {
+	h := newAgent(t, "")
+	post := func(query, ct string, body []byte) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/api/file/analyze?"+query, bytes.NewReader(body))
+		r.Host = "localhost"
+		r.Header.Set("Content-Type", ct)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	const bin = "application/octet-stream"
+	key := "-----BEGIN PRIVATE KEY-----\nTk9UIEEgS0VZ\n-----END PRIVATE KEY-----"
+	w := post("name=..%2Fa.txt", bin, []byte("text\n"+key+"\nend"))
+	var rep struct {
+		ID, Name string
+		Found    []struct{ Off, Size int }
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &rep); err != nil || w.Code != 200 || rep.Name != "a.txt" || len(rep.Found) != 1 || rep.Found[0].Off != 5 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	p := get(h, "/api/file/part?off=5&id="+rep.ID, "localhost", nil)
+	if p.Code != 200 || p.Body.String() != key || p.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(p.Header().Get("Content-Disposition"), "attachment") {
+		t.Errorf("%d %s %v", p.Code, p.Body, p.Header())
+	}
+	for path, code := range map[string]int{"off=6&id=" + rep.ID: 404, "off=5&id=": 404, "off=5&id=x": 404} {
+		if w := get(h, "/api/file/part?"+path, "localhost", nil); w.Code != code {
+			t.Errorf("%s: %d", path, w.Code)
+		}
+	}
+	for _, c := range []struct {
+		query, ct string
+		body      []byte
+		code      int
+	}{{"name=a", "text/plain", []byte("x"), 400}, {"name=a", bin, nil, 400}, {"object=1-2-3-0", bin, nil, 404}} {
+		if w := post(c.query, c.ct, c.body); w.Code != c.code {
+			t.Errorf("%+v: %d %s", c, w.Code, w.Body)
 		}
 	}
 }

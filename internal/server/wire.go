@@ -115,6 +115,7 @@ func wireRoutes(mux *http.ServeMux, s *wire.Session) {
 	})
 
 	objectRoutes(mux, s)
+	fileRoutes(mux, s)
 
 	// Действия меняют состояние агента, поэтому только POST с JSON: такой
 	// запрос чужой сайт не отправит без разрешения (CORS).
