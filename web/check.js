@@ -3,7 +3,7 @@
 
 const CHECK_PHASE = {
   ports: "Проверяю известные порты", full: "Проверяю все порты, это может занять несколько минут",
-  vulns: "Сверяю программы с базой уязвимостей",
+  vulns: "Сверяю программы с базой уязвимостей", audit: "Проверяю настройки устройства",
 };
 const RISK = { warn: ["warn", "лучше закрыть, если не пользуетесь"], bad: ["bad", "опасно"] };
 const SEVERITY = {
@@ -19,7 +19,7 @@ const PORT_CHANGE = {
 
 let checkTimer = null;
 state.checkAll = false;   // раскрыт ли весь список уязвимостей
-state.checkTab = "ports"; // ports или vulns
+state.checkTab = "ports"; // ports, vulns или audit
 state.portLog = false;    // показаны ли прошлые изменения портов
 
 function stopCheckPoll() { clearTimeout(checkTimer); checkTimer = null; }
@@ -51,7 +51,7 @@ function drawCheck(d, r) {
   state.check = r;
   const vulns = state.checkTab === "vulns";
   setHTML(box, checkHead(d, r));
-  setHTML($("dev-check-body"), r.failed ? "" : vulns ? aboutHTML(d, r) + vulnsHTML(r.vulns) : portsHTML(r.ports, r));
+  setHTML($("dev-check-body"), r.failed ? "" : vulns ? aboutHTML(d, r) + vulnsHTML(r.vulns) : state.checkTab === "audit" ? auditHTML(r.audit) : portsHTML(r.ports, r));
   if ($("dev-model")) $("dev-model").hidden = !vulns || !!r.failed;
   stopCheckPoll();
   if (r.running) checkTimer = setTimeout(() => renderCheck(d), 1000); // ход проверки обновляем чаще
@@ -68,9 +68,10 @@ function checkHead(d, r) {
         ${btn("stop", "Остановить", "Прервать проверку")}</div>`
     : `<div class="check-btns">${state.checkTab === "vulns"
       ? btn("vulns", "Проверить уязвимости", "Узнать модель и версии программ и найти их в базе NVD")
+      : state.checkTab === "audit" ? btn("audit", "Проверить настройки", "Веб-страницы, шифрование, SSH, общий доступ и забытые файлы. Обычно одна-две минуты")
       : btn("ports", "Проверить порты", "Известные порты TCP и UDP, несколько секунд")
         + btn("full", "Проверить все порты", "Все 65535 портов TCP и известные сервисы UDP, до 10 минут")}</div>`;
-  return `<div class="tabs seg check-tabs" role="tablist">${tab("ports", "Порты", r.ports?.ports.length)}${tab("vulns", "Уязвимости", r.vulns?.vulns.filter((x) => !x.similar).length)}</div>${head}
+  return `<div class="tabs seg check-tabs" role="tablist">${tab("ports", "Порты", r.ports?.ports.length)}${tab("vulns", "Уязвимости", r.vulns?.vulns.filter((x) => !x.similar).length)}${tab("audit", "Аудит", r.audit?.findings.filter((x) => x.level !== "info").length)}</div>${head}
     ${r.error ? `<div class="banner inline err">${esc(r.error)}</div>` : ""}`;
 }
 
@@ -183,13 +184,40 @@ function vulnRow(x) {
   </div>`;
 }
 
+const AUDIT_KIND = { web: "веб-страница", tls: "шифрование TLS", ssh: "SSH", smb: "общий доступ SMB", pages: "забытые файлы" };
+const AUDIT_LEVEL = { bad: ["bad", "опасно"], warn: ["warn", "стоит исправить"], info: ["", "к сведению"] };
+
+// Аудит: насколько безопасно настроены сервисы устройства.
+function auditHTML(a) {
+  const about = `<p class="muted small">Агент смотрит только то, что устройство отдаёт любому соседу ещё до входа: не подбирает пароли, никуда не входит и ничего не меняет.
+    Запускается только по этой кнопке. В журнале устройства могут остаться эти запросы.</p>`;
+  if (!a) return `<h4>Настройки безопасности</h4>${about}<div class="muted small">Настройки ещё не проверяли.</div>`;
+  const checked = a.checked.map((c) => `<span class="chip">${AUDIT_KIND[c.kind] || esc(c.kind)}<small>${c.port}</small></span>`).join("");
+  return `<h4>Настройки безопасности</h4><span class="muted small">Проверено ${agoSpan(a.at)}</span>
+    ${checked ? `<div class="chips check-chips">${checked}</div>` : ""}
+    ${a.findings.length ? `<div class="check-list">${a.findings.map(auditRow).join("")}</div>`
+    : `<div class="check-empty">${a.checked.length ? "Слабых мест в этих настройках не нашли. Это не гарантия: проверка смотрит только самое частое."
+      : "Проверять нечего: на открытых портах нет ни веб-страниц, ни SSH, ни SMB."}</div>`}
+    ${about}`;
+}
+
+function auditRow(f) {
+  const [cls, label] = AUDIT_LEVEL[f.level] || ["", f.level];
+  return `<div class="check-row"><div class="check-key mono">${f.port}<div class="muted small">TCP</div></div>
+    <div><div><b>${esc(f.title)}</b> <span class="${cls ? "tag " + cls : "kind"}">${esc(label)}</span></div>
+      ${f.proof ? `<div class="mono small" translate="no">${esc(f.proof)}</div>` : ""}
+      <div class="small">${esc(f.desc)}</div>
+      <div class="small"><b>Что сделать.</b> ${esc(f.do)}</div></div></div>`;
+}
+
 // Итог проверки на карточке устройства в списке.
 function checkLine(d) {
   const c = d.check;
-  if (!c || !(c.ports || c.vulns)) return "";
+  if (!c || !(c.ports || c.vulns || c.audit)) return "";
   const tags = [];
   if (c.vulns) tags.push(`<span class="tag ${c.exploited ? "bad" : SEVERITY[c.severity]?.[0] || "warn"}">уязвимости: ${c.vulns}</span>`);
   if (c.risky) tags.push(`<span class="tag bad">опасные порты: ${c.risky}</span>`);
+  if (c.audit) tags.push(`<span class="tag warn">слабые настройки: ${c.audit}</span>`);
   if (c.opened) tags.push(`<span class="tag warn">новые порты: ${c.opened}</span>`);
   if (!tags.length) tags.push(`<span class="muted small">открытые порты: ${c.ports}</span>`);
   return `<div class="dev-check">${tags.join(" ")}</div>`;

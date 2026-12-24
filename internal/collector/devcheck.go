@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,6 +28,7 @@ const (
 	checkPorts  = "ports"
 	checkFull   = "full"
 	checkVuln   = "vulns"
+	checkAudit  = "audit"
 	checkCancel = "stop"
 )
 
@@ -35,6 +37,7 @@ type DevCheck struct {
 	About *DeviceAbout `json:"about,omitempty"`
 	Ports *PortScan    `json:"ports,omitempty"`
 	Vulns *VulnScan    `json:"vulns,omitempty"`
+	Audit *AuditScan   `json:"audit,omitempty"` // только по кнопке
 
 	PortsPrev *time.Time `json:"portsPrev,omitempty"` // с какой проверкой сравнили Ports, nil: не с чем
 	PortLog   []PortDiff `json:"portLog,omitempty"`   // изменения портов, новые первыми
@@ -44,7 +47,7 @@ type DevCheck struct {
 // DevCheckStatus это ответ странице: результат и ход текущей проверки.
 type DevCheckStatus struct {
 	DevCheck
-	Running string `json:"running,omitempty"` // ports, full, vulns
+	Running string `json:"running,omitempty"` // ports, full, vulns, audit
 	Done    int    `json:"done"`
 	Total   int    `json:"total"`
 	Error   string `json:"error,omitempty"` // чем кончилась последняя проверка, если неудачно
@@ -58,6 +61,7 @@ type CheckBrief struct {
 	Vulns     int    `json:"vulns"`            // совпавших по версии, без найденных по модели
 	Severity  string `json:"severity,omitempty"`
 	Exploited bool   `json:"exploited,omitempty"`
+	Audit     int    `json:"audit,omitempty"` // небезопасных настроек
 }
 
 type checkJob struct {
@@ -136,7 +140,7 @@ func (c *Collector) checkStatus(key string) DevCheckStatus {
 	return r
 }
 
-// CheckDevice запускает проверку по кнопке (ports, full, vulns) или
+// CheckDevice запускает проверку по кнопке (ports, full, vulns, audit) или
 // останавливает её (stop).
 func (c *Collector) CheckDevice(ip, what string) (DevCheckStatus, error) {
 	d, err := c.findDevice(ip)
@@ -152,18 +156,19 @@ func (c *Collector) CheckDevice(ip, what string) (DevCheckStatus, error) {
 		}
 		c.checks.mu.Unlock()
 	case checkPorts, checkFull:
-		c.startCheck(d, true, what == checkFull, false, false)
-	case checkVuln:
+		c.startCheck(d, true, what == checkFull, "", false)
+	case checkVuln, checkAudit:
 		p := c.checkStatus(key).Ports
-		c.startCheck(d, p == nil || time.Since(p.At) > portsFresh, false, true, false)
+		c.startCheck(d, p == nil || time.Since(p.At) > portsFresh, false, what, false)
 	default:
 		return DevCheckStatus{}, errors.New("неизвестная проверка")
 	}
 	return c.checkStatus(key), nil
 }
 
-// startCheck запускает проверку в фоне. false: устройство уже проверяется.
-func (c *Collector) startCheck(d Device, ports, full, vulns, auto bool) bool {
+// startCheck запускает проверку в фоне. then: что проверить после портов
+// (checkVuln, checkAudit или ничего). false: устройство уже проверяется.
+func (c *Collector) startCheck(d Device, ports, full bool, then string, auto bool) bool {
 	s, key := &c.checks, checkKey(d)
 	ctx, cancel := context.WithCancel(context.Background())
 	s.mu.Lock()
@@ -178,7 +183,7 @@ func (c *Collector) startCheck(d Device, ports, full, vulns, auto bool) bool {
 	if s.results == nil {
 		s.results = map[string]DevCheck{}
 	}
-	j := &checkJob{cancel: cancel, phase: checkVuln, done: &atomic.Int64{}}
+	j := &checkJob{cancel: cancel, phase: then, done: &atomic.Int64{}}
 	if ports {
 		j.phase = checkPorts
 		if full {
@@ -195,7 +200,7 @@ func (c *Collector) startCheck(d Device, ports, full, vulns, auto bool) bool {
 
 	go func() {
 		defer cancel()
-		err := c.runCheck(ctx, d, j, ports, full, vulns, auto)
+		err := c.runCheck(ctx, d, j, ports, full, then, auto)
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		delete(s.jobs, key)
@@ -206,7 +211,7 @@ func (c *Collector) startCheck(d Device, ports, full, vulns, auto bool) bool {
 	return true
 }
 
-func (c *Collector) runCheck(ctx context.Context, d Device, j *checkJob, ports, full, vulns, auto bool) error {
+func (c *Collector) runCheck(ctx context.Context, d Device, j *checkJob, ports, full bool, then string, auto bool) error {
 	s, key := &c.checks, checkKey(d)
 	prev := c.checkStatus(key).DevCheck
 	cur := prev
@@ -251,13 +256,26 @@ func (c *Collector) runCheck(ctx context.Context, d Device, j *checkJob, ports, 
 			event(*e)
 		}
 	}
-	if !vulns {
+	if then == "" {
 		return nil
 	}
 	s.mu.Lock()
-	j.phase, j.total = checkVuln, 0
+	j.phase, j.total = then, 0
 	j.done.Store(0)
 	s.mu.Unlock()
+	if then == checkAudit {
+		res, err := auditDevice(ctx, d.IP, cur.Ports.Ports, isPrinter(d, cur.Ports.Ports), func(total int) {
+			s.mu.Lock()
+			j.total = total
+			s.mu.Unlock()
+		}, j.done)
+		if err != nil {
+			return err
+		}
+		cur.Audit = res
+		c.saveCheck(key, cur)
+		return nil
+	}
 	t.ports, t.about = cur.Ports.Ports, cur.About
 	if t.about != nil {
 		t.model, t.brand = cmp.Or(t.about.Model, t.model), brandOf(t.about.Brand)
@@ -289,6 +307,13 @@ func (c *Collector) runCheck(ctx context.Context, d Device, j *checkJob, ports, 
 		}
 	}
 	return nil
+}
+
+// isPrinter: принтер может напечатать любой запрос на незнакомый порт.
+func isPrinter(d Device, ports []OpenPort) bool {
+	fp := fingerprintOf(d.MAC)
+	return d.FP != nil && d.FP.Type == "printer" || fp != nil && fp.Type == "printer" ||
+		slices.ContainsFunc(ports, func(p OpenPort) bool { return p.Port == 9100 || p.Port == 515 })
 }
 
 func (c *Collector) saveCheck(key string, r DevCheck) {
@@ -367,6 +392,13 @@ func (c *Collector) checkBrief(d Device) *CheckBrief {
 			}
 		}
 	}
+	if r.Audit != nil {
+		for _, f := range r.Audit.Findings {
+			if f.Level != "info" {
+				b.Audit++
+			}
+		}
+	}
 	if r.Vulns != nil {
 		var top float64
 		for _, v := range r.Vulns.Vulns {
@@ -431,7 +463,7 @@ func (c *Collector) autoCheckNext(lan LANInfo, now time.Time) {
 	d, ports, ok := s.due(lan.Devices, now)
 	s.mu.Unlock()
 	if ok {
-		c.startCheck(d, ports, false, true, true)
+		c.startCheck(d, ports, false, checkVuln, true)
 	}
 }
 
