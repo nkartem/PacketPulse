@@ -136,6 +136,14 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
 
 The database shows which sites your apps opened, so the file is readable only by you (mode 0600) and never goes into git. The log is kept for 7 days, history and events for 31 days. To erase everything, stop the agent and delete the `packetpulse.db*` files in `~/Library/Application Support/PacketPulse` (after `make install-agent-sudo` they are in `/Library/Application Support/PacketPulse`). Your custom device names are erased along with the history. To delete only part of the data, use the Database management window (see below).
 
+### Checking your own password (gear)
+
+**Password check** shows whether a password is strong and whether it has leaked:
+
+- **Strength** is worked out by the page itself: it looks for common words, keyboard rows, repeats and dates, and says what to fix. It is a rough estimate.
+- **Leaks** are checked on a button press in the [Have I Been Pwned](https://haveibeenpwned.com/Passwords) database. The browser computes the SHA-1 of the password, and only the first 5 of its 40 characters go out. The database answers with hundreds of hashes that start this way, and the page compares them.
+- The password never reaches the agent, the database, the log or the internet.
+
 ### Database management (gear)
 
 The gear in the top right corner opens the settings menu with **Database management**:
@@ -382,6 +390,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/history?range=hour|day|week`: traffic over time and apps by volume.
 - `GET /api/journal?q=chrome&before=123`: connection log, newest first. Filters: `proto=tcp|udp`, `scope=internet|lan`, `range=hour|day|week`, `open=1`, `min=` (bytes). They also work in `journal.csv`.
 - `GET /api/events`, `POST /api/events/read`: notifications, mark them as read.
+- `GET /api/password/range?prefix=5BAA6`: endings of the SHA-1 of leaked passwords that start this way and how many times each was seen. Accepts only 5 characters.
 - `GET /api/db`: where the database is, its size, tables, columns and indexes.
 - `GET /api/db/clean?tables=conns,traffic&days=7`: how many records and how much space a cleanup would remove (deletes nothing). `days=0`: all records.
 - `POST /api/db/clean` with JSON `{"tables":["conns"],"days":7,"vacuum":true,"confirm":true}`: delete the records and, with `vacuum`, compact the file. Without `"confirm":true` the request is refused.
@@ -423,6 +432,7 @@ internal/collector/     data collection
   lanstore.go           device memory, subnet sweep, neighbors' packets
   devcheck.go           device checks: by button and automatic
   portdiff.go           comparing checks: which ports opened and closed
+  pwned.go              database of leaked passwords (Have I Been Pwned)
   fixes.go              the "What to fix first" list
   portscan.go, ports.go port probing and the port reference
   udpscan.go            asking well-known UDP services
@@ -457,6 +467,7 @@ internal/server/        HTTP: API, proxy, serving the page, host and token check
 web/                    pages (main and app window), embedded into the binary
   scheme.js             network map, speed chart, most active apps
   search.js             quick search and keys
+  password.js           checking your own password
   db.js                 gear menu and the Database management window
   theme.js              light and dark theme
   lan.js                live device list, packet feed, device window
@@ -510,3 +521,4 @@ Everything is computed locally, except:
 - server names: reverse DNS queries to your DNS server;
 - the device manufacturer by MAC: `api.macvendors.com`, which receives only the first 3–4 bytes of the MAC (the vendor code), at most one request per second;
 - device vulnerabilities: `services.nvd.nist.gov`, on the button and during the daily automatic check. It receives only the app name and version (for example, OpenSSH 8.4) or the device model, brand or firmware code, with no addresses, names or serial numbers. Answers are kept for a day.
+- password leaks: `api.pwnedpasswords.com` (Have I Been Pwned), only on the "Check the leak database" button. It receives the first 5 characters of the password's SHA-1, never the password or the whole hash.

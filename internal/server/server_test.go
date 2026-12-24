@@ -426,3 +426,13 @@ func TestFileAPI(t *testing.T) {
 		}
 	}
 }
+
+// Лишнее в запросе (пароль или весь хеш) агент не принимает и дальше не шлёт.
+func TestPasswordRangeRejectsMoreThanPrefix(t *testing.T) {
+	for _, p := range []string{"", "hunter2", "5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8"} {
+		w := get(newAgent(t, ""), "/api/password/range?prefix="+p, "localhost", nil)
+		if w.Code != http.StatusBadRequest || p != "" && strings.Contains(w.Body.String(), p) {
+			t.Errorf("%q: %d %s", p, w.Code, w.Body)
+		}
+	}
+}

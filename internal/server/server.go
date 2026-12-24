@@ -3,6 +3,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"mime"
@@ -108,6 +109,20 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 	})
 	mux.HandleFunc("GET /api/firewall", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.Firewall())
+	})
+	// /api/password/range?prefix= — хеши утёкших паролей с таким началом.
+	mux.HandleFunc("GET /api/password/range", func(w http.ResponseWriter, r *http.Request) {
+		hashes, err := collector.PwnedRange(r.Context(), r.URL.Query().Get("prefix"))
+		if err != nil {
+			code := http.StatusBadGateway
+			if errors.Is(err, collector.ErrPwnedPrefix) {
+				code = http.StatusBadRequest
+			}
+			writeError(w, code, err.Error())
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, map[string]any{"hashes": hashes})
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok"))
