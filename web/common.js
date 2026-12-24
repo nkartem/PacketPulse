@@ -90,14 +90,14 @@ async function postJSON(url, body) {
 
 // saveFile скачивает файл от агента. Через fetch, а не ссылкой, чтобы
 // показать ошибку (например, «пакетов пока нет»), а не сохранить её в файл.
-async function saveFile(url, btn) {
+async function saveFile(url, btn, name) {
   btn.disabled = true;
   try {
     const res = await fetch(url, { cache: "no-store" });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(await res.blob());
-    a.download = /filename="(.+?)"/.exec(res.headers.get("Content-Disposition"))?.[1] || "packetpulse";
+    a.download = name || /filename="(.+?)"/.exec(res.headers.get("Content-Disposition"))?.[1] || "packetpulse";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   } catch (e) {

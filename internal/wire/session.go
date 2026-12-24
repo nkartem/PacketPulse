@@ -79,6 +79,8 @@ type Session struct {
 
 	cmu   sync.Mutex // кэш фильтра отображения
 	cache filterCache
+
+	omu sync.Mutex // извлечение файлов: по одному за раз
 }
 
 type stopper interface{ Stop() }

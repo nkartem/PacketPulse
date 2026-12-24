@@ -678,6 +678,10 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .ws-chunk.d0 { color: var(--ws-d0); }
 .ws-chunk.d1 { color: var(--ws-d1); }
 .ws-gap { color: var(--muted); font-style: italic; }
+.obj-search { flex: 0 1 340px; }
+.obj-table td { vertical-align: top; }
+.obj-name { min-width: 220px; overflow-wrap: anywhere; white-space: normal; }
+.obj-url { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-stat-tabs { margin-bottom: 10px; flex-wrap: wrap; }
 .ws-stat tr[data-filter] { cursor: pointer; }
 .ws-bar-cell { width: 120px; height: 8px; background: var(--panel-2); border-radius: 4px; overflow: hidden; }

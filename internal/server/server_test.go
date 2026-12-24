@@ -361,3 +361,20 @@ func TestDatabaseAPIWithoutDatabase(t *testing.T) {
 		t.Errorf("/api/db без базы: %d", w.Code)
 	}
 }
+
+// Файлы из трафика браузер только сохраняет: показывать их опасно.
+func TestObjectsAPI(t *testing.T) {
+	h := newAgent(t, "")
+	if w := get(h, "/api/wire/objects", "localhost", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"objects":[]`) {
+		t.Errorf("пустой список: %d %s", w.Code, w.Body)
+	}
+	for path, code := range map[string]int{
+		"/api/wire/objects?filter=tcp+%3D%3D%3D": http.StatusBadRequest,
+		"/api/wire/object?id=1-2-3-0":            http.StatusNotFound,
+		"/api/wire/objects.zip":                  http.StatusConflict,
+	} {
+		if w := get(h, path, "localhost", nil); w.Code != code {
+			t.Errorf("%s: %d, нужно %d", path, w.Code, code)
+		}
+	}
+}
