@@ -233,6 +233,7 @@ $("allPcap").addEventListener("click", (e) => saveFile("api/export/packets", e.t
 const EVENT_ICON = {
   device: `<rect x="6" y="2.500" width="8" height="15" rx="2"/><path d="M9 15h2"/>`, upload: `<path d="M10 16.500v-12M5 9l5-5 5 5"/>`,
   vuln: `<path d="M10 2.500 16.500 5v5c0 4-3 6.500-6.500 7.500C6.500 16.500 3.500 14 3.500 10V5zM10 6.500v4M10 13v.500"/>`,
+  port: `<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M6.500 12.500v-3h7v3"/>`,
   camera: `<rect x="2.500" y="5.500" width="10.500" height="9" rx="2"/><path d="m13 9 4.500-2.500v7L13 11"/>`,
   mic: `<rect x="7.500" y="2.500" width="5" height="9" rx="2.500"/><path d="M4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500"/>`,
   stream: `<path d="M3 10h2l2-5 3 10 3-8 2 3h2"/>`,
@@ -257,7 +258,7 @@ $("bell").addEventListener("click", async () => {
       <div class="event ${e.read ? "" : "unread"}"><svg viewBox="0 0 20 20" class="ui-ico event-ico e-${esc(e.kind)}" aria-hidden="true">${EVENT_ICON[e.kind] || ""}</svg>
         <div><div class="event-title">${esc(e.title)}</div><div class="muted">${esc(e.text)}</div></div>
         <span class="muted small">${esc(new Date(e.time).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span></div>`).join("")}</div>`
-      : `<div class="empty">Пока ничего не случилось. Здесь появятся новые устройства в сети, подозрительные соединения, необычно большая отправка данных, пропажа интернета, опасные уязвимости устройств, включение камеры и микрофона и звонки.</div>`;
+      : `<div class="empty">Пока ничего не случилось. Здесь появятся новые устройства в сети, подозрительные соединения, необычно большая отправка данных, пропажа интернета, опасные уязвимости устройств, открывшиеся порты, включение камеры и микрофона и звонки.</div>`;
     await fetch("api/events/read", { method: "POST" });
     $("bellCount").hidden = true;
   } catch (e) {

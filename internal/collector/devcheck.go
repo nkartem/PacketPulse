@@ -35,6 +35,10 @@ type DevCheck struct {
 	About *DeviceAbout `json:"about,omitempty"`
 	Ports *PortScan    `json:"ports,omitempty"`
 	Vulns *VulnScan    `json:"vulns,omitempty"`
+
+	PortsPrev *time.Time `json:"portsPrev,omitempty"` // с какой проверкой сравнили Ports, nil: не с чем
+	PortLog   []PortDiff `json:"portLog,omitempty"`   // изменения портов, новые первыми
+	FullAt    *time.Time `json:"fullAt,omitempty"`    // последняя проверка всех портов TCP
 }
 
 // DevCheckStatus это ответ странице: результат и ход текущей проверки.
@@ -49,8 +53,9 @@ type DevCheckStatus struct {
 // CheckBrief это итог проверки для карточки устройства.
 type CheckBrief struct {
 	Ports     int    `json:"ports"`
-	Risky     int    `json:"risky"` // опасных открытых портов
-	Vulns     int    `json:"vulns"` // совпавших по версии, без найденных по модели
+	Risky     int    `json:"risky"`            // опасных открытых портов
+	Opened    int    `json:"opened,omitempty"` // открылись к последней проверке
+	Vulns     int    `json:"vulns"`            // совпавших по версии, без найденных по модели
 	Severity  string `json:"severity,omitempty"`
 	Exploited bool   `json:"exploited,omitempty"`
 }
@@ -218,18 +223,18 @@ func (c *Collector) runCheck(ctx context.Context, d Device, j *checkJob, ports, 
 			printer, upnp = printer || fp.Type == "printer", fp.upnpPort
 			t.model, t.typ = cmp.Or(t.model, fp.Model), cmp.Or(t.typ, fp.Type)
 		}
-		list := portList(full, prev.Ports, upnp)
+		list := portList(full, prev.Ports, append(prev.loggedPorts(), upnp)...)
 		s.mu.Lock()
 		j.total = len(list) + len(udpServices)
 		s.mu.Unlock()
-		res, err := scanDevicePorts(ctx, d.IP, list, full, printer, j.done)
+		res, err := scanDevicePorts(ctx, d.IP, list, prev.Ports, full, printer, j.done)
 		if err != nil {
 			return err
 		}
-		if res.Silent && prev.Ports != nil && len(prev.Ports.Ports) > 0 {
+		if res.Silent && prev.Ports != nil && !prev.Ports.Silent {
 			return errors.New("устройство не отвечает: выключено или спит")
 		}
-		cur.Ports = res
+		cur.setPorts(res)
 	}
 	if a := askAbout(ctx, d.IP, cur.Ports.Ports); a != nil { // спит: помним прошлый рассказ
 		cur.About = a
@@ -238,13 +243,20 @@ func (c *Collector) runCheck(ctx context.Context, d Device, j *checkJob, ports, 
 		return ctx.Err()
 	}
 	c.saveCheck(key, cur)
+	s.mu.Lock()
+	st, event := s.st, s.event
+	s.mu.Unlock()
+	if ports && auto && event != nil {
+		if e := portEvent(d, &cur); e != nil {
+			event(*e)
+		}
+	}
 	if !vulns {
 		return nil
 	}
 	s.mu.Lock()
 	j.phase, j.total = checkVuln, 0
 	j.done.Store(0)
-	st, event := s.st, s.event
 	s.mu.Unlock()
 	t.ports, t.about = cur.Ports.Ports, cur.About
 	if t.about != nil {
@@ -312,11 +324,7 @@ func vulnEvent(d Device, prev, cur *VulnScan) *store.Event {
 	if len(fresh) == 0 {
 		return nil
 	}
-	text := d.IP
-	if name := cmp.Or(d.Custom, d.Name, d.Hostname); name != "" {
-		text = name + " · " + text
-	}
-	text += fmt.Sprintf(" · %s, %s", fresh[0].Product, fresh[0].ID)
+	text := fmt.Sprintf("%s · %s, %s", deviceLabel(d), fresh[0].Product, fresh[0].ID)
 	if n := len(fresh) - 1; n > 0 {
 		text += fmt.Sprintf(" и ещё %d", n)
 	}
@@ -350,7 +358,7 @@ func (c *Collector) checkBrief(d Device) *CheckBrief {
 	if !ok {
 		return nil
 	}
-	b := &CheckBrief{}
+	b := &CheckBrief{Opened: len(r.newPorts())}
 	if r.Ports != nil {
 		b.Ports = len(r.Ports.Ports)
 		for _, p := range r.Ports.Ports {

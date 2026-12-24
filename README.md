@@ -20,7 +20,7 @@ A web app that shows in the browser what is happening on your network. The tabs:
 - **Packets**: a Wireshark-style packet analyzer: capture on chosen network cards with a BPF filter, a colored packet list, a protocol tree, hex, display filters, Follow Stream, statistics, opening and saving `.pcap`/`.pcapng`, see [Packets tab](#packets-tab-like-wireshark).
 - **Connection**: latency and loss to the router and to the internet on a chart, and a verdict on where the problem is.
 
-The bell in the header shows notifications: a new device on the network, suspicious activity, an unusually large upload, the internet going down, a dangerous device vulnerability.
+The bell in the header shows notifications: a new device on the network, suspicious activity, an unusually large upload, the internet going down, a dangerous device vulnerability, a newly opened port.
 
 While text is selected on the page, that block is not refreshed, so you can copy it calmly. Clear the selection and the data catches up at once.
 
@@ -81,12 +81,13 @@ The device window has **"Ports"** and **"Vulnerabilities"** tabs:
 
 - **Check ports**: 86 well-known TCP ports plus the port the device itself announced over UPnP, a few seconds. For every open port it says what the service is, what it is for and whether keeping it open is dangerous.
 - **Check all ports**: all 65535 TCP ports and the same UDP services, up to 5–10 minutes. The check can be stopped. The regular check then keeps looking at the ports found this way.
+- **What changed**: every port check is compared with the previous one, and the top of the tab shows which port opened and which closed. The "Earlier changes" button keeps the last 20 checks where something changed. A port that stayed silent is not called closed, and a port that was never checked before is marked "found for the first time". If a previously open port does not answer, the agent tries it once more, because a packet may have been lost.
 - **UDP**: both checks ask 18 well-known UDP services (DNS, NTP, SNMP, UPnP, mDNS, VPN and others), each with its own harmless request and no passwords. A UDP port that stays silent is not called closed: it may not have understood the request, or a firewall may block it. That is why the app does not go through all 65535 UDP ports: the result would not be reliable.
 - **Check vulnerabilities**: the agent learns the apps and versions from the services' replies (SSH, web server, DNS, UPnP and others) and looks them up in the public [NVD](https://nvd.nist.gov/) database. It then asks the device itself for its model, firmware and app versions: Samsung TVs, AirPlay receivers and UPnP devices answer this without a password. It searches by app versions, model and firmware code, and for TVs also by brand: those entries about similar devices are listed separately and are not counted. Each entry shows the CVE number, severity score, description, and a mark if the vulnerability is already used in attacks (according to CISA).
 
 Many devices do not name their model. Then enter it yourself on the "Vulnerabilities" tab: it is on the label and in the device settings. A model you enter wins over the detected one.
 
-**Automatically**, the agent does the same (well-known ports and vulnerabilities) once a day, one device at a time, even when the page is closed. The switch is above the device list. It is on in the network PacketPulse saw first and off in new networks until you turn it on: the agent does not touch other people's devices unasked. There are no automatic checks on networks larger than /24. A new dangerous vulnerability (score 9.0 or higher, or already used in attacks) triggers a notification.
+**Automatically**, the agent does the same (well-known ports and vulnerabilities) once a day, one device at a time, even when the page is closed. The switch is above the device list. It is on in the network PacketPulse saw first and off in new networks until you turn it on: the agent does not touch other people's devices unasked. There are no automatic checks on networks larger than /24. A new dangerous vulnerability (score 9.0 or higher, or already used in attacks) triggers a notification. So does a port that opened since the previous check, and the device card then shows a "new ports" mark.
 
 Keep in mind:
 
@@ -127,6 +128,7 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
     These are hints, not an antivirus: the agent may miss connections shorter than half a second, and a torrent client or an app that works with a cloud database can cause a false alarm.
   - the internet went down and came back: three failed checks in a row, which is about 20–30 seconds;
   - a possible dangerous device vulnerability found by the automatic check;
+  - a port opened on a device that was closed at the previous check (also from the automatic check);
   - the camera or microphone turned on, and a call or another audio/video stream started (see below).
 - **Site names** in connections and in the log are read from the start of the TLS connection (SNI) and from DNS answers. This needs `make agent-sudo`; without it only reverse DNS is available. Names appear for connections opened after the agent started. If an app encrypts DNS and SNI, there is no name.
 
@@ -414,6 +416,7 @@ internal/collector/     data collection
   lan.go, lan_darwin.go network devices (ARP), router, ISP, traceroute
   lanstore.go           device memory, subnet sweep, neighbors' packets
   devcheck.go           device checks: by button and automatic
+  portdiff.go           comparing checks: which ports opened and closed
   portscan.go, ports.go port probing and the port reference
   udpscan.go            asking well-known UDP services
   devabout.go           what the device says about itself: model, firmware, versions

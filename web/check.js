@@ -10,10 +10,17 @@ const SEVERITY = {
   critical: ["bad", "критическая"], high: ["bad", "высокая"], medium: ["warn", "средняя"], low: ["ok", "низкая"],
 };
 const VULNS_SHOWN = 8;
+const PORT_CHANGE = {
+  opened: ["warn", "открылся"], closed: ["ok", "закрылся"],
+  silent: ["", "перестал отвечать", "Порт закрыл брандмауэр, сервис выключен или ответ потерялся: точно сказать нельзя"],
+  answered: ["warn", "стал отвечать", "Раньше этот порт UDP молчал. Он мог быть открыт и тогда"],
+  found: ["", "нашли впервые", "Этот порт раньше не проверяли, поэтому неизвестно, когда он открылся"],
+};
 
 let checkTimer = null;
 state.checkAll = false;   // раскрыт ли весь список уязвимостей
 state.checkTab = "ports"; // ports или vulns
+state.portLog = false;    // показаны ли прошлые изменения портов
 
 function stopCheckPoll() { clearTimeout(checkTimer); checkTimer = null; }
 
@@ -44,7 +51,7 @@ function drawCheck(d, r) {
   state.check = r;
   const vulns = state.checkTab === "vulns";
   setHTML(box, checkHead(d, r));
-  setHTML($("dev-check-body"), r.failed ? "" : vulns ? aboutHTML(d, r) + vulnsHTML(r.vulns) : portsHTML(r.ports));
+  setHTML($("dev-check-body"), r.failed ? "" : vulns ? aboutHTML(d, r) + vulnsHTML(r.vulns) : portsHTML(r.ports, r));
   if ($("dev-model")) $("dev-model").hidden = !vulns || !!r.failed;
   stopCheckPoll();
   if (r.running) checkTimer = setTimeout(() => renderCheck(d), 1000); // ход проверки обновляем чаще
@@ -84,15 +91,40 @@ function aboutHTML(d, r) {
   ].filter((x) => x[1] && x[1] !== "undefined"))}`;
 }
 
-function portsHTML(p) {
+// Что изменилось с прошлой проверки и раньше.
+function portChangesHTML(r) {
+  const log = r.portLog || [], at = Date.parse(r.ports.at);
+  const last = log.length && Date.parse(log[0].at) === at ? log[0] : null;
+  const older = last ? log.slice(1) : log;
+  const rows = (x) => `<div class="port-changes">${x.changes.map(portChangeRow).join("")}${x.more
+    ? `<div class="muted small">и ещё ${fmtNum(x.more)}</div>` : ""}</div>`;
+  const now = last ? `<div class="muted small">Прошлая проверка: ${agoSpan(last.prev)}</div>${rows(last)}`
+    : r.portsPrev ? `<div class="muted small">С прошлой проверки ничего не изменилось. Она была ${agoSpan(r.portsPrev)}</div>`
+    : `<div class="muted small">Сравнивать пока не с чем. Изменения появятся после следующей проверки.</div>`;
+  const when = (t) => esc(new Date(t).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }));
+  return `<h4>Что изменилось</h4>${now}
+    ${older.length ? state.portLog
+      ? older.map((x) => `<div class="port-when muted small">${when(x.at)}</div>${rows(x)}`).join("")
+      : `<button class="btn2 more" data-port-log>Прошлые изменения</button>` : ""}`;
+}
+
+function portChangeRow(c) {
+  const [cls, label, hint] = PORT_CHANGE[c.kind] || ["", c.kind];
+  const bad = c.risk === "bad" && c.kind !== "closed" && c.kind !== "silent";
+  return `<div><span class="mono">${c.port}</span> <span class="muted small">${c.proto === "udp" ? "UDP" : "TCP"}</span>
+    <span>${esc(c.name)}</span> <span class="${bad ? "tag bad" : cls ? "tag " + cls : "muted small"}"${hint ? ` title="${hint}"` : ""}>${esc(label)}</span></div>`;
+}
+
+function portsHTML(p, r) {
   if (!p) return `<div class="muted small">Порты ещё не проверяли.</div>`;
   const when = `<span class="muted small">${p.full ? "Проверены все порты TCP" : "Проверены известные порты TCP"} (${fmtNum(p.checked)}), ${agoSpan(p.at)}</span>${udpNote(p)}`;
   if (!p.ports.length) {
     return `<h4>Открытые порты</h4>${when}<div class="check-empty">${p.silent
       ? "Устройство не ответило ни на одном порту: оно спит или закрыто брандмауэром."
-      : "Открытых портов не нашли."}</div>`;
+      : "Открытых портов не нашли."}</div>${portChangesHTML(r)}`;
   }
   return `<h4>Открытые порты: ${p.ports.length}</h4>${when}
+    ${portChangesHTML(r)}
     <div class="check-list">${p.ports.map((x) => `<div class="check-row">
       <div class="check-key mono">${x.port}<div class="muted small">${x.proto === "udp" ? "UDP" : "TCP"}</div></div>
       <div><div><b>${esc(x.name)}</b> ${RISK[x.risk] ? `<span class="tag ${RISK[x.risk][0]}">${RISK[x.risk][1]}</span>` : ""}</div>
@@ -158,6 +190,7 @@ function checkLine(d) {
   const tags = [];
   if (c.vulns) tags.push(`<span class="tag ${c.exploited ? "bad" : SEVERITY[c.severity]?.[0] || "warn"}">уязвимости: ${c.vulns}</span>`);
   if (c.risky) tags.push(`<span class="tag bad">опасные порты: ${c.risky}</span>`);
+  if (c.opened) tags.push(`<span class="tag warn">новые порты: ${c.opened}</span>`);
   if (!tags.length) tags.push(`<span class="muted small">открытые порты: ${c.ports}</span>`);
   return `<div class="dev-check">${tags.join(" ")}</div>`;
 }
@@ -165,6 +198,12 @@ function checkLine(d) {
 document.addEventListener("click", async (e) => {
   if (e.target.closest("[data-check-all]")) {
     state.checkAll = true;
+    const d = devByIP(state.devModal);
+    if (d) drawCheck(d, state.check);
+    return;
+  }
+  if (e.target.closest("[data-port-log]")) {
+    state.portLog = true;
     const d = devByIP(state.devModal);
     if (d) drawCheck(d, state.check);
     return;
