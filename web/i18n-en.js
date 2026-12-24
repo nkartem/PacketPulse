@@ -1255,6 +1255,8 @@ const I18N_EN = {
   "Похоже на подбор пароля к этому Mac": "Looks like password guessing against this Mac",
   "Так программы проверяют почту и обновления, но так же ждут команд и вредоносные. Посмотрите, знакома ли вам программа.": "This is how apps check mail and updates, but malware waits for commands the same way. See whether you know the app.",
   "Признаки атак": "Attack signs",
+  "Много запросов с признаками атак": "Many requests with attack signs",
+  "Показаны не все. Остальные видны на вкладке «Пакеты», кнопка «Признаки атак»": "Not all are shown. See the rest on the Packets tab, the Attack signs button",
   "Проверяю запросы…": "Checking requests…",
   "Найти в запросах HTTP признаки взлома: SQL-инъекции, запуск команд и подобное": "Find signs of hacking in HTTP requests: SQL injection, running commands and the like",
   "Ищем в запросах HTTP то, чем взламывают сайты: SQL-инъекции, запуск команд, выход из папки сайта. Видны только запросы без шифрования.": "Looks in HTTP requests for what is used to hack sites: SQL injection, running commands, leaving the site folder. Only unencrypted requests are visible.",

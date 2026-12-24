@@ -129,7 +129,7 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
 
     - it looks like password guessing against this Mac: 10 or more connections in 5 minutes from one address to SSH, screen sharing or file sharing. The agent sees the connections, not the passwords, and blocks nothing;
     - an app contacts an internet address on an unusual port at equal intervals (once every 7 days for the same thing);
-    - with `sudo`: an unencrypted HTTP request has signs of an attack on a site (see "Attack signs" on the Packets tab). The notification contains the page address without its parameters.
+    - with `sudo`: an unencrypted HTTP request has signs of an attack on a site (see "Attack signs" on the Packets tab). The notification contains the page address without its parameters. There are at most 10 of these an hour, then one general notification.
 
     These are hints, not an antivirus: the agent may miss connections shorter than half a second, and a torrent client or an app that works with a cloud database can cause a false alarm.
   - the internet went down and came back: three failed checks in a row, which is about 20–30 seconds;

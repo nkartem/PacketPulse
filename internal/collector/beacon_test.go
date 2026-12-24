@@ -152,12 +152,35 @@ func TestHTTPAttackEvents(t *testing.T) {
 	a := httpAttack{remote: "192.168.0.66", path: "/login", sign: wire.AttackSign{Kind: "sql", Title: "Похоже на SQL-инъекцию", Sample: "секрет"}}
 	b := a
 	b.out, b.host = true, "shop.example"
-	ev := w.check(t0, []httpAttack{a, a, b})
+	ev := w.check(t0, attackQueue{list: []httpAttack{a, a, b}})
 	if len(ev) != 2 || ev[0].Text != "192.168.0.66 → этот Mac · /login" || ev[1].Text != "этот Mac → shop.example · /login" {
 		t.Errorf("%+v", ev)
 	}
-	if ev := w.check(t0.Add(time.Minute), []httpAttack{a}); len(ev) != 0 {
+	if ev := w.check(t0.Add(time.Minute), attackQueue{list: []httpAttack{a}}); len(ev) != 0 {
 		t.Errorf("повтор: %+v", ev)
+	}
+}
+
+func TestAttackFloodIsLimited(t *testing.T) {
+	var w attackWatch
+	n := 0
+	for i := range 60 { // каждую минуту сотни новых поддельных адресов
+		var q attackQueue
+		for j := range maxAttackQueue + 50 {
+			q.add(httpAttack{remote: fmt.Sprintf("203.0.%d.%d", i, j), sign: wire.AttackSign{Kind: "sql", Title: "x"}})
+		}
+		if len(q.list) != maxAttackQueue || !q.lost {
+			t.Fatalf("очередь %d %v", len(q.list), q.lost)
+		}
+		n += len(w.check(t0.Add(time.Duration(i)*time.Minute), q))
+	}
+	if n != attackPerHour+1 || len(w.muted) > attackPerHour {
+		t.Errorf("событий %d, адресов в памяти %d", n, len(w.muted))
+	}
+	var q attackQueue
+	q.add(httpAttack{remote: "203.0.113.9", path: "/a", sign: wire.AttackSign{Kind: "sql", Title: "x"}})
+	if ev := w.check(t0.Add(2*time.Hour), q); len(ev) != 1 {
+		t.Errorf("через час: %+v", ev)
 	}
 }
 
@@ -167,7 +190,7 @@ func TestBeaconTextsAreTranslated(t *testing.T) {
 		t.Fatal(err)
 	}
 	src, _ := os.ReadFile("beacon.go")
-	texts := []string{"каждые", "раз", "порт", "соединений за 5 минут", "этот Mac"}
+	texts := []string{"каждые", "раз", "порт", "соединений за 5 минут", "этот Mac", "Показаны не все. Остальные видны на вкладке «Пакеты», кнопка «Признаки атак»"}
 	for _, m := range regexp.MustCompile(`Title: ("[^"]+")|"\d+": ("[^"]+")`).FindAllStringSubmatch(string(src), -1) {
 		s, _ := strconv.Unquote(m[1] + m[2])
 		texts = append(texts, s)

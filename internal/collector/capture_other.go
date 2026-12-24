@@ -28,4 +28,4 @@ func takeFinishedFlows(now time.Time) []shortFlow { return nil }
 
 func RawFrames() ([]*wire.Frame, error) { return nil, ErrNoCapture }
 
-func takeHTTPAttacks() []httpAttack { return nil }
+func takeHTTPAttacks() attackQueue { return attackQueue{} }

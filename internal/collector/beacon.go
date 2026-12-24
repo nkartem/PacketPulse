@@ -234,6 +234,7 @@ func (w *guessWatch) add(now, at time.Time, laddr, lport, raddr, rport string) [
 const (
 	maxAttackQueue = 200
 	attackQuiet    = time.Hour
+	attackPerHour  = 10 // уведомлений в час, дальше одно общее
 )
 
 // httpAttack это запрос с признаком атаки, который увидел захват пакетов.
@@ -243,19 +244,58 @@ type httpAttack struct {
 	sign               wire.AttackSign
 }
 
-type attackWatch struct{ muted map[string]time.Time }
+// attackQueue копит признаки до отправки. Одинаковые не повторяются, чтобы
+// один адрес не занял всю очередь и не спрятал остальных.
+type attackQueue struct {
+	list []httpAttack
+	lost bool // что-то не поместилось
+}
 
-func (w *attackWatch) check(now time.Time, list []httpAttack) []store.Event {
+func (q *attackQueue) add(a httpAttack) {
+	if slices.ContainsFunc(q.list, func(b httpAttack) bool {
+		return a.out == b.out && a.remote == b.remote && a.sign.Kind == b.sign.Kind
+	}) {
+		return
+	}
+	if len(q.list) >= maxAttackQueue {
+		q.lost = true
+		return
+	}
+	q.list = append(q.list, a)
+}
+
+// attackWatch: адрес отправителя можно подделать, поэтому кроме тишины по
+// каждому адресу есть общий предел в час.
+type attackWatch struct {
+	muted map[string]time.Time
+	sent  []time.Time
+	many  map[string]time.Time
+}
+
+func (w *attackWatch) check(now time.Time, q attackQueue) []store.Event {
+	w.sent = slices.DeleteFunc(w.sent, func(t time.Time) bool { return now.Sub(t) >= attackQuiet })
 	var res []store.Event
-	for _, a := range list {
-		if !mute(&w.muted, fmt.Sprint(a.out, a.remote, a.sign.Kind), now, attackQuiet) {
+	over := q.lost
+	for _, a := range q.list {
+		key := fmt.Sprint(a.out, a.remote, a.sign.Kind)
+		if until, ok := w.muted[key]; ok && now.Before(until) {
 			continue
 		}
+		if len(w.sent) >= attackPerHour {
+			over = true
+			continue
+		}
+		mute(&w.muted, key, now, attackQuiet)
+		w.sent = append(w.sent, now)
 		text := fmt.Sprintf("%s → этот Mac · %s", a.remote, a.path)
 		if a.out {
 			text = fmt.Sprintf("этот Mac → %s · %s", cmp.Or(a.host, a.remote), a.path)
 		}
 		res = append(res, store.Event{Time: now, Kind: suspectKind, Title: a.sign.Title, Text: text})
+	}
+	if over && mute(&w.many, "", now, attackQuiet) {
+		res = append(res, store.Event{Time: now, Kind: suspectKind, Title: "Много запросов с признаками атак",
+			Text: "Показаны не все. Остальные видны на вкладке «Пакеты», кнопка «Признаки атак»"})
 	}
 	return res
 }

@@ -92,9 +92,10 @@ func (c *capture) observe(iface string, k flowKey, out bool, pkt gopacket.Packet
 			f.rx += n
 		}
 	}
-	if len(tcp.Payload) > 0 && iface != "lo0" && len(c.attacks) < maxAttackQueue {
-		if signs, host, path := wire.RequestSigns(tcp.Payload); len(signs) > 0 {
-			c.attacks = append(c.attacks, httpAttack{out: out, remote: k.rmt.String(), host: host, path: path, sign: signs[0]})
+	if len(tcp.Payload) > 0 && iface != "lo0" {
+		signs, host, path := wire.RequestSigns(tcp.Payload)
+		for _, s := range signs {
+			c.attacks.add(httpAttack{out: out, remote: k.rmt.String(), host: host, path: path, sign: s})
 		}
 	}
 	if out && len(tcp.Payload) > 0 && c.sites.get(k) == "" {
@@ -200,11 +201,11 @@ func (c *capture) takeFinished(now time.Time) []shortFlow {
 	return res
 }
 
-func takeHTTPAttacks() []httpAttack {
+func takeHTTPAttacks() attackQueue {
 	cap0.mu.Lock()
 	defer cap0.mu.Unlock()
 	res := cap0.attacks
-	cap0.attacks = nil
+	cap0.attacks = attackQueue{}
 	return res
 }
 

@@ -78,7 +78,7 @@ type capture struct {
 	hellos   map[flowKey]*hello
 	flights  map[flowKey]*flight
 
-	attacks []httpAttack // признаки атак, ждут отправки в уведомления
+	attacks attackQueue // признаки атак, ждут отправки в уведомления
 }
 
 func newCapture(list func() ([]string, error), open func(string) (packetHandle, error)) *capture {
