@@ -37,12 +37,27 @@ func codesign(ctx context.Context, target string) Signature {
 	if rule := signRules[s.Kind]; rule != "" {
 		args = append(args, "-R="+rule)
 	}
-	vctx, stop := context.WithTimeout(ctx, 10*time.Second)
-	defer stop()
-	out, err := exec.CommandContext(vctx, "/usr/bin/codesign", append(args, "--", target)...).CombinedOutput()
-	var exit *exec.ExitError
-	s.confirm(err == nil, errors.As(err, &exit) && vctx.Err() == nil, string(out))
+	code, text := codesignRun(ctx, append(args, "--", target)...)
+	s.confirm(code, text)
+	if s.Notarized { // это тоже только слова из вывода
+		code, _ = codesignRun(ctx, "-v", "-R=notarized", "--", target)
+		s.Notarized = code == codesignOK
+	}
 	return s
+}
+
+func codesignRun(ctx context.Context, args ...string) (code int, out string) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	b, err := exec.CommandContext(ctx, "/usr/bin/codesign", args...).CombinedOutput()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return codesignOK, string(b)
+	case ctx.Err() == nil && errors.As(err, &exit):
+		return exit.ExitCode(), string(b)
+	}
+	return -1, string(b)
 }
 
 // psAll возвращает все процессы.

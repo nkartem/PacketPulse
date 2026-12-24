@@ -306,7 +306,7 @@ func (it *AutostartItem) finish(args []string, env any) {
 	// мы можем не знать. Имя скрипта не в счёт: /opt/curl-update.sh не загрузка.
 	it.fetch = slices.Contains([]string{"curl", "wget", "nc", "base64"}, filepath.Base(it.Program)) || reFetch.MatchString(it.inline)
 	for i, a := range args {
-		if i > 0 && a != it.Script && a != it.Program && filepath.Base(a) != "osascript" {
+		if (i > 0 || it.Program == "") && a != it.Script && a != it.Program && filepath.Base(a) != "osascript" {
 			it.fetch = it.fetch || reFetch.MatchString(a)
 		}
 	}
@@ -400,11 +400,15 @@ func parseCron(out string) []AutostartItem {
 		} else {
 			it.finish(cmd, nil)
 		}
-		if strings.ContainsAny(it.Script, "\"'\\`$") { // кусок значения в кавычках, а не файл
+		if strings.ContainsAny(it.Script, "\"'\\`$<>()|;&*") { // кусок команды или значения, а не файл
 			it.Script, it.inline = "", strings.Join(cmd, " ")
 		}
 		if it.inline == "" && (len(rest) > 1 || it.Program == "") && it.Script == "" {
 			it.inline = strings.Join(cmd, " ")
+		}
+		// Команду cron выполняет оболочка: она скачивает и внутри скобок, и после «|».
+		if it.inline != "" {
+			it.fetch = it.fetch || reFetch.MatchString(strings.Join(cmd, " "))
 		}
 		res = append(res, it)
 	}

@@ -82,17 +82,25 @@ var signRules = map[string]string{
 	signDev:   "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists",
 }
 
-// confirm уточняет подпись по ответу codesign -v. ok: проверка прошла. done:
-// codesign закончил сам, а не по времени.
-func (s *Signature) confirm(ok, done bool, out string) {
+// Код выхода codesign -v. Тексту не верим: в нём есть путь, а его выбирает
+// сама программа.
+const (
+	codesignOK      = 0
+	codesignBad     = 1 // подпись испорчена или файл не прочитался
+	codesignNotRule = 3 // подпись цела, но не та, за которую себя выдаёт
+)
+
+// confirm уточняет подпись по коду выхода codesign -v, -1: не дождались.
+func (s *Signature) confirm(code int, out string) {
+	if code == codesignOK {
+		return
+	}
+	s.Kind, s.Team, s.Notarized = "", "", false // не проверено: не выдаём за проверенное
 	switch {
-	case ok:
-	case done && strings.Contains(out, "failed to satisfy"): // назвалась чужим именем
-		s.Kind, s.Notarized = signOther, false
-	case done && signatureBroken(out):
-		s.Kind, s.Team, s.Notarized, s.Broken = signOther, "", false, true
-	default: // проверить не вышло: не выдаём за проверенную
-		s.Kind, s.Team, s.Notarized = "", "", false
+	case code == codesignNotRule:
+		s.Kind = signOther
+	case code == codesignBad && signatureBroken(out):
+		s.Kind, s.Broken = signOther, true
 	}
 }
 
