@@ -43,6 +43,14 @@ func checkRoutes(mux *http.ServeMux, c *collector.Collector) {
 		st, err := c.CheckDevice(v.IP, v.What)
 		reply(w, st, err)
 	})
+	// POST /api/wifi/trust {ssid, bssid} — эта точка доступа своя.
+	mux.HandleFunc("POST /api/wifi/trust", func(w http.ResponseWriter, r *http.Request) {
+		var v struct{ SSID, BSSID string }
+		if !body(w, r, &v) {
+			return
+		}
+		reply(w, map[string]any{"ok": true}, c.TrustWiFi(v.SSID, v.BSSID))
+	})
 	// POST /api/lan/autocheck {on} — автоматическая проверка в этой сети.
 	mux.HandleFunc("POST /api/lan/autocheck", func(w http.ResponseWriter, r *http.Request) {
 		var v struct{ On *bool }

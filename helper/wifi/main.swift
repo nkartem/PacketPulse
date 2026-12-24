@@ -105,13 +105,18 @@ final class Helper: NSObject, CLLocationManagerDelegate {
             var nets: [[String: Any]] = []
             do {
                 for n in try ifc.scanForNetworks(withSSID: nil) {
-                    nets.append([
+                    var net: [String: Any] = [
                         "ssid": n.ssid ?? "", "bssid": n.bssid ?? "",
                         "rssi": n.rssiValue, "noise": n.noiseMeasurement,
                         "channel": n.wlanChannel?.channelNumber ?? 0,
                         "band": bandName(n.wlanChannel), "width": widthName(n.wlanChannel),
                         "security": security(n),
-                    ])
+                    ]
+                    // Сведения о защите (WPS, 802.11w) нужны только для своей сети.
+                    if let ie = n.informationElementData, let name = n.ssid, !name.isEmpty, name == ifc.ssid() {
+                        net["ie"] = ie.base64EncodedString()
+                    }
+                    nets.append(net)
                 }
             } catch {
                 out["error"] = error.localizedDescription

@@ -24,6 +24,7 @@ type helperNet struct {
 	Band     string `json:"band"`
 	Width    string `json:"width"`
 	Security string `json:"security"`
+	IE       []byte `json:"ie"` // base64
 }
 
 type helperOut struct {
@@ -101,7 +102,7 @@ func applyHelper(info *WiFiInfo) {
 	for _, n := range h.Networks {
 		rssi, noise := n.RSSI, n.Noise
 		w := WiFiNetwork{SSID: n.SSID, BSSID: n.BSSID, Channel: strconv.Itoa(n.Channel), Band: n.Band,
-			Width: n.Width, Security: n.Security, RSSI: &rssi}
+			Width: n.Width, Security: n.Security, RSSI: &rssi, ie: n.IE}
 		if noise != 0 {
 			w.Noise = &noise
 		}

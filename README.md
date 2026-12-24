@@ -112,6 +112,20 @@ macOS asks for Location access: click **"Allow"**. If no prompt appeared or you 
 
 There is also a fallback that works for the current network only (not nearby ones): `sudo ipconfig setverbose 1` (undo with `sudo ipconfig setverbose 0`).
 
+### Security of your Wi-Fi network and evil twins
+
+On the **"Wi-Fi"** tab the agent assesses the network the Mac is connected to: encryption (an open network, WEP and the first WPA are dangerous), the old TKIP cipher, WPS, protection against forged disconnect commands (802.11w), a factory name and how busy the channel is. Every item says what to fix in the router. The agent does not learn or guess the network password.
+
+Next to it is the **"Evil twin"** block: someone else's access point can take your network's name so that devices connect to it. The agent remembers the access points of your network and warns on the page and with a notification (every 5 minutes, even when the page is closed):
+
+- **dangerous**: an access point with the same name has weaker protection than your network;
+- **attention**: a new access point with the same name appeared. A new router or extender looks the same: click "This one is mine" and the agent remembers it;
+- **attention**: one access point address is seen on two channels for more than a minute.
+
+On a new network the agent silently remembers its access points for the first 10 minutes, except those with weak protection. It recognizes access points of the same router by itself (their addresses are almost the same). A full copy with the same name, address, channel and protection cannot be told apart this way.
+
+The agent only listens to the air and sends nothing to the network. It needs the PacketPulse Wi-Fi helper. To see WPS, TKIP and 802.11w, run `make wifi-helper` once after the update; macOS may ask for Location access again. Names and addresses of your network's access points are stored in the database on this Mac.
+
 ### History, log and notifications
 
 While the agent is running, it writes to a SQLite database at `~/Library/Application Support/PacketPulse/packetpulse.db` (it used to be in `data/` and is moved automatically), even when the page is closed.
@@ -130,6 +144,7 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
     These are hints, not an antivirus: the agent may miss connections shorter than half a second, and a torrent client or an app that works with a cloud database can cause a false alarm.
   - the internet went down and came back: three failed checks in a row, which is about 20–30 seconds;
   - a possible dangerous device vulnerability found by the automatic check;
+  - a possible Wi-Fi evil twin or a new access point with your network name (details above);
   - a port opened on a device that was closed at the previous check (also from the automatic check);
   - the camera or microphone turned on, and a call or another audio/video stream started (see below).
 - **Site names** in connections and in the log are read from the start of the TLS connection (SNI) and from DNS answers. This needs `make agent-sudo`; without it only reverse DNS is available. Names appear for connections opened after the agent started. If an app encrypts DNS and SNI, there is no name.
@@ -378,6 +393,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 
 - `GET /api/snapshot`: the latest measurement, `interfaces[]`, `processes[]` and `network` (main interface and gateway).
 - `GET /api/wifi`: Wi-Fi details.
+- `POST /api/wifi/trust` `{ssid, bssid}`: mark an access point as yours.
 - `GET /api/media`: the camera and microphone (on, since when, apps, devices) and the audio/video streams over the network.
 - `GET /api/history?range=hour|day|week`: traffic over time and apps by volume.
 - `GET /api/journal?q=chrome&before=123`: connection log, newest first. Filters: `proto=tcp|udp`, `scope=internet|lan`, `range=hour|day|week`, `open=1`, `min=` (bytes). They also work in `journal.csv`.
@@ -414,6 +430,7 @@ cmd/packetpulse/        entry point, agent and ui modes
 internal/collector/     data collection
   interfaces.go         network cards (shared code for all OSes)
   processes_darwin.go   per-process traffic on macOS (nettop)
+  wificheck.go          assessment of your Wi-Fi network and the search for evil twins
   wifi_darwin.go        Wi-Fi on macOS (system_profiler, ipconfig, networksetup)
   wifihelper_darwin.go  Wi-Fi network names from the helper
   conns_darwin.go       a process's connections on macOS (nettop -p)
