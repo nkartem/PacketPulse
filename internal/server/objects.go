@@ -37,6 +37,7 @@ func objectRoutes(mux *http.ServeMux, s *wire.Session) {
 	mux.HandleFunc("GET /api/wire/objects.zip", func(w http.ResponseWriter, r *http.Request) {
 		var zw *zip.Writer
 		n, used := 0, map[string]bool{}
+		rc := http.NewResponseController(w)
 		err := s.EachObject(r.Context(), r.URL.Query().Get("filter"), func(o wire.Object, body []byte) error {
 			if zw == nil {
 				fileHeaders(w, "application/zip", "files", "zip")
@@ -50,6 +51,9 @@ func objectRoutes(mux *http.ServeMux, s *wire.Session) {
 				name = fmt.Sprintf("%d-%d-%s", o.No, i, o.Name)
 			}
 			used[name] = true
+			// Файлы собираются по мере отправки, и остальные запросы ждут. Клиент,
+			// который перестал читать, не должен держать их вечно.
+			rc.SetWriteDeadline(time.Now().Add(stalledClient))
 			f, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: time.Now()})
 			if err == nil {
 				_, err = f.Write(body)
@@ -58,6 +62,7 @@ func objectRoutes(mux *http.ServeMux, s *wire.Session) {
 		})
 		switch {
 		case zw != nil && (err == nil || errors.Is(err, errTooMany)):
+			rc.SetWriteDeadline(time.Now().Add(stalledClient))
 			zw.Close()
 		case zw != nil:
 			panic(http.ErrAbortHandler) // оборвать, чтобы неполный архив не сошёл за целый
@@ -68,5 +73,7 @@ func objectRoutes(mux *http.ServeMux, s *wire.Session) {
 		}
 	})
 }
+
+const stalledClient = 30 * time.Second // столько даём на отправку одного файла архива
 
 var errTooMany = errors.New("слишком много файлов")

@@ -86,11 +86,26 @@ func (s *Session) ObjectList(ctx context.Context, expr string) (Objects, error) 
 	return res, err
 }
 
+// lockObjects: сборка файлов занимает много памяти, поэтому идёт по одной.
+// Ждём не дольше, чем ждёт сам запрос.
+func (s *Session) lockObjects(ctx context.Context) error {
+	select {
+	case s.objects <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *Session) unlockObjects() { <-s.objects }
+
 // EachObject вызывает f для каждого файла. Содержимое действительно только до
 // возврата из f.
 func (s *Session) EachObject(ctx context.Context, expr string, f func(Object, []byte) error) error {
-	s.omu.Lock() // сборка занимает много памяти: по одной
-	defer s.omu.Unlock()
+	if err := s.lockObjects(ctx); err != nil {
+		return err
+	}
+	defer s.unlockObjects()
 	picked := map[int32]bool{}
 	if expr != "" {
 		frames, err := s.Export(expr)
@@ -108,8 +123,10 @@ func (s *Session) EachObject(ctx context.Context, expr string, f func(Object, []
 
 // Object возвращает один файл с содержимым.
 func (s *Session) Object(ctx context.Context, id string) (Object, []byte, error) {
-	s.omu.Lock()
-	defer s.omu.Unlock()
+	if err := s.lockObjects(ctx); err != nil {
+		return Object{}, nil, err
+	}
+	defer s.unlockObjects()
 	var gen uint64
 	var st int32
 	if c, err := fmt.Sscanf(id, "%d-%d-", &gen, &st); err != nil || c != 2 {

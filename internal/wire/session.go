@@ -80,7 +80,7 @@ type Session struct {
 	cmu   sync.Mutex // кэш фильтра отображения
 	cache filterCache
 
-	omu sync.Mutex // извлечение файлов: по одному за раз
+	objects chan struct{} // извлечение файлов: по одному за раз
 }
 
 type stopper interface{ Stop() }
@@ -97,7 +97,7 @@ type filterCache struct {
 var Default = NewSession()
 
 func NewSession() *Session {
-	return &Session{streams: map[streamKey]int32{}, paths: map[string]string{}}
+	return &Session{streams: map[streamKey]int32{}, paths: map[string]string{}, objects: make(chan struct{}, 1)}
 }
 
 // ErrFull: память под пакеты закончилась.

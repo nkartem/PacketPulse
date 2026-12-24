@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"compress/zlib"
+	"context"
+	"errors"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -303,4 +305,19 @@ func FuzzObjects(f *testing.F) {
 			}
 		}
 	})
+}
+
+// Ожидание очереди прерывается вместе с запросом.
+func TestObjectsQueueIsCancelled(t *testing.T) {
+	s := sessionOf(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	err := s.lockObjects(ctx)
+	cancel()
+	if _, err2 := s.ObjectList(ctx, ""); err != nil || !errors.Is(err2, context.Canceled) {
+		t.Errorf("%v %v", err, err2)
+	}
+	s.unlockObjects()
+	if _, err := s.ObjectList(t.Context(), ""); err != nil {
+		t.Error(err)
+	}
 }
