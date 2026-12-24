@@ -204,6 +204,7 @@ A separate packet analyzer. It does not get in the way of the other tabs: it has
 - **Protocol tree**: frame, Ethernet/VLAN, Loopback, ARP, IPv4, IPv6 with extension headers, ICMP, ICMPv6, IGMP, TCP with flags and options, UDP, DNS/mDNS/LLMNR, HTTP and SSDP, TLS (records, Client/Server Hello, SNI, ALPN, versions), DHCP, NTP, QUIC (headers), PKTAP. Next to it, **hex and ASCII**: the selected field is highlighted in the bytes, and clicking a byte selects its field.
 - **Display filter** in Wireshark syntax: `ip.addr == 192.168.1.10 && tcp.port == 443`, `dns || arp`, `!(mdns || ssdp)`, `http.host contains "example"`, `tls.handshake.extensions_server_name matches "(?i)google"`, `tcp.port in {80 443}`, `ip.src == 10.0.0.0/8`, `frame contains 16:03:01`. The field suggests field names and shows errors right away. The field selected in the tree has "Filter", "…and", "…or" and "Hide these" buttons. The "Examples" button offers ready-made filters.
 - **Follow Stream**: a double click on a packet or the "TCP/UDP stream" button puts the whole conversation of a connection together in the right order, without repeats, marking missing bytes. Shown as text or hex, both sides or one.
+- **Files from traffic** (like "Export Objects" in Wireshark): the "Files" button shows everything sent without encryption over HTTP (downloads, submitted forms and files) and FTP: name, server, type, size. Download files one by one or all at once as a `.zip`. Gzip and deflate compression is removed, out-of-order packets are put back in place, and if some packets are missing from the capture the file is marked "damaged". The filter applies: connections where at least one packet matches it are used. Files cannot be taken from HTTPS, and "From agent memory" cuts large packets, so capture on this tab to get files. The page never opens the files: they can contain anything.
 - **Statistics** (respecting the filter): protocol hierarchy, IP/TCP/UDP conversations, IP/TCP/UDP endpoints and a packets-over-time graph. Clicking a row sets a filter for that conversation or endpoint.
 - **Files**: "Open file" reads `.pcap` and `.pcapng` (for example from Wireshark or tcpdump, up to 200 MB), "⤓ .pcapng" saves the packets visible with the current filter. "⤓ .pcap" does the same in the older format, but it holds packets from one kind of card only (Wi-Fi and VPN together do not fit): in that case keep one card with the filter `frame.interface_name == "en0"`. "From agent memory" shows packets the agent has already captured for the other tabs (the first 4096 bytes of each).
 
@@ -215,6 +216,7 @@ The dissector is written for damaged and deliberately crafted packets and files 
 go test -fuzz=FuzzDissect ./internal/wire
 go test -fuzz=FuzzReadCapture ./internal/wire
 go test -fuzz=FuzzFilter ./internal/wire
+go test -fuzz=FuzzObjects ./internal/wire
 ```
 
 ## How it works
@@ -396,7 +398,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/lan/packets?ip=192.168.1.5`: recent packets between the Mac and a device (without `ip`: the whole network feed; needs `sudo`).
 - `POST /api/lan/scan`: search the subnet for devices right now.
 - `GET /api/iface?name=en0`: what a network card is and who uses it.
-- Packets tab: `GET /api/wire/status`, `GET /api/wire/ifaces`, `GET /api/wire/fields` (fields for the filter), `GET /api/wire/bpf?expr=` and `GET /api/wire/filter?expr=` (check filters), `GET /api/wire/list?filter=&from=&count=` (list rows, `from=-1`: the last ones), `GET /api/wire/packet?no=` (tree and bytes), `GET /api/wire/follow?no=`, `GET /api/wire/stats?kind=protocols|conv-ip|conv-tcp|conv-udp|end-ip|end-tcp|end-udp|io&filter=`, `GET /api/wire/save?filter=` (pcapng, or classic pcap with `format=pcap`). Actions: `POST /api/wire/start` with JSON `{"ifaces":["en0"],"filter":"port 53","promisc":false,"pktap":true}`, `POST /api/wire/stop`, `POST /api/wire/clear`, `POST /api/wire/memory` with JSON `{}`, `POST /api/wire/open?name=file.pcapng` with the file as the body and `Content-Type: application/octet-stream`.
+- Packets tab: `GET /api/wire/status`, `GET /api/wire/ifaces`, `GET /api/wire/fields` (fields for the filter), `GET /api/wire/bpf?expr=` and `GET /api/wire/filter?expr=` (check filters), `GET /api/wire/list?filter=&from=&count=` (list rows, `from=-1`: the last ones), `GET /api/wire/packet?no=` (tree and bytes), `GET /api/wire/follow?no=`, `GET /api/wire/stats?kind=protocols|conv-ip|conv-tcp|conv-udp|end-ip|end-tcp|end-udp|io&filter=`, `GET /api/wire/save?filter=` (pcapng, or classic pcap with `format=pcap`), `GET /api/wire/objects?filter=` (files from traffic), `GET /api/wire/object?id=` (one file), `GET /api/wire/objects.zip?filter=` (all at once). Actions: `POST /api/wire/start` with JSON `{"ifaces":["en0"],"filter":"port 53","promisc":false,"pktap":true}`, `POST /api/wire/stop`, `POST /api/wire/clear`, `POST /api/wire/memory` with JSON `{}`, `POST /api/wire/open?name=file.pcapng` with the file as the body and `Content-Type: application/octet-stream`.
 - `GET /api/packets?proto=tcp4&laddr=…&lport=…&raddr=…&rport=…&dir=in|out`: captured packets of a connection.
 
 The agent writes its texts in Russian; in English mode the page translates them with the dictionary in `web/i18n-en.js`.
@@ -457,6 +459,7 @@ web/                    pages (main and app window), embedded into the binary
   media.js              camera, microphone and calls
   quality.js            connection quality
   wire.js               Packets tab
+  objects.js            files from traffic (a window on the Packets tab)
   i18n.js, i18n-en.js   language switch and the English dictionary
 scripts/agent-service.sh  autostart through launchd
 .github/workflows/ci.yml  automatic checks on GitHub

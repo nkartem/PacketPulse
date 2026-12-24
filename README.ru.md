@@ -204,6 +204,7 @@ make agent-sudo
 - **Дерево разбора**: кадр, Ethernet/VLAN, Loopback, ARP, IPv4, IPv6 с заголовками расширения, ICMP, ICMPv6, IGMP, TCP с флагами и опциями, UDP, DNS/mDNS/LLMNR, HTTP и SSDP, TLS (записи, Client/Server Hello, SNI, ALPN, версии), DHCP, NTP, QUIC (заголовки), PKTAP. Рядом **hex и ASCII**: выбранное поле подсвечивается в байтах, а щелчок по байту выбирает поле.
 - **Фильтр отображения** в синтаксисе Wireshark: `ip.addr == 192.168.1.10 && tcp.port == 443`, `dns || arp`, `!(mdns || ssdp)`, `http.host contains "example"`, `tls.handshake.extensions_server_name matches "(?i)google"`, `tcp.port in {80 443}`, `ip.src == 10.0.0.0/8`, `frame contains 16:03:01`. Поле подсказывает имена полей, ошибки видны сразу. У выбранного поля в дереве есть кнопки «Фильтр», «…и», «…или», «Скрыть такие». Кнопка «Примеры» даёт готовые фильтры.
 - **Follow Stream**: двойной щелчок по пакету или кнопка «Поток TCP/UDP» собирают весь разговор соединения в правильном порядке, без повторов, с пометкой пропущенных байт. Показ текстом или hex, обе стороны или одна.
+- **Файлы из трафика** (как «Export Objects» в Wireshark): кнопка «Файлы» показывает всё, что передали без шифрования по HTTP (скачанное, отправленные формы и файлы) и по FTP: имя, сервер, тип, размер. Файл можно скачать по одному или все сразу в `.zip`. Сжатие gzip и deflate снимается, пакеты не по порядку встают на место, а если часть пакетов не попала в захват, файл помечен «повреждён». Учитывается фильтр: берутся соединения, в которых ему подходит хоть один пакет. Из HTTPS файлы достать нельзя, а «Из памяти агента» большие пакеты обрезаны, поэтому для файлов нужен захват на этой вкладке. Страница файлы не открывает: в них может быть что угодно.
 - **Статистика** (с учётом фильтра): иерархия протоколов, разговоры IP/TCP/UDP, узлы IP/TCP/UDP и график пакетов по времени. Щелчок по строке ставит фильтр на этот разговор или узел.
 - **Файлы**: «Открыть файл» читает `.pcap` и `.pcapng` (например, из Wireshark или tcpdump, до 200 МБ), «⤓ .pcapng» сохраняет пакеты, которые видны с текущим фильтром. «⤓ .pcap» делает то же в старом формате, но в нём помещаются пакеты только одного вида карт (например, Wi-Fi и VPN вместе нельзя): тогда оставьте одну карту фильтром `frame.interface_name == "en0"`. «Из памяти агента» показывает пакеты, которые агент уже перехватил для других вкладок (первые 4096 байт каждого).
 
@@ -215,6 +216,7 @@ make agent-sudo
 go test -fuzz=FuzzDissect ./internal/wire
 go test -fuzz=FuzzReadCapture ./internal/wire
 go test -fuzz=FuzzFilter ./internal/wire
+go test -fuzz=FuzzObjects ./internal/wire
 ```
 
 ## Как это устроено
@@ -397,7 +399,7 @@ Docker показывает только страницу, а данные о с
 - `POST /api/lan/scan`: найти устройства в подсети прямо сейчас.
 - `GET /api/iface?name=en0`: что это за сетевая карта и кто ею пользуется.
 - `GET /api/packets?proto=tcp4&laddr=…&lport=…&raddr=…&rport=…&dir=in|out`: перехваченные пакеты соединения.
-- Вкладка «Пакеты»: `GET /api/wire/status`, `GET /api/wire/ifaces`, `GET /api/wire/fields` (поля для фильтра), `GET /api/wire/bpf?expr=` и `GET /api/wire/filter?expr=` (проверить фильтры), `GET /api/wire/list?filter=&from=&count=` (строки списка, `from=-1`: последние), `GET /api/wire/packet?no=` (дерево и байты), `GET /api/wire/follow?no=`, `GET /api/wire/stats?kind=protocols|conv-ip|conv-tcp|conv-udp|end-ip|end-tcp|end-udp|io&filter=`, `GET /api/wire/save?filter=` (pcapng, с `format=pcap` классический pcap). Действия: `POST /api/wire/start` с JSON `{"ifaces":["en0"],"filter":"port 53","promisc":false,"pktap":true}`, `POST /api/wire/stop`, `POST /api/wire/clear`, `POST /api/wire/memory` с JSON `{}`, `POST /api/wire/open?name=файл.pcapng` с телом-файлом и `Content-Type: application/octet-stream`.
+- Вкладка «Пакеты»: `GET /api/wire/status`, `GET /api/wire/ifaces`, `GET /api/wire/fields` (поля для фильтра), `GET /api/wire/bpf?expr=` и `GET /api/wire/filter?expr=` (проверить фильтры), `GET /api/wire/list?filter=&from=&count=` (строки списка, `from=-1`: последние), `GET /api/wire/packet?no=` (дерево и байты), `GET /api/wire/follow?no=`, `GET /api/wire/stats?kind=protocols|conv-ip|conv-tcp|conv-udp|end-ip|end-tcp|end-udp|io&filter=`, `GET /api/wire/save?filter=` (pcapng, с `format=pcap` классический pcap), `GET /api/wire/objects?filter=` (файлы из трафика), `GET /api/wire/object?id=` (один файл), `GET /api/wire/objects.zip?filter=` (все сразу). Действия: `POST /api/wire/start` с JSON `{"ifaces":["en0"],"filter":"port 53","promisc":false,"pktap":true}`, `POST /api/wire/stop`, `POST /api/wire/clear`, `POST /api/wire/memory` с JSON `{}`, `POST /api/wire/open?name=файл.pcapng` с телом-файлом и `Content-Type: application/octet-stream`.
 
 ## Структура проекта
 
@@ -455,6 +457,7 @@ web/                    страницы (главная и окно прогр�
   media.js              камера, микрофон и звонки
   quality.js            качество связи
   wire.js               вкладка «Пакеты»
+  objects.js            файлы из трафика (окно на вкладке «Пакеты»)
   i18n.js, i18n-en.js   переключение языка и английский словарь
 scripts/agent-service.sh  автозапуск через launchd
 .github/workflows/ci.yml  автоматическая проверка на GitHub

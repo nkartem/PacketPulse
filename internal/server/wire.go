@@ -114,6 +114,8 @@ func wireRoutes(mux *http.ServeMux, s *wire.Session) {
 		buf.WriteTo(w)
 	})
 
+	objectRoutes(mux, s)
+
 	// Действия меняют состояние агента, поэтому только POST с JSON: такой
 	// запрос чужой сайт не отправит без разрешения (CORS).
 	post := func(pattern string, f func(body []byte) (any, error)) {
