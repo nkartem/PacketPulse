@@ -425,11 +425,11 @@ internal/collector/     сбор данных
   conns_darwin.go       соединения процесса на macOS (nettop -p)
   extras.go             кеш Wi-Fi, скорости соединений, обратный DNS
   ipinfo.go             владелец IP: RDAP, ASN (Team Cymru), DNS
+  pwned.go              база утёкших паролей (Have I Been Pwned)
   lan.go, lan_darwin.go устройства в сети (ARP), роутер, провайдер, traceroute
   lanstore.go           память устройств, поиск по подсети, пакеты соседей
   devcheck.go           проверка устройства: по кнопке и автоматическая
   portdiff.go           сравнение проверок: какие порты открылись и закрылись
-  pwned.go              база утёкших паролей (Have I Been Pwned)
   fixes.go              список «Что исправить первым»
   portscan.go, ports.go опрос портов и справочник портов
   udpscan.go            опрос известных сервисов UDP

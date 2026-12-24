@@ -428,11 +428,11 @@ internal/collector/     data collection
   conns_darwin.go       a process's connections on macOS (nettop -p)
   extras.go             Wi-Fi cache, connection speeds, reverse DNS
   ipinfo.go             IP owner: RDAP, ASN (Team Cymru), DNS
+  pwned.go              database of leaked passwords (Have I Been Pwned)
   lan.go, lan_darwin.go network devices (ARP), router, ISP, traceroute
   lanstore.go           device memory, subnet sweep, neighbors' packets
   devcheck.go           device checks: by button and automatic
   portdiff.go           comparing checks: which ports opened and closed
-  pwned.go              database of leaked passwords (Have I Been Pwned)
   fixes.go              the "What to fix first" list
   portscan.go, ports.go port probing and the port reference
   udpscan.go            asking well-known UDP services
