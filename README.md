@@ -222,13 +222,22 @@ The camera or microphone turning on and a new call are also sent as notification
 
 ### Traffic analysis
 
-The **"Analysis"** tab looks at the Mac's own connections over an hour, a day or a week and labels each destination **normal**, **needs attention** or **suspicious**, with a plain reason: a new destination, an unusual or unsafe port, a large upload, or frequent repeated connections. Alongside are charts of apps by volume and which countries traffic goes to (country and network come from ASN lookups for the larger internet destinations). At the top you can pick a **device**: not only the Mac itself, but any device whose destinations have already been saved through "Watch traffic". It is a hint, not a verdict: you can see why a flow is labeled that way. The tab remembers the chosen device, period and rating and opens with them next time.
+The **"Analysis"** tab looks at the Mac's own connections over an hour, a day or a week and labels each destination **normal**, **needs attention** or **suspicious**, with a plain reason: a new destination, an unusual or unsafe port, a large upload, or frequent repeated connections. Findings from other parts of the app count too (see below). Alongside are charts of apps by volume and which countries traffic goes to (country and network come from ASN lookups for the larger internet destinations). At the top you can pick a **device**: not only the Mac itself, but any device whose destinations have already been saved through "Watch traffic". It is a hint, not a verdict: you can see why a flow is labeled that way. The tab remembers the chosen device, period and rating and opens with them next time.
 
 The same tab lists **"Contact at equal intervals"** ("beacons"): apps that opened a connection to one destination at least 9 times at almost the same interval, from 15 seconds to 6 hours. This is how mail and updates are checked, but malware waits for commands the same way. The "check" label marks internet destinations on an unusual port. A connection that stays open is not counted as a beacon.
 
 The search field and the rating list above the table keep only the rows you need: by app, destination, port (`:443`), country or network, for example only the suspicious ones.
 
-**"Relationship graph"** shows the same connections as a picture: app → site → IP address → owner of the address. Line thickness is the volume, yellow and red come from the rating. Click a node to keep only its links; an address has a link to details about its owner. The picture holds the 40 largest links, search finds the rest. The graph makes no new requests to the internet, so the owner of small connections may be unknown.
+**"Relationship graph"** shows the same connections as a picture: app → site → IP address → owner of the address. Line thickness is the volume, yellow and red come from the rating. Click a node to keep only its links; an address has a link to details about its owner. The picture holds 40 links: suspicious ones first, then the largest; search and filters find the rest. The filters above the graph: whose traffic (this Mac or a device), period, app, country, address owner and rating. The period and the device are shared with the tab. Above the picture is the **"Suspicious links"** list with the reasons: click a row and the graph shows only that link. The graph makes no new requests to the internet, so the owner and country of small connections may be unknown.
+
+Besides the simple rules, the rating of a connection in the table and on the graph uses what the agent has already found:
+
+- **contact at equal intervals** with an internet destination on an unusual port;
+- **signs of attacks** in unencrypted HTTP requests currently held in the Packets tab (an opened file does not count: it holds someone else's network);
+- **autostart**: the app's entry appeared or changed in the chosen period, or it has a serious remark. Scripts are not counted: their connections show up under the name `python` or `bash`;
+- **a dangerous vulnerability, setting or port** of a home network device the connection goes to.
+
+A sign of an attack or a dangerous autostart entry makes a connection suspicious at once. The other findings give "needs attention", and "suspicious" only together with another finding or a new destination.
 
 ### Connection quality
 

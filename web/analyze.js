@@ -92,7 +92,7 @@ function renderAnalysis() {
   const found = shown.length < a.flows.length ? `<div class="muted small an-found">Показано ${shown.length} из ${a.flows.length}</div>` : "";
 
   setHTML(box, pick + summary + charts + beaconsHTML(a.beacons || []) +
-    `<div class="an-note muted small">Оценка по простым правилам: новый адресат, необычный или небезопасный порт, крупная отправка, частые повторяющиеся соединения. Это подсказка, а не приговор — смотрите на причину.</div>` +
+    `<div class="an-note muted small">Оценка по простым правилам: новый адресат, необычный или небезопасный порт, крупная отправка, частые повторяющиеся соединения. Учитываем и другие находки: связь через равные промежутки, признаки атак, автозапуск и уязвимости устройств. Это подсказка, а не приговор — смотрите на причину.</div>` +
     found + (shown.length ? table : `<div class="panel empty">Ничего не найдено</div>`));
 }
 

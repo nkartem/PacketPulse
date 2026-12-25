@@ -605,7 +605,14 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .set-row .toggle { color: var(--text); }
 /* проверка пароля */
 /* граф связей */
+#grFilters { margin-bottom: 10px; }
+#grFilters select { max-width: 200px; }
 #grSearch { width: 100%; }
+.gr-calm { color: var(--muted); margin: 12px 0 0; }
+.gr-alerts { margin: 12px 0 0; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--bad); border-radius: 8px; }
+.gr-alerts ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 190px; overflow-y: auto; display: grid; gap: 8px; }
+.gr-alerts button { border: 0; background: none; padding: 2px 0; color: var(--text); font: inherit; font-size: 13px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.gr-alerts button:hover, .gr-alerts button[aria-pressed="true"] { text-decoration: underline; }
 .gr-info { min-height: 34px; margin: 12px 0; }
 .gr-name { color: var(--text); overflow-wrap: anywhere; }
 .gr-scroll { overflow-x: auto; }
@@ -623,6 +630,7 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .gr-node.c1 { border-left-color: var(--tx); }
 .gr-node.c2 { border-left-color: var(--purple); font-family: ui-monospace, Menlo, monospace; }
 .gr-node.c3 { border-left-color: var(--c-router); }
+.gr-node.bad { border-color: var(--bad); }
 .gr-node.dim { opacity: .3; }
 .gr-node[aria-pressed="true"] { background: var(--panel-2); border-color: var(--tx); font-weight: 600; }
 

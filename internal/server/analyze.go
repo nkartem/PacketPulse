@@ -9,6 +9,7 @@ import (
 
 	"github.com/nkartem/PacketPulse/internal/collector"
 	"github.com/nkartem/PacketPulse/internal/store"
+	"github.com/nkartem/PacketPulse/internal/wire"
 )
 
 // Разбор трафика этого Mac: берём соединения за отрезок, помечаем каждый поток
@@ -55,10 +56,11 @@ type analysis struct {
 	TotalTx uint64             `json:"totalTx"`
 }
 
-func analysisRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store) {
+func analysisRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store, ws *wire.Session) {
 	if st == nil {
 		return
 	}
+	src := newFindingSource(c, st, ws)
 	// GET /api/analysis/devices — устройства, по которым есть сохранённый трафик.
 	mux.HandleFunc("GET /api/analysis/devices", func(w http.ResponseWriter, r *http.Request) {
 		macs, err := st.DevicesWithFlows()
@@ -119,6 +121,13 @@ func analysisRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store)
 			}
 			a.Beacons = append(a.Beacons, collector.Beacons(starts)...)
 		}
+		f, err := src.collect(r.Context(), time.Unix(rng.Start(now), 0), dev == "")
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "не удалось разобрать трафик")
+			return
+		}
+		f.beacons = a.Beacons
+		addSigns(&a, f)
 		writeJSON(w, a)
 	})
 }
@@ -158,14 +167,7 @@ func buildAnalysis(key string, start int64, now time.Time, flows []store.Flow) a
 		a.TotalTx += f.Tx
 		a.Flows = append(a.Flows, v)
 	}
-	// подозрительные и требующие внимания — наверх
-	rank := map[string]int{"suspicious": 0, "standard": 1, "normal": 2}
-	sort.SliceStable(a.Flows, func(i, j int) bool {
-		if rank[a.Flows[i].Label] != rank[a.Flows[j].Label] {
-			return rank[a.Flows[i].Label] < rank[a.Flows[j].Label]
-		}
-		return a.Flows[i].Rx+a.Flows[i].Tx > a.Flows[j].Rx+a.Flows[j].Tx
-	})
+	sortFlows(a.Flows) // подозрительные и требующие внимания наверх
 	a.Apps = topNames(apps, 8)
 	a.Lands = topNames(lands, 8)
 	return a

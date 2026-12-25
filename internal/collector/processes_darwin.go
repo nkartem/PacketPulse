@@ -131,13 +131,3 @@ func readProcessPaths(ctx context.Context) map[int]string {
 	}
 	return out
 }
-
-// appName находит приложение верхнего уровня по пути:
-// "/Applications/Notion.app/Contents/Frameworks/Notion Helper.app/..." -> "Notion".
-func appName(path string) string {
-	i := strings.Index(path, ".app/")
-	if i < 0 {
-		return ""
-	}
-	return filepath.Base(path[:i])
-}

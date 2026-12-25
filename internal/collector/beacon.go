@@ -44,6 +44,9 @@ type Beacon struct {
 	Odd   bool      `json:"odd,omitempty"` // интернет и необычный порт
 }
 
+// EveryText: промежуток словами.
+func (b Beacon) EveryText() string { return humanDuration(time.Duration(b.Every) * time.Second) }
+
 // Beacons ищет маяки среди начал соединений, расставленных по времени.
 func Beacons(starts []store.ConnStart) []Beacon {
 	type group struct {
@@ -129,7 +132,7 @@ func (w *beaconWatch) check(now time.Time, beacons []Beacon) []store.Event {
 			continue
 		}
 		res = append(res, store.Event{Time: now, Kind: suspectKind, Title: "Связь через равные промежутки",
-			Text: fmt.Sprintf("%s → %s · каждые %s, раз: %d", cmp.Or(b.App, "?"), net.JoinHostPort(cmp.Or(b.Host, b.Addr), b.Port), humanDuration(time.Duration(b.Every)*time.Second), b.Count)})
+			Text: fmt.Sprintf("%s → %s · каждые %s, раз: %d", cmp.Or(b.App, "?"), net.JoinHostPort(cmp.Or(b.Host, b.Addr), b.Port), b.EveryText(), b.Count)})
 	}
 	return res
 }
