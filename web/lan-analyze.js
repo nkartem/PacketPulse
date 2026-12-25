@@ -106,8 +106,14 @@ function laAnalyze(packets, d, flows = []) {
   const badFlows = flows.filter((f) => f.label === "suspicious").length;
   if (badFlows) add("bad", `Подозрительные адресаты устройства: ${badFlows}`, "Причины указаны в таблице адресатов ниже.");
 
-  // Только пакеты самого Mac: ответами устройство могло бы изобразить такую проверку.
-  const probed = laBurst(list.filter((p) => p.dir === "out" && p.macPort >= LA_EPHEMERAL), "devPort", LA_BURST);
+  // Только разговоры, которые начал Mac: иначе за проверку сошли бы его ответы
+  // на перебор. Кто начал, судим по первому пакету пары портов (старые в конце).
+  // Перебор портов выше LA_EPHEMERAL не ловим: без флагов TCP от агента он
+  // неотличим от ответов на соединения Mac, начало которых уже забыто.
+  const first = new Map();
+  for (const p of list) first.set(`${p.proto} ${p.devPort} ${p.macPort}`, p.dir);
+  const began = (p) => p.dir === "out" && p.macPort >= LA_EPHEMERAL && first.get(`${p.proto} ${p.devPort} ${p.macPort}`) === "out";
+  const probed = laBurst(list.filter(began), "devPort", LA_BURST);
   if (probed.size >= LA_MANY_PORTS) {
     add("info", "Этот Mac проверял порты устройства", `Разных портов за несколько секунд: ${probed.size}. PacketPulse делает это сам, когда узнаёт тип устройства или проверяет порты. Эти пакеты начал Mac, а не устройство. Названия на графе говорят, для чего обычно нужен порт, а не что такой сервис есть на устройстве.`);
   }

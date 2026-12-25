@@ -49,7 +49,7 @@ A device is marked "new" if it appeared in the last 10 minutes, and "offline" if
 - **graph**: sender → what packets → port → recipient. Click a node to keep only its packets, and their list appears under the graph;
 - **statistics**: directions, kinds of packets, volume, packets over time and who the device talked to. If you watched the device's traffic, its destinations for the week are listed below with their rating.
 
-The window does not update by itself; the "Refresh" button takes fresh packets. The Mac sees only what the device sends to it and to everyone on the network, so "nothing suspicious" is only about these packets.
+The window does not update by itself; the "Refresh" button takes fresh packets. The Mac sees only what the device sends to it and to everyone on the network, so "nothing suspicious" is only about these packets. The window does not recognize a scan of the Mac's ports from 49152 up: it looks like replies to the Mac's own connections.
 
 On large shared networks (office, building-wide Wi-Fi) the access point may hide other people's devices, so the list shows only part of the network.
 
