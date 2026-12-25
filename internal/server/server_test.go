@@ -436,3 +436,17 @@ func TestPasswordRangeRejectsMoreThanPrefix(t *testing.T) {
 		}
 	}
 }
+
+func TestDomainRejects(t *testing.T) {
+	h := newAgent(t, "")
+	for _, c := range []struct{ ct, body string }{{"text/plain", `{"domain":"example.com"}`}, {"application/json", "x"}, {"application/json", `{"domain":"nas.local"}`},
+		{"application/json", `{"domain":"192.168.1.1"}`}, {"application/json", `{"domain":"example.com","selector":"a/b"}`}} {
+		r := httptest.NewRequest("POST", "/api/domain", strings.NewReader(c.body))
+		r.Host = "localhost"
+		r.Header.Set("Content-Type", c.ct)
+		w := httptest.NewRecorder()
+		if h.ServeHTTP(w, r); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", c.body, w.Code, w.Body)
+		}
+	}
+}
