@@ -159,13 +159,13 @@ func TestAnalysisBrands(t *testing.T) {
 	for _, f := range a.Flows {
 		got[f.Addr] = f.Brand + "/" + f.BrandBy
 	}
-	want := map[string]string{"198.51.100.1": "YouTube/site", "198.51.100.2": "Netflix/owner", "198.51.100.3": "WhatsApp/site", "192.168.1.5": "/"}
+	want := map[string]string{"198.51.100.1": "YouTube/site", "198.51.100.2": "Netflix/owner", "198.51.100.3": "WhatsApp/ptr", "192.168.1.5": "/"}
 	for ip, w := range want {
 		if got[ip] != w {
 			t.Errorf("%s: %q, нужно %q", ip, got[ip], w)
 		}
 	}
-	if len(a.Brands) != 3 || a.Brands[0].Name != "Netflix" {
+	if len(a.Brands) != 2 || a.Brands[0].Name != "Netflix" {
 		t.Errorf("сервисы: %+v", a.Brands)
 	}
 	// Сводка владельцев адресов не спрашивает.

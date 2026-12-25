@@ -48,7 +48,7 @@ function dgHTML(d) {
       ${rows.length < n ? `<p class="muted small">Показано: ${rows.length} из ${fmtNum(n)}</p>` : ""}`;
   };
   const item = (x) => `<li><span class="muted small">${esc(dgTime(x.time))}</span><div><b>${esc(x.title)}</b><div class="dg-text">${esc(x.text)}</div></div></li>`;
-  const link = (x) => `<li><span class="num muted small">${fmtBytes(x.bytes)}</span><div><b>${x.app ? `<span translate="no">${esc(x.app)}</span>` : "Не определена"}</b> → ${brandTag(x.brand)} <span class="dg-text" translate="no">${esc(x.host || x.addr)}:${esc(x.port)}</span>
+  const link = (x) => `<li><span class="num muted small">${fmtBytes(x.bytes)}</span><div><b>${x.app ? `<span translate="no">${esc(x.app)}</span>` : "Не определена"}</b> → ${brandTag(x.brand, x.brandBy)} <span class="dg-text" translate="no">${esc(x.host || x.addr)}:${esc(x.port)}</span>
     <div>${x.reasons.filter((r) => r.code !== "ok").map((r) => `<span class="an-why">${esc(r.text)}</span>`).join("")}</div></div></li>`;
   const body = list("Новые устройства", "devices", d.devices, item) + list("Открывшиеся порты", "ports", d.ports, item) +
     list("Изменения автозапуска", "autostart", d.autostart, item) + list("Предупреждения", "alerts", d.alerts, item) +

@@ -7,8 +7,9 @@ import "strings"
 
 // Откуда известно название.
 const (
-	BySite  = "site"  // по имени сайта: из TLS, DNS или обратного DNS
+	BySite  = "site"  // по имени сайта: из TLS или DNS
 	ByOwner = "owner" // только по владельцу адреса: точный сервис неизвестен
+	ByPTR   = "ptr"   // только по обратному DNS: не проверено
 )
 
 // Of называет сервис. host это имя сайта или сервера, owner это название
@@ -20,6 +21,19 @@ func Of(host, owner string) (name, by string) {
 	}
 	if name = byOwner(owner); name != "" {
 		return name, ByOwner
+	}
+	return "", ""
+}
+
+// OfServer называет сервис, когда известно и имя из обратного DNS. Его пишет
+// владелец адреса и может назвать свой сервер хоть youtube.com. Поэтому такое
+// имя годится, только если нет ни имени сайта, ни владельца, и помечается ByPTR.
+func OfServer(site, ptr, owner string) (name, by string) {
+	if site != "" || owner != "" {
+		return Of(site, owner)
+	}
+	if name = bySite(ptr); name != "" {
+		return name, ByPTR
 	}
 	return "", ""
 }

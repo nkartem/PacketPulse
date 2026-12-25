@@ -46,6 +46,7 @@ test("граф: подозрительная связь не красит общ
 test("название по владельцу адреса помечено как неточное", () => {
   assert.equal(brandTag(""), "");
   assert.match(brandTag("Google", "owner"), /brand-tag dim/);
+  assert.match(brandTag("YouTube", "ptr"), /dim.*YouTube\?/);
   assert.doesNotMatch(brandTag("YouTube", "site"), /dim/);
 });
 

@@ -2503,6 +2503,7 @@ const I18N_EN = {
   "Сбер": "Sber",
   "Т-Банк": "T-Bank",
   "Кинопоиск": "Kinopoisk",
+  "Не проверено: так сервер называет себя сам (обратный DNS)": "Not verified: the server calls itself this (reverse DNS)",
   "Определено по владельцу адреса: какой это сервис точно, неизвестно": "Based on who owns the address: the exact service is unknown",
   "Известный сервис, определён по имени сайта": "Known service, identified by the site name",
   "Сервисы по объёму": "Services by volume",

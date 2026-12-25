@@ -13,10 +13,12 @@ const gr = { flows: [], picked: "", q: "", pick: {}, loading: false };
 // Фильтры по данным: из чего строится список и как подписать то, чего нет.
 const GR_PICKS = {
   app: { all: "Все программы", label: "Программа", of: (f) => f.app, none: "Не определена" },
-  brand: { all: "Все сервисы", label: "Сервис", of: (f) => f.scope === "lan" ? GR_LAN : f.brand || "", none: "Не определён" },
+  brand: { all: "Все сервисы", label: "Сервис", of: (f) => f.scope === "lan" ? GR_LAN : grBrand(f), none: "Не определён" },
   country: { all: "Все страны", label: "Страна", of: (f) => f.scope === "lan" ? GR_LAN : f.country || "", none: "Не определена", name: (c) => grCountry(c) },
   owner: { all: "Все владельцы", label: "Владелец", of: (f) => f.scope === "lan" ? GR_LAN : f.asName || "", none: "Не определён" },
 };
+// Название из обратного DNS не проверено: в узел сервиса его не складываем.
+const grBrand = (f) => f.brandBy === "ptr" ? "" : f.brand || "";
 const GR_LAN = "\nlan"; // перевода строки в настоящих названиях нет
 
 const grRegions = new Intl.DisplayNames([LOCALE], { type: "region", fallback: "code" });
@@ -118,7 +120,7 @@ const grSite = (f) => f.host || f.addr;
 function graphData(flows) {
   return layoutGraph(flows.map((f) => {
     const path = [[0, f.app || "Не определена", !f.app]];
-    if (f.brand) path.push([1, f.brand]);
+    if (grBrand(f)) path.push([1, grBrand(f)]);
     path.push([2, grSite(f)], f.scope === "lan" ? [3, "Локальная сеть", true] : f.asName ? [3, f.asName] : [3, "Не определён", true]);
     return { path, weight: f.rx + f.tx, label: f.label };
   }), [2]); // сервис общий с безобидными связями

@@ -297,6 +297,7 @@ type Conn struct {
 	Site       string    `json:"site"`
 	Host       string    `json:"host"`            // обратный DNS, в базе не хранится
 	Brand      string    `json:"brand,omitempty"` // известный сервис по имени сайта, в базе не хранится
+	BrandBy    string    `json:"brandBy,omitempty"`
 	Interface  string    `json:"interface"`
 	Rx         uint64    `json:"rx"`
 	Tx         uint64    `json:"tx"`

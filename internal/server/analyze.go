@@ -30,7 +30,7 @@ type flowView struct {
 	Proto   string   `json:"proto"`
 	Scope   string   `json:"scope"`
 	Brand   string   `json:"brand,omitempty"`   // известный сервис: YouTube, Steam
-	BrandBy string   `json:"brandBy,omitempty"` // site: по имени сайта, owner: по владельцу адреса
+	BrandBy string   `json:"brandBy,omitempty"` // site: по имени сайта, owner: по владельцу адреса, ptr: по обратному DNS
 	Country string   `json:"country,omitempty"`
 	ASName  string   `json:"asName,omitempty"`
 	Rx      uint64   `json:"rx"`
@@ -171,12 +171,14 @@ func buildAnalysis(key string, start int64, flows []store.Flow, look lookups) an
 			}
 		}
 		if scope == "internet" {
-			host := f.Site
-			if host == "" && look.host != nil {
-				host = look.host(f.Addr)
+			ptr := ""
+			if f.Site == "" && look.host != nil {
+				ptr = look.host(f.Addr)
 			}
-			v.Brand, v.BrandBy = brand.Of(host, v.ASName)
-			brands[v.Brand] += f.Rx + f.Tx
+			v.Brand, v.BrandBy = brand.OfServer(f.Site, ptr, v.ASName)
+			if v.BrandBy != brand.ByPTR { // непроверенному имени в итогах не место
+				brands[v.Brand] += f.Rx + f.Tx
+			}
 		}
 		v.Label, v.Reasons = classify(f, port, scope, winStart)
 		a.Counts[v.Label]++

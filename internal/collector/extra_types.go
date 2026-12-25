@@ -96,7 +96,8 @@ type Connection struct {
 	Site       string  `json:"site"`            // настоящее имя сайта, если видели (sudo)
 	SiteSource string  `json:"siteSource"`      // sni: из этого соединения, dns: по адресу
 	Brand      string  `json:"brand,omitempty"` // известный сервис: YouTube, Steam
-	Scope      string  `json:"scope"`           // internet, lan, local, multicast, any
+	BrandBy    string  `json:"brandBy,omitempty"`
+	Scope      string  `json:"scope"` // internet, lan, local, multicast, any
 	Service    string  `json:"service"`
 	Interface  string  `json:"interface"`
 	State      string  `json:"state"`

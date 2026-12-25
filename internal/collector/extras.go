@@ -1,7 +1,6 @@
 package collector
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"net"
@@ -125,7 +124,6 @@ func (c *Collector) Connections(pids []int) ConnectionsResult {
 		cn.Scope = scopeOf(cn.RemoteAddr)
 		cn.Service = serviceName(cn.Proto, cn.RemotePort, cn.LocalPort)
 		cn.Site, cn.SiteSource = siteName(cn.Proto, cn.LocalAddr, cn.LocalPort, cn.RemoteAddr, cn.RemotePort)
-		cn.Brand, _ = brand.Of(cmp.Or(cn.Site, cn.RemoteHost), "")
 	}
 	for k, v := range c.ex.connPrev {
 		if now.Sub(v.t) > time.Minute {
@@ -139,6 +137,7 @@ func (c *Collector) Connections(pids []int) ConnectionsResult {
 		if cn.Scope == "internet" || cn.Scope == "lan" {
 			cn.RemoteHost = c.ReverseDNS(cn.RemoteAddr)
 		}
+		cn.Brand, cn.BrandBy = brand.OfServer(cn.Site, cn.RemoteHost, "")
 	}
 
 	sort.Slice(res.Connections, func(i, j int) bool {

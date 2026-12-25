@@ -179,7 +179,7 @@ function renderJournal() {
       const addr = `<a href="#" class="ip mono" data-ip="${esc(c.remoteAddr)}" title="Кому принадлежит этот адрес">${esc(c.remoteAddr)}</a><span class="mono">:${esc(c.remotePort)}</span>`;
       return `<tr><td class="mono">${esc(when(c.first))}</td>
         <td>${c.app ? esc(c.app) : `<span class="muted" title="Соединение закрылось раньше, чем удалось узнать программу">не определена</span>`}${c.process && c.process !== c.app ? `<div class="muted small">${esc(c.process)}</div>` : ""}</td>
-        <td>${brandTag(c.brand)}${name ? `<div class="${c.site ? "site" : ""}">${esc(name)}</div>` : ""}${addr}</td>
+        <td>${brandTag(c.brand, c.brandBy)}${name ? `<div class="${c.site ? "site" : ""}">${esc(name)}</div>` : ""}${addr}</td>
         <td>${esc(c.proto.toUpperCase())}</td>
         <td class="num">${fmtDuration(new Date(c.last) - new Date(c.first))}</td>
         <td class="num">${fmtBytes(c.rx)}</td><td class="num">${fmtBytes(c.tx)}</td>

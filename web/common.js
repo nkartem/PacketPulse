@@ -190,7 +190,10 @@ const scope = (s) => `<span class="scope ${SCOPES[s]?.[1] || ""}">${SCOPES[s]?.[
 
 // Известный сервис (YouTube, Steam). Название придумал агент (internal/brand).
 // by "owner": имени сайта нет, известен только владелец адреса.
-const brandTag = (name, by) => !name ? "" : by === "owner"
+// by "ptr": название из обратного DNS, его пишет сам владелец адреса.
+const brandTag = (name, by) => !name ? "" : by === "ptr"
+  ? `<span class="brand-tag dim" title="Не проверено: так сервер называет себя сам (обратный DNS)">${esc(name)}?</span>`
+  : by === "owner"
   ? `<span class="brand-tag dim" title="Определено по владельцу адреса: какой это сервис точно, неизвестно">${esc(name)}</span>`
   : `<span class="brand-tag" title="Известный сервис, определён по имени сайта">${esc(name)}</span>`;
 

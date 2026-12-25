@@ -57,6 +57,7 @@ type digestLink struct {
 	Addr    string   `json:"addr"`
 	Port    string   `json:"port"`
 	Brand   string   `json:"brand,omitempty"`
+	BrandBy string   `json:"brandBy,omitempty"`
 	Bytes   uint64   `json:"bytes"`
 	Reasons []reason `json:"reasons"`
 }
@@ -241,7 +242,7 @@ func (d *Digests) build(ctx context.Context, from, to time.Time) (digest, error)
 		if v.Label != "suspicious" || len(dg.Links) == digestMax {
 			break
 		}
-		dg.Links = append(dg.Links, digestLink{v.App, v.Host, v.Addr, v.Port, v.Brand, v.Rx + v.Tx, v.Reasons})
+		dg.Links = append(dg.Links, digestLink{v.App, v.Host, v.Addr, v.Port, v.Brand, v.BrandBy, v.Rx + v.Tx, v.Reasons})
 	}
 	return dg, nil
 }

@@ -34,6 +34,22 @@ func TestOf(t *testing.T) {
 	}
 }
 
+// Обратный DNS пишет владелец адреса: выдать себя за чужой сервис он не должен.
+func TestOfServer(t *testing.T) {
+	for _, c := range []struct{ site, ptr, owner, name, by string }{
+		{"youtube.com", "", "", "YouTube", BySite},
+		{"", "youtube.com", "", "YouTube", ByPTR},
+		{"", "youtube.com", "EVIL-HOSTING, US", "", ""},
+		{"", "youtube.com", "HETZNER-AS, DE", "Hetzner", ByOwner},
+		{"example.org", "youtube.com", "", "", ""},
+		{"", "", "", "", ""},
+	} {
+		if name, by := OfServer(c.site, c.ptr, c.owner); name != c.name || by != c.by {
+			t.Errorf("OfServer(%q, %q, %q) = %q, %q; нужно %q, %q", c.site, c.ptr, c.owner, name, by, c.name, c.by)
+		}
+	}
+}
+
 func TestSitesAreUnique(t *testing.T) {
 	for s := range sites {
 		if s != strings.ToLower(s) || !strings.Contains(s, ".") {
