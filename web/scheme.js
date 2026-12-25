@@ -1,6 +1,6 @@
 "use strict";
-// Вкладка «Схема»: карта сети (Mac → роутер → провайдер → интернет, под
-// роутером соседи по сети), скорость за 2 минуты и самые активные программы.
+// Вкладка «Схема»: стандартная карта сети (Mac → роутер → провайдер → интернет, под
+// роутером соседи по сети; полная схема в route.js), скорость за 2 минуты и самые активные программы.
 
 // ---------- рисунки ----------
 
@@ -59,7 +59,7 @@ const LINKS = ["wifi", "isp", "internet"];
 function buildPath() {
   const node = (id, go) => `<button class="node" data-go="${go}" id="n-${id}"><span class="node-icon"></span><span class="node-text"><span class="node-title"></span><span class="node-sub"></span></span></button>`;
   const link = (id, go) => `<div class="link" id="l-${id}"><i class="lane tx"></i><i class="lane rx"></i>${go ? `<button class="link-label" data-go="${go}"></button>` : `<span class="link-label"></span>`}</div>`;
-  $("scheme").innerHTML = node("mac", "computer") + link("wifi", "wifi") + node("router", "router") + link("isp") + node("isp", "isp") + link("internet", "quality") + node("net", "quality");
+  $("netPath").innerHTML = node("mac", "computer") + link("wifi", "wifi") + node("router", "router") + link("isp") + node("isp", "isp") + link("internet", "quality") + node("net", "quality");
 }
 
 function setNode(id, icon, title, sub) {
@@ -72,6 +72,19 @@ function setNode(id, icon, title, sub) {
 // Чем больше трафик, тем быстрее бегут штрихи. Ступени, а не точное число:
 // иначе анимация дёргалась бы при каждом замере.
 const flowSpeed = (bps) => (!bps ? 0 : bps > 1e6 ? 0.35 : bps > 1e5 ? 0.6 : bps > 1e4 ? 1 : 1.8);
+
+// Цвет линии показывает, где проблема.
+const badLinks = () => ({ wifi: ["wifi"], provider: ["isp", "internet"], down: LINKS, unknown: ["internet"] })[state.quality?.verdict.level] || [];
+
+function paintLink(l, def, bad) {
+  l.classList.toggle("bad", bad);
+  l.classList.toggle("off", !def);
+  for (const [cls, v] of [["rx", def?.rxBps], ["tx", def?.txBps]]) {
+    const lane = l.querySelector(".lane." + cls), sp = flowSpeed(v);
+    lane.classList.toggle("run", sp > 0);
+    if (sp) lane.style.setProperty("--dur", sp + "s");
+  }
+}
 
 function renderScheme() {
   const s = state.snap, w = state.wifi;
@@ -93,19 +106,8 @@ function renderScheme() {
     ? (isp.publicIp ? [esc(ispName(isp)), esc(isp.publicIp)] : [esc(isp.error || "нет данных")]) : ["определяю…"]);
   setNode("net", NODE_ICONS.globe, "Интернет", [ms(q?.recent.internet)]);
 
-  // Линии: цвет показывает, где проблема.
-  const level = q?.verdict.level;
-  const bad = { wifi: ["wifi"], provider: ["isp", "internet"], down: LINKS, unknown: ["internet"] }[level] || [];
-  for (const id of LINKS) {
-    const l = $("l-" + id);
-    l.classList.toggle("bad", bad.includes(id));
-    l.classList.toggle("off", !def);
-    for (const [cls, v] of [["rx", def?.rxBps], ["tx", def?.txBps]]) {
-      const lane = l.querySelector(".lane." + cls), sp = flowSpeed(v);
-      lane.classList.toggle("run", sp > 0);
-      if (sp) lane.style.setProperty("--dur", sp + "s");
-    }
-  }
+  const bad = badLinks();
+  for (const id of LINKS) paintLink($("l-" + id), def, bad.includes(id));
   const label = $("l-wifi").querySelector(".link-label");
   label.dataset.go = isWiFi ? "wifi" : "computer";
   setHTML(label, isWiFi
@@ -113,6 +115,7 @@ function renderScheme() {
        ${w?.connected && w.quality != null ? `<small>сигнал ${signalWord(w.quality)}</small>` : ""}`
     : `<span>${def ? esc(net.defaultPort || def.name) : "нет подключения"}</span>`);
 
+  if (schemeFull()) renderRoute(s, def);
   renderNow(def);
   renderSpeed(points);
   renderTopApps(s);

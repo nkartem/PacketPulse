@@ -43,7 +43,12 @@
     <section class="tab" id="tab-scheme">
       <div class="now" id="now"></div>
       <div class="map">
-        <div class="path" id="scheme"></div>
+        <div class="map-head"><div class="tabs seg" id="schemeView" role="group" aria-label="Вид схемы">
+          <button data-view="standard">Стандартная схема</button>
+          <button data-view="full" title="Все узлы на пути в интернет">Полная схема</button>
+        </div></div>
+        <div class="path" id="netPath"></div>
+        <div class="route" id="route" hidden></div>
         <div class="region" id="lan"></div>
       </div>
       <div class="below">
@@ -272,6 +277,7 @@
   <script src="common.js"></script>
   <script src="app.js"></script>
   <script src="scheme.js"></script>
+  <script src="route.js"></script>
   <script src="lan.js"></script>
   <script src="check.js"></script>
   <script src="fixes.js"></script>

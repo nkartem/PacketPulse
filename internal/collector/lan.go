@@ -106,7 +106,6 @@ type ISPInfo struct {
 	PublicIP6 string    `json:"publicIp6,omitempty"`
 	IP        IPInfo    `json:"ip"`
 	Hops      []Hop     `json:"hops"`
-	DoubleNAT bool      `json:"doubleNat"` // за роутером есть ещё один (модем провайдера)
 	UpdatedAt time.Time `json:"updatedAt"`
 	Error     string    `json:"error,omitempty"`
 }
@@ -248,14 +247,10 @@ func (c *Collector) ISP() ISPInfo {
 	} else {
 		info.IP = LookupIP(info.PublicIP)
 	}
-	private := 0
 	var hw sync.WaitGroup
 	for i := range info.Hops {
 		h := &info.Hops[i]
 		h.Scope = scopeOf(h.IP)
-		if h.Scope == "lan" {
-			private++
-		}
 		if h.IP == "" {
 			continue
 		}
@@ -272,7 +267,6 @@ func (c *Collector) ISP() ISPInfo {
 		}()
 	}
 	hw.Wait()
-	info.DoubleNAT = private >= 2
 	ispCache = info
 	return info
 }

@@ -157,6 +157,31 @@ button.link-label:hover { background: var(--panel-2); }
 .region:empty { display: none; }
 .region::before { content: ""; position: absolute; bottom: 100%; left: calc((100% + 4px - 4 * var(--node)) / 3 + 1.5 * var(--node) - 3px); width: 2px; height: 32px; background: var(--border); }
 
+/* Полная схема: узлы маршрута по сетям (route.js). */
+.map-head { display: flex; justify-content: flex-end; margin-bottom: 18px; }
+.route:not([hidden]) ~ .region::before { display: none; }
+.rt-zones { display: flex; align-items: flex-start; }
+.rt-zone { flex: 1 1 0; min-width: 0; border: 1px solid var(--border); border-radius: 16px; padding: 14px 10px 10px; }
+.rt-zones .link { flex: 0 0 28px; min-width: 0; margin-top: 36px; }
+.rt-head { padding: 0 8px 10px; }
+.rt-head small, .rt-head > span { display: block; color: var(--muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.rt-head b { font: 650 16px/1.3 var(--round); overflow-wrap: anywhere; }
+.rt-hop { position: relative; display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px; background: none; border: 0; border-radius: 10px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rt-hop:hover { background: var(--panel-2); }
+.rt-hop + .rt-hop { margin-top: 12px; }
+.rt-hop + .rt-hop::before { content: ""; position: absolute; left: 23px; top: -14px; width: 2px; height: 16px; background: var(--border); }
+.rt-hop.bad::before { background: var(--warn); }
+.rt-hop .dev-ico { flex: none; width: 32px; height: 32px; }
+.rt-n { flex: none; min-width: 32px; height: 32px; padding: 0 6px; border: 1.5px solid var(--muted); border-radius: 16px; font-size: 12px; font-weight: 600; line-height: 29px; text-align: center; font-variant-numeric: tabular-nums; }
+.rt-hop.quiet .rt-n { border-style: dashed; color: var(--muted); }
+.rt-text { flex: 1; min-width: 0; }
+.rt-text b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.rt-text > span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.rt-ms { flex: none; color: var(--muted); font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.rt-notes { margin: 16px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.rt-notes li + li { margin-top: 4px; }
+.rt-notes b { color: var(--text); font-weight: 600; }
+
 .below { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; margin-top: 14px; align-items: stretch; }
 .below .panel { margin: 0; border-radius: 16px; }
 .legend h3 { margin: 0 auto 0 0; }
@@ -306,7 +331,7 @@ pre.hex { background: var(--bg); border: 1px solid var(--border); border-radius:
 /* ---------- устройства в сети ---------- */
 .lan-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
 .lan-head h2 { font-size: 17px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
-.lan-tools { display: flex; align-items: center; gap: 14px; }
+.lan-tools { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .lan-tools label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .btn2 { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
 .btn2:hover { border-color: var(--tx); }
@@ -451,7 +476,13 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
   .map { --node: 132px; padding: 24px 16px 18px; }
   .node-icon .ico { width: 110px; height: 77px; }
   .link { margin-top: 40px; min-width: 40px; }
-  .below { grid-template-columns: 1fr; }
+  .below { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1000px) {
+  .rt-zones { display: block; }
+  .rt-zones .link { display: flex; gap: 5px; margin: 0 0 0 27px; min-height: 26px; }
+  .rt-zones .lane { width: 4px; height: 26px; margin: 0; }
+  .rt-zones .lane.run { background-image: repeating-linear-gradient(180deg, var(--c) 0 11px, color-mix(in srgb, var(--c) 28%, transparent) 11px 22px); }
 }
 @media (max-width: 860px) {
   header { padding: 10px 14px 8px; }
@@ -472,12 +503,15 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
   .link-label, #l-wifi .link-label { position: static; margin-left: 42px; text-align: left; display: flex; align-items: center; gap: 8px; }
   .link-label .ico { margin: 0; width: 30px; height: 20px; }
   .region { margin-top: 18px; padding: 14px; }
+  .map-head { justify-content: stretch; }
+  #schemeView { width: 100%; }
+  #schemeView button { flex: 1; }
   .region::before { display: none; }
   .grid2, .stats { grid-template-columns: 1fr; }
   .stats { grid-template-columns: 1fr 1fr; }
   .kv { grid-template-columns: 130px 1fr; }
   .note { flex-direction: column; align-items: flex-start; }
-  .feed-row { grid-template-columns: 62px 1fr auto auto; }
+  .feed-row { grid-template-columns: 62px minmax(0, 1fr) auto auto; }
   .modal-backdrop { padding: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
