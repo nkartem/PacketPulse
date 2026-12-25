@@ -16,11 +16,12 @@ A web app that shows in the browser what is happening on your network. The tabs:
   - **camera, microphone and calls**: whether the camera and microphone are on and which app uses them, and the audio and video streams over the network (calls, AirPlay, RTP), see [Camera, microphone and calls](#camera-microphone-and-calls).
 - **Cameras on the network**: devices that look like IP cameras are marked, with the reasons, see [Cameras on the network](#cameras-on-the-network).
 - **History**: traffic for the last hour, day or week and the apps that used the most.
+- **Events**: a log of what changed on the network, with search, filters and an HTML or PDF report.
 - **Log**: every connection, including closed ones, with search by app, site or address.
 - **Packets**: a Wireshark-style packet analyzer: capture on chosen network cards with a BPF filter, a colored packet list, a protocol tree, hex, display filters, Follow Stream, analysis with conclusions, a "who talks to whom" graph, statistics, opening and saving `.pcap`/`.pcapng`, see [Packets tab](#packets-tab-like-wireshark).
-- **Connection**: latency and loss to the router and to the internet on a chart, and a verdict on where the problem is.
+- **Connection**: latency and loss to the router and to the internet on a chart, a verdict on where the problem is, and an internet speed test.
 
-The bell in the header shows notifications: a new device on the network, suspicious activity, an unusually large upload, the internet going down, a dangerous device vulnerability, a newly opened port and, if you turn it on, a daily digest.
+The bell in the header shows notifications: a new device on the network, suspicious activity, an unusually large upload, the internet going down, a dangerous device vulnerability, a newly opened port and, if you turn it on, a daily digest. You can mark your own devices as trusted, and then they cause no pop-up notifications, see [Trusted and unwanted devices](#trusted-and-unwanted-devices).
 
 While text is selected on the page, that block is not refreshed, so you can copy it calmly. Clear the selection and the data catches up at once.
 
@@ -28,7 +29,7 @@ Data refreshes every 2 seconds (Wi-Fi every 5–8 seconds). The interface langua
 
 Handy things:
 
-- **⌘K** (or `/`) opens quick search across apps, devices, network cards and tabs; the digits **1–9** switch tabs, **Esc** closes windows.
+- **⌘K** (or `/`) opens quick search across apps, devices, network cards and tabs; the digits **1–9** and **0** switch tabs, **Esc** closes windows.
 - The theme is chosen in the same **Settings** window: same as system, light, dark.
 - The "Computer" tab shows only the cards that carry traffic. The "show unused" checkbox reveals the rest.
 - The page adapts to a narrow window and to a phone.
@@ -151,6 +152,9 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
 - **History**: traffic for an hour, a day or a week, and apps by volume. It counts the internet and the local network; traffic inside the computer (`lo0`) is left out. With a VPN on, traffic may be counted twice: for the app and for the VPN itself.
 - **Log**: every connection with its app, site, duration and volume, including closed ones. Connections are measured twice a second, so the last fraction of a second of a closed connection may be missed. With `sudo`, packet capture adds shorter TCP connections, but their app cannot be determined.
   - The search understands several words at once: `chrome google` finds entries that contain both, `-word` excludes, `:443` searches for a port. Next to it are filters: period, TCP or UDP, internet or local network, size, open only. The CSV is downloaded with the same search and filters.
+- **Events**: all events in one feed by day, for a day, 7 days or 31 days. Besides the notifications listed below, closed ports and the Mac moving to another network are recorded here without a pop-up.
+  - The search looks for all the words at once, including your device names and MAC addresses. Next to it are a filter by kind of event and the "hide trusted devices" checkbox.
+  - "HTML report" downloads the events found as one page that opens without PacketPulse and without the internet. "PDF report" opens the print dialog with the same report: choose "Save as PDF" there. The report contains names and addresses of your devices, so do not send it to strangers.
 - **Notifications** (the bell and macOS system notifications):
   - a new device on the network. Devices are remembered separately for each network (by the router's MAC). On an unfamiliar network the agent silently remembers everyone for the first 10 minutes;
   - an unusually large upload: an app sent more than 100 MB to the internet in 10 minutes and at least 5 times more than is usual for it (based on 7 days of history). At most once every 6 hours per app;
@@ -173,7 +177,7 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
   - the camera or microphone turned on, and a call or another audio/video stream started (see below).
 - **Site names** in connections and in the log are read from the start of the TLS connection (SNI) and from DNS answers. This needs `make agent-sudo`; without it only reverse DNS is available. Names appear for connections opened after the agent started. If an app encrypts DNS and SNI, there is no name.
 
-The database shows which sites your apps opened, so the file is readable only by you (mode 0600) and never goes into git. The log is kept for 7 days, history and events for 31 days. To erase everything, stop the agent and delete the `packetpulse.db*` files in `~/Library/Application Support/PacketPulse` (after `make install-agent-sudo` they are in `/Library/Application Support/PacketPulse`). Your custom device names are erased along with the history. To delete only part of the data, use the Database management window (see below).
+The database shows which sites your apps opened, so the file is readable only by you (mode 0600) and never goes into git. The log is kept for 7 days, history and events for 31 days, speed tests for a year. To erase everything, stop the agent and delete the `packetpulse.db*` files in `~/Library/Application Support/PacketPulse` (after `make install-agent-sudo` they are in `/Library/Application Support/PacketPulse`). Your custom device names and marks are erased along with the history. To delete only part of the data, use the Database management window (see below).
 
 ### Checking your own password (gear)
 
@@ -202,7 +206,7 @@ The gear in the top right corner opens the settings menu with **Database managem
 - **Size**: total on disk, the file itself, the WAL journal (recent changes SQLite has not yet moved into the file) and free space left by deleted records.
 - **Size by table**: what each table stores, how many records and how much space it has, the period the data covers and how long the agent keeps it on its own.
 - **Structure**: each table's columns with types, primary keys and indexes.
-- **Cleanup**: tick the kinds of data (traffic, connection log, notifications, connection quality, device checks, vulnerability cache and so on) and the age: older than 1, 7 or 30 days, or all records. The window shows in advance how many records will go and roughly how much space it frees. Deleting needs a confirmation and cannot be undone. Cleanup never touches your device names, types and models, the list of known devices or the automatic check settings.
+- **Cleanup**: tick the kinds of data (traffic, connection log, notifications, connection quality, device checks, vulnerability cache and so on) and the age: older than 1, 7 or 30 days, or all records. The window shows in advance how many records will go and roughly how much space it frees. Deleting needs a confirmation and cannot be undone. Cleanup never touches your device names, types, models and marks, the list of known devices or the automatic check settings.
 - **Compacting (VACUUM).** After deleting, SQLite only marks the space as free. The "compact the file after deleting" box or the "Compact now" button rewrites the file without the free space, so it gets smaller. While it runs, the agent holds history writes for a couple of seconds.
 
 ### App card and autostart
@@ -253,6 +257,19 @@ A sign of an attack or a dangerous autostart entry makes a connection suspicious
 ### Connection quality
 
 The "Connection" tab: every 3 seconds the agent pings the router and `1.1.1.1` and charts latency and loss for an hour, a day or a week. From the last 5 minutes it works out where the problem is: between the Mac and the router (Wi-Fi, cable) or further on (the ISP, a VPN). No administrator rights are needed. The data is kept for 31 days.
+
+The **speed test** is on the same tab: the "Measure speed" button shows download, upload and latency, both while the network is free and while the test keeps it busy. For about 20 seconds the agent downloads and uploads meaningless data in 4 streams through a Cloudflare server. One test uses up to 350 MB. The regular pings stop during the test so that they do not spoil the latency chart. Earlier tests are shown on a chart and in a table and are kept for a year. In the **Settings** window you can turn on a scheduled test: every 6 or 12 hours or once a day. The schedule is off at first. If you run the test often, the server may ask you to wait a few minutes.
+
+### Trusted and unwanted devices
+
+The device window on the map has a **Mark**:
+
+- **Trusted**: your own device. The agent reports it quietly: the event is in the bell and on the "Events" tab, but no macOS notification pops up. The agent still warns about danger: a dangerous vulnerability, a dangerous port that opened, suspicious activity.
+- **Unwanted**: the agent warns you every time the device appears on the network (if it was away for more than 30 minutes). PacketPulse cannot disconnect a device, only the router can: block this MAC there and change the Wi-Fi password.
+
+You can also mark a new device right in the event log. The "Trust everyone online now without a mark" button in the **Settings** window marks them all at once. The same window sets what pops up: everything (the default) or **only the unknown and suspicious**. In the second case internet outages, the camera, the microphone, calls and long recording do not pop up. The daily digest always pops up if you turned it on.
+
+The mark is tied to the MAC address: if a phone changes its random MAC, it becomes unknown again.
 
 ### Custom device names
 
@@ -471,6 +488,10 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/history?range=hour|day|week`: traffic over time and apps by volume.
 - `GET /api/journal?q=chrome&before=123`: connection log, newest first. Filters: `proto=tcp|udp`, `scope=internet|lan`, `range=hour|day|week`, `open=1`, `min=` (bytes). They also work in `journal.csv`.
 - `GET /api/events`, `POST /api/events/read`: notifications, mark them as read.
+- `GET /api/events/log?days=7&after=123`: the event log for 1–31 days, newest first, at most 5000. `after=`: only newer than this record.
+- `POST /api/lan/mark` with JSON `{"mac":"…","mark":"trusted"}`: a device mark, `trusted`, `blocked` or empty. `POST /api/lan/mark/online` with JSON `{}`: trust everyone online now without a mark.
+- `GET /api/notify`, `POST /api/notify` with JSON `{"mode":"unknown"}`: what macOS notifications pop up about, `all` or `unknown`.
+- `GET /api/speed`: speed test progress, earlier tests and the schedule. `POST /api/speed/run` with JSON `{}`: start a test. `POST /api/speed` with JSON `{"every":12}`: the schedule, 0, 6, 12 or 24 hours.
 - `GET /api/digest`, `POST /api/digest` with JSON `{"on":true,"time":"20:00"}`: the daily digest setting and the list of earlier ones. `GET /api/digest/show?id=`: one digest, without `id` for the last 24 hours.
 - `GET /api/share`: whether the Mac shares the internet, through which card and who is connected.
 - `GET /api/password/range?prefix=5BAA6`: endings of the SHA-1 of leaked passwords that start this way and how many times each was seen. Accepts only 5 characters.
@@ -563,6 +584,7 @@ internal/store/         SQLite database
   admin.go              database size, structure and cleanup (Database management window)
 internal/server/        HTTP: API, proxy, serving the page, host and token checks (guard.go)
   digest.go             daily digest
+  rules.go              event log, device marks, notification rules, speed test
 web/                    pages (main and app window), embedded into the binary
   scheme.js             network map, speed chart, most active apps
   search.js             quick search and keys
@@ -571,7 +593,8 @@ web/                    pages (main and app window), embedded into the binary
   graph.js              relationship graph (a window on the Analysis tab)
   lan-analyze.js        "Packet analysis" window of a device: conclusions, graph, statistics
   db.js                 gear menu and the Database management window
-  settings.js           Settings window: language, theme, daily digest
+  settings.js           Settings window: language, theme, notifications, digest, speed test
+  rules.js              notification and speed test settings
   digest.js             daily digest: the setting and the window
   theme.js              light and dark theme
   lan.js                live device list, packet feed, device window
@@ -579,8 +602,10 @@ web/                    pages (main and app window), embedded into the binary
   fixes.js              the "What to fix first" window
   autostart.js          the Autostart window
   history.js            history, log, notifications
+  events.js             event log and report
   media.js              camera, microphone and calls
   quality.js            connection quality
+  speed.js              speed test
   wire.js               Packets tab
   share.js              the "Phone through the Mac" helper (a window on the Packets tab)
   attacks.js            attack signs in HTTP (a window on the Packets tab)
@@ -626,6 +651,7 @@ Everything is computed locally, except:
 
 - connection quality: one ping to `1.1.1.1` every 3 seconds;
 - the connectivity check: every 10 seconds the agent opens and immediately closes a connection to `1.1.1.1:443` and `8.8.8.8:443`, with no data;
+- the speed test: `speed.cloudflare.com`, only on the "Measure speed" button or on a schedule if you turned it on. Empty data goes both ways, up to 350 MB per test. Cloudflare sees your public IP, as any site does;
 - the public IP: `api.ipify.org` and `api64.ipify.org`, while the map is open, at most once every 2 minutes. Along with it the agent looks up the ISP (`rdap.org` and the Team Cymru DNS service) and the route (traceroute to `1.1.1.1`);
 - the owner of any other IP address: `rdap.org` and the Team Cymru DNS service, only when you click an address;
 - server names: reverse DNS queries to your DNS server;

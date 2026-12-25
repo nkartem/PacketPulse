@@ -176,7 +176,7 @@ func (w *deviceWatch) check(now time.Time, lan LANInfo) ([]store.Event, error) {
 		} else if d.Vendor != "" {
 			text += " · " + d.Vendor
 		}
-		res = append(res, store.Event{Time: now, Kind: "device", Title: "Новое устройство в сети", Text: text})
+		res = append(res, store.Event{Time: now, Kind: "device", Title: "Новое устройство в сети", Text: text, MAC: d.MAC})
 	}
 	w.pending = pending
 	return res, nil

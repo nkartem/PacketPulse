@@ -119,7 +119,7 @@ function deviceCard(d) {
     <div role="button" class="device ${d.isRouter ? "is-router" : ""} ${d.isSelf ? "is-self" : ""} ${d.online ? "" : "offline"} ${hot ? "hot" : ""}" data-dev="${esc(d.ip)}" tabindex="0">
       <div class="dev-left">${deviceIcon(d)}<span class="status ${d.online ? "on" : ""}" title="${d.online ? "в сети" : "не в сети"}"></span></div>
       <div class="dev-text">
-        <div class="dev-name"><span class="ell" title="${esc(devTitle(d))}">${esc(devTitle(d))}</span>${d.new ? ` <span class="new">новое</span>` : ""}${camTag(d)}</div>
+        <div class="dev-name"><span class="ell" title="${esc(devTitle(d))}">${esc(devTitle(d))}</span>${d.new ? ` <span class="new">новое</span>` : ""}${markTag(d.mark)}${camTag(d)}</div>
         <div class="mono">${esc(d.ip)}</div>
         <div class="muted small ell">${esc(d.isSelf ? d.hostname || "" : d.vendor && d.vendor !== devTitle(d) ? shortVendor(d.vendor) : d.randomMac ? "частный MAC" : d.mac || "")}</div>
         ${passLine(d)}
@@ -200,6 +200,9 @@ function deviceModal(d) {
       <button class="btn2">Сохранить</button>
       <label for="dev-type" class="dev-type-lbl">Тип</label>
       <select id="dev-type" data-mac="${esc(d.mac)}">${typeOptions(d)}</select>
+      ${d.isSelf ? "" : `<label for="dev-mark" class="dev-type-lbl">Пометка</label>
+      <select id="dev-mark" data-mac="${esc(d.mac)}" title="О доверенном агент сообщает тихо, о нежелательном каждый раз, когда оно появляется в сети">${[["", "Обычное"], ["trusted", "Доверенное"], ["blocked", "Нежелательное"]].map(([k, n]) =>
+        `<option value="${k}" ${k === (d.mark || "") ? "selected" : ""}>${n}</option>`).join("")}</select>`}
       <span class="muted small" id="dev-name-note">${d.randomMac ? "MAC у этого устройства случайный: если оно его сменит, имя придётся дать заново" : "Пустое имя вернёт прежнее"}</span>
     </form>` : ""}<div id="dev-info"></div>${d.isSelf ? "" : checkPanel(d)}<div id="dev-watch"></div><div id="dev-pkts"></div>`, true);
   state.checkAll = false;
@@ -402,6 +405,25 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+
+// ---------- пометка устройства ----------
+
+const MARK_NOTE = {
+  trusted: "Сохранено. Об этом устройстве агент сообщает тихо, без всплывающих уведомлений. Об опасном предупредит всё равно",
+  blocked: "Сохранено. Агент предупредит, когда устройство появится в сети. Отключить его может только роутер: запретите там этот MAC и смените пароль Wi-Fi",
+  "": "Сохранено. Пометки нет",
+};
+document.addEventListener("change", async (e) => {
+  if (e.target.id !== "dev-mark") return;
+  const note = $("dev-name-note"), mark = e.target.value;
+  try {
+    await setMark(e.target.dataset.mac, mark);
+    note.textContent = MARK_NOTE[mark];
+  } catch (err) {
+    note.textContent = agentError(err);
+    e.target.value = devByIP(state.devModal)?.mark || "";
+  }
+});
 
 // ---------- ручной тип устройства ----------
 

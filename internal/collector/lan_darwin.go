@@ -87,6 +87,7 @@ func (c *Collector) LAN() LANInfo {
 	for i := range info.Devices {
 		d := &info.Devices[i]
 		d.Custom = c.deviceName(d.MAC)
+		d.Mark = c.deviceMark(d.MAC)
 		if d.Vendor == "" {
 			d.Vendor = vendorOf(d.MAC)
 		}

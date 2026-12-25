@@ -121,8 +121,8 @@ func (m *Monitor) watchQuality(ctx context.Context) {
 	lastFlush := time.Now()
 	every(ctx, pingEvery, func() {
 		iface, gateway := readDefaultRoute()
-		if iface == "" {
-			return // сеть выключена: это не потери
+		if iface == "" || m.c.speedBusy() {
+			return // сеть выключена или её занял тест скорости: это не потери
 		}
 		targets := map[string]string{store.TargetInternet: pingInternet}
 		if a, err := netip.ParseAddr(gateway); err == nil && a.Is4() { // у VPN шлюза может не быть

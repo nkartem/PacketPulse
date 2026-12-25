@@ -33,6 +33,7 @@ var kinds = []dataKind{
 	{"devcheck", "at", keepTraffic},
 	{"vulncache", "at", keepConns},
 	{"digest", "at", keepDigest},
+	{"speed", "at", keepSpeed},
 }
 
 // tableTitles: что лежит в каждой таблице, словами для окна «Управление БД».
@@ -41,7 +42,7 @@ var tableTitles = map[string]string{
 	"conns":     "Журнал соединений",
 	"devflow":   "Трафик устройств сети (перехват)",
 	"devid":     "Определение устройств по трафику",
-	"events":    "Уведомления",
+	"events":    "Журнал событий и уведомления",
 	"quality":   "Качество связи (пинг)",
 	"autoname":  "Имена устройств из DHCP и mDNS",
 	"devcheck":  "Проверки устройств: порты и уязвимости",
@@ -50,6 +51,8 @@ var tableTitles = map[string]string{
 	"devices":   "Известные устройства в каждой сети",
 	"names":     "Имена устройств, которые вы задали",
 	"devtype":   "Типы устройств, которые вы задали",
+	"devmark":   "Пометки устройств: доверенные и нежелательные",
+	"speed":     "Тесты скорости",
 	"devmodel":  "Модели устройств, которые вы задали",
 	"digest":    "Ежедневные сводки",
 	"settings":  "Настройки агента",

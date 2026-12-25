@@ -1,5 +1,6 @@
 "use strict";
-// Окно «Настройки» (шестерёнка): язык, тема и ежедневная сводка (digest.js).
+// Окно «Настройки» (шестерёнка): язык, тема, уведомления и тест скорости
+// (rules.js), ежедневная сводка (digest.js).
 // Язык и тема хранятся в браузере, открытые окна программ подхватывают их сами (событие storage).
 
 const LANGS = { ru: "Русский", en: "English" };
@@ -14,7 +15,11 @@ function openSettings() {
     ${settingRow({ id: "setLang", title: "Язык" }, LANGS, LANG)}
     ${settingRow({ id: "setTheme", title: "Тема" }, THEME_NAME, currentTheme())}
   </div>
-  <div class="panel" id="setDigest"></div>`);
+  <div class="panel" id="setNotify"></div>
+  <div class="panel" id="setDigest"></div>
+  <div class="panel" id="setSpeed"></div>`);
+  loadNotifySettings();
+  loadSpeedSettings();
   loadDigestSettings();
 }
 

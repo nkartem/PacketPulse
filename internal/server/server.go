@@ -24,6 +24,7 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 		writeJSON(w, c.Snapshot())
 	})
 	historyRoutes(mux, c, st)
+	rulesRoutes(mux, c, st, c.LAN)
 	exportRoutes(mux, st)
 	analysisRoutes(mux, c, st, wire.Default)
 	digestRoutes(mux, NewDigests(c, st, wire.Default))

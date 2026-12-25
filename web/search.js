@@ -1,6 +1,6 @@
 "use strict";
 // Быстрый поиск (⌘K или /): вкладки, программы, устройства и сетевые карты.
-// Цифры 1–7 переключают вкладки.
+// Цифры 1–9 и 0 переключают вкладки.
 
 const finder = { items: [], at: 0 };
 
@@ -61,6 +61,6 @@ document.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.code === "KeyK") { e.preventDefault(); openFinder(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select") || $("modal")) return;
   if (e.key === "/") { e.preventDefault(); openFinder(); }
-  const tab = document.querySelectorAll("#tabs button")[+e.key - 1];
+  const tab = document.querySelectorAll("#tabs button")[e.key === "0" ? 9 : +e.key - 1];
   if (tab) setTab(tab.dataset.tab);
 });

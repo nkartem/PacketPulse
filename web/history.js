@@ -233,6 +233,10 @@ $("allPcap").addEventListener("click", (e) => saveFile("api/export/packets", e.t
 const EVENT_ICON = {
   device: `<rect x="6" y="2.500" width="8" height="15" rx="2"/><path d="M9 15h2"/>`, upload: `<path d="M10 16.500v-12M5 9l5-5 5 5"/>`,
   vuln: `<path d="M10 2.500 16.500 5v5c0 4-3 6.500-6.500 7.500C6.500 16.500 3.500 14 3.500 10V5zM10 6.500v4M10 13v.500"/>`,
+  blocked: `<circle cx="10" cy="10" r="7"/><path d="M10 6v5M10 13.500v.500"/>`,
+  network: `<path d="M3 8a10 10 0 0 1 14 0M5.500 11a6.500 6.500 0 0 1 9 0M8 14a3 3 0 0 1 4 0"/>`,
+  portclosed: `<rect x="3" y="4" width="14" height="12" rx="2"/><path d="m7.500 7.500 5 5M12.500 7.500l-5 5"/>`,
+  record: `<circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.500"/>`,
   port: `<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M6.500 12.500v-3h7v3"/>`,
   camera: `<rect x="2.500" y="5.500" width="10.500" height="9" rx="2"/><path d="m13 9 4.500-2.500v7L13 11"/>`,
   mic: `<rect x="7.500" y="2.500" width="5" height="9" rx="2.500"/><path d="M4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500"/>`,
@@ -252,11 +256,13 @@ async function pollEvents() {
   setTimeout(pollEvents, 10000);
 }
 
+document.addEventListener("click", (e) => { if (e.target.id === "bellAll") { closeModal(); setTab("events"); } });
+
 $("bell").addEventListener("click", async () => {
   const body = openModal("Уведомления", `<div class="empty">Загружаю…</div>`);
   try {
     const d = await getJSON("api/events");
-    body.innerHTML = d.events.length ? `<div class="events">${d.events.map((e) => `
+    body.innerHTML = d.events.length ? `<p><button class="btn2" id="bellAll">Все события, поиск и отчёт</button></p><div class="events">${d.events.map((e) => `
       <div class="event ${e.read ? "" : "unread"}"><svg viewBox="0 0 20 20" class="ui-ico event-ico e-${esc(e.kind)}" aria-hidden="true">${EVENT_ICON[e.kind] || ""}</svg>
         <div><div class="event-title">${esc(e.title)}</div><div class="muted">${esc(e.text)}</div>${e.kind === "digest" ? `<button class="btn2" data-digest-at="${Date.parse(e.time) / 1000}">Открыть сводку</button>` : ""}</div>
         <span class="muted small">${esc(new Date(e.time).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span></div>`).join("")}</div>`

@@ -137,13 +137,15 @@ func (r *DevCheck) loggedPorts() []int {
 }
 
 // newPorts: порты, которые открылись к последней проверке.
-func (r *DevCheck) newPorts() []PortChange {
+func (r *DevCheck) newPorts() []PortChange { return r.changed(portOpened) }
+
+func (r *DevCheck) changed(kind string) []PortChange {
 	if r.Ports == nil || len(r.PortLog) == 0 || !r.PortLog[0].At.Equal(r.Ports.At) {
 		return nil
 	}
 	var res []PortChange
 	for _, c := range r.PortLog[0].Changes {
-		if c.Kind == portOpened {
+		if c.Kind == kind {
 			res = append(res, c)
 		}
 	}
@@ -159,15 +161,31 @@ func portEvent(d Device, r *DevCheck) *store.Event {
 	// Первым называем самый опасный.
 	rank := map[string]int{"bad": 0, "warn": 1, "": 2}
 	slices.SortStableFunc(fresh, func(a, b PortChange) int { return cmp.Compare(rank[a.Risk], rank[b.Risk]) })
+	return &store.Event{Time: time.Now(), Kind: "port", Title: "На устройстве открылся порт", Text: portText(d, fresh),
+		MAC: d.MAC, Danger: fresh[0].Risk == "bad"}
+}
+
+// closedEvent записывает в журнал событий порты, которые закрылись. Это не
+// опасно, поэтому без уведомления.
+func closedEvent(d Device, r *DevCheck) *store.Event {
+	gone := r.changed(portClosed)
+	if len(gone) == 0 {
+		return nil
+	}
+	return &store.Event{Time: time.Now(), Kind: "portclosed", Title: "На устройстве закрылся порт", Text: portText(d, gone), MAC: d.MAC, Read: true}
+}
+
+// portText: устройство, первый порт из списка и сколько ещё.
+func portText(d Device, ports []PortChange) string {
 	proto := "TCP"
-	if fresh[0].Proto == "udp" {
+	if ports[0].Proto == "udp" {
 		proto = "UDP"
 	}
-	text := fmt.Sprintf("%s · %s %d · %s", deviceLabel(d), proto, fresh[0].Port, fresh[0].Name)
-	if n := len(fresh) - 1; n > 0 {
+	text := fmt.Sprintf("%s · %s %d · %s", deviceLabel(d), proto, ports[0].Port, ports[0].Name)
+	if n := len(ports) - 1; n > 0 {
 		text += fmt.Sprintf(" и ещё %d", n)
 	}
-	return &store.Event{Time: time.Now(), Kind: "port", Title: "На устройстве открылся порт", Text: text}
+	return text
 }
 
 // deviceLabel: имя устройства, если оно известно, и адрес.

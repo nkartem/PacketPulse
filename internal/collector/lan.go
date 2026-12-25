@@ -26,6 +26,7 @@ type Device struct {
 	Custom      string       `json:"custom,omitempty"`      // имя, которое дал пользователь
 	CustomModel string       `json:"customModel,omitempty"` // модель, которую вписал пользователь
 	Name        string       `json:"name,omitempty"`        // имя из mDNS (iPhone-Ivan.local)
+	Mark        string       `json:"mark,omitempty"`        // пометка пользователя: trusted или blocked
 	Online      bool         `json:"online"`                // есть в ARP-таблице или был слышен недавно
 	New         bool         `json:"new"`                   // появилось недавно
 	FirstSeen   time.Time    `json:"firstSeen"`             // когда агент увидел впервые

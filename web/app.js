@@ -18,7 +18,7 @@ const hidden = (v) => !v || v === "<redacted>";
 // ---------- вкладки ----------
 
 function setTab(tab) {
-  if (!["scheme", "wifi", "computer", "firewall", "history", "journal", "analysis", "packets", "quality"].includes(tab)) tab = "scheme";
+  if (!["scheme", "wifi", "computer", "firewall", "history", "events", "journal", "analysis", "packets", "quality"].includes(tab)) tab = "scheme";
   state.tab = tab;
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
   document.querySelectorAll("#tabs button").forEach((b) => {
@@ -32,9 +32,10 @@ function setTab(tab) {
   if (tab === "scheme") { pollExtras(); pollLAN(); pollSchemeQuality(); }
   if (tab === "firewall") loadFirewall();
   if (tab === "history") { renderHistory(); pollHistory(); }
+  if (tab === "events") { renderEventLog(); pollEventLog(); }
   if (tab === "journal") { renderJournal(); pollJournal(); }
   if (tab === "analysis") { renderAnalysis(); pollAnalysis(); }
-  if (tab === "quality") { renderQuality(); pollQuality(); }
+  if (tab === "quality") { renderQuality(); pollQuality(); renderSpeed(); pollSpeed(); }
   if (tab === "packets") openWire(); else leaveWire();
 }
 
@@ -723,10 +724,10 @@ window.addEventListener("themechange", render);
 window.addEventListener("textfree", () => {
   render();
   if (state.tab === "scheme") { renderLAN(); refreshDeviceModal(); }
-  ({ firewall: renderFirewall, history: renderHistory, journal: renderJournal, analysis: renderAnalysis, quality: renderQuality })[state.tab]?.();
+  ({ firewall: renderFirewall, history: renderHistory, events: renderEventLog, journal: renderJournal, analysis: renderAnalysis, quality: () => { renderQuality(); renderSpeed(); } })[state.tab]?.();
 });
 $("filter").addEventListener("input", render);
-window.addEventListener("resize", () => { render(); if (state.tab === "history") renderHistory(); if (state.tab === "quality") renderQuality(); });
+window.addEventListener("resize", () => { render(); if (state.tab === "history") renderHistory(); if (state.tab === "quality") { renderQuality(); renderSpeed(); } });
 
 // lan.js подключается после app.js: стартуем, когда загружены все скрипты.
 document.addEventListener("DOMContentLoaded", () => {

@@ -53,6 +53,19 @@ func (c *Collector) deviceModel(mac string) string {
 	return c.models[mac]
 }
 
+// SetDeviceMarks задаёт все пометки устройств сразу.
+func (c *Collector) SetDeviceMarks(marks map[string]string) {
+	c.namesMu.Lock()
+	defer c.namesMu.Unlock()
+	c.marks = maps.Clone(marks)
+}
+
+func (c *Collector) deviceMark(mac string) string {
+	c.namesMu.Lock()
+	defer c.namesMu.Unlock()
+	return c.marks[mac]
+}
+
 // ValidDeviceModel: по такой модели можно искать в базе (или пустая: сброс).
 func ValidDeviceModel(m string) bool { return m == "" || modelQueries(m) != nil }
 

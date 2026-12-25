@@ -212,7 +212,7 @@ func (d *Digests) build(ctx context.Context, from, to time.Time) (digest, error)
 			add(&dg.Ports, "ports", e)
 		case "autostart":
 			add(&dg.Autostart, "autostart", e)
-		case "suspicious", "vuln", "upload":
+		case "suspicious", "vuln", "upload", "blocked":
 			add(&dg.Alerts, "alerts", e)
 		case "offline":
 			dg.Offline++
