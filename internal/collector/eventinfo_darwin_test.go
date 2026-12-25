@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"syscall"
 	"testing"
@@ -28,7 +29,7 @@ func TestEventIsDescribed(t *testing.T) {
 	m := NewMonitor(New(time.Minute), st, false)
 	m.ctx = context.Background()
 	gone := store.EventDetails{App: "x", PIDs: []int{1 << 30}, Path: exe}
-	alive := store.EventDetails{App: "x", PIDs: []int{os.Getpid()}}
+	alive := store.EventDetails{App: "x", PIDs: []int{os.Getpid()}, Path: pidPath(os.Getpid())}
 	for _, d := range []store.EventDetails{alive, gone} {
 		m.emit(&store.Event{Time: time.Now(), Kind: suspectKind, Read: true, Details: &d})
 	}
@@ -37,6 +38,9 @@ func TestEventIsDescribed(t *testing.T) {
 		e, err := st.Event(id)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if want := map[int64]string{1: "same", 2: ""}[id]; e.Details.Checked != want {
+			t.Errorf("%d: %q", id, e.Details.Checked)
 		}
 		var card ProcCard
 		if err := json.Unmarshal(e.Details.Proc, &card); err != nil {
@@ -56,6 +60,37 @@ func TestEventProcIgnoresLaterProcess(t *testing.T) {
 	}
 	if card, ok := c.eventProc(t.Context(), os.Getpid(), "", time.Now()); !ok || len(card.PIDs) != 1 {
 		t.Errorf("%+v", card)
+	}
+}
+
+// Программа выбирает имя сама, а файл называет ядро, в том числе после execve.
+func TestPathComesFromKernel(t *testing.T) {
+	cmd := exec.Command("/bin/sh", "-c", "read x; exec /bin/cat")
+	cmd.Args[0] = "/usr/bin/networkQuality"
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { in.Close(); cmd.Wait() }()
+	pid := cmd.Process.Pid
+	first := pidPath(pid)
+	if first == "" || first == "/usr/bin/networkQuality" || sameFile(first, first, pidPath(pid)) != "same" {
+		t.Fatalf("%q", first)
+	}
+	in.Write([]byte("\n"))
+	for end := time.Now().Add(5 * time.Second); pidPath(pid) != "/bin/cat"; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("после exec: %q", pidPath(pid))
+		}
+	}
+	if sameFile(first, pidPath(pid), pidPath(pid)) != "changed" || sameFile("", first, first) != "" {
+		t.Error("подмена программы не замечена")
+	}
+	if pidPath(0) != "" || pidPath(-1) != "" {
+		t.Error("неверные номера")
 	}
 }
 

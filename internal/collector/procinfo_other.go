@@ -22,3 +22,6 @@ func fileCard(context.Context, string) (ProcCard, bool) { return ProcCard{}, fal
 
 // sameCode: отпечаток кода процесса пока узнаём только на macOS.
 func sameCode(int) bool { return false }
+
+// pidPath: файл процесса пока узнаём только на macOS.
+func pidPath(int) string { return "" }

@@ -4,6 +4,7 @@ package collector
 
 import (
 	"os"
+	"strings"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -48,4 +49,25 @@ func sameCode(pid int) bool {
 	}
 	h, ok := cdHash(pid)
 	return ok && h == own
+}
+
+const (
+	sysProcInfo     = 336 // proc_info(callnum, pid, flavor, arg, buf, size) из bsd/sys/proc_info.h
+	procCallPIDInfo = 2
+	procPIDPathInfo = 11
+	procPathMax     = 4096
+)
+
+// pidPath: какой файл выполняет процесс, со слов ядра. ps для этого не годится:
+// он показывает имя, которое программа выбрала при запуске.
+func pidPath(pid int) string {
+	if pid <= 0 {
+		return ""
+	}
+	var buf [procPathMax]byte
+	if _, _, e := syscall.Syscall6(sysProcInfo, procCallPIDInfo, uintptr(pid), procPIDPathInfo, 0, uintptr(unsafe.Pointer(&buf)), procPathMax); e != 0 {
+		return ""
+	}
+	path, _, _ := strings.Cut(string(buf[:]), "\x00")
+	return path
 }

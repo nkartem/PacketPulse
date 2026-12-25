@@ -48,6 +48,10 @@ type EventDetails struct {
 	// other — так написано в файле, а проверить это нельзя.
 	Copy string          `json:"copy,omitempty"`
 	Proc json.RawMessage `json:"proc,omitempty"` // collector.ProcCard
+
+	// Карточка Proc о том же файле, что и во время события: same, changed или
+	// пусто (ядро не ответило либо событие записал прошлый агент).
+	Checked string `json:"checked,omitempty"`
 }
 
 // ErrNoEvent: события с таким номером нет (например, его удалила очистка).
