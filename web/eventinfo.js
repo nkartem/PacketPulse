@@ -59,11 +59,15 @@ const asIs = (s) => `<span translate="no">${esc(s)}</span>`;
 // Замечания, которые меняют смысл тревоги.
 function evHints(e, d) {
   const res = [], live = d.proc?.pids?.length > 0;
+  // Проверили ту же программу, которую видели во время события, и она одна.
+  const other = live && d.path && d.path !== d.proc.path, sure = live && !other && d.path && d.pids?.length === 1;
+  if (other && d.path.startsWith("/")) res.push("Когда агент проверял программу, под тем же номером процесса работал уже другой файл. Сведения о программе ниже могут относиться не к той, что вызвала событие.");
+  if (e.kind === "upload" && d.pids?.length > 1) res.push("Отправляли несколько процессов с этим именем, а проверен только первый из них.");
   if (d.copy === "same") res.push("Это ещё одна запущенная копия агента PacketPulse: код у неё тот же. Но в работающую копию мог вмешаться чужой код, поэтому тревогу агент не скрыл. Если вы сами запускали вторую копию, всё в порядке.");
   if (d.copy === "other") res.push("В файле программы написано, что это другая сборка PacketPulse. Такую надпись легко подделать, поэтому тревогу агент не скрыл. Если вы сами запускали вторую копию (например, при разработке), всё в порядке.");
-  if (e.kind === "upload" && live && d.proc.sign?.kind === "apple" && d.proc.path === "/usr/bin/networkQuality") {
+  if (e.kind === "upload" && sure && d.proc.sign?.kind === "apple" && d.proc.path === "/usr/bin/networkQuality") {
     res.push("По подписи это тест скорости, встроенный в macOS. Он отправляет ничего не значащие данные, чтобы измерить канал. Если вы сами его запускали, всё в порядке.");
-  } else if (e.kind === "upload" && !live && d.app === "networkQuality") {
+  } else if (e.kind === "upload" && !sure && d.app === "networkQuality") {
     res.push("Так называется тест скорости, встроенный в macOS: он отправляет ничего не значащие данные. Но проверить саму работавшую программу агент не смог.");
   }
   return res.map((t) => `<div class="banner inline">${t}</div>`).join("");
@@ -110,7 +114,7 @@ function evInfoHTML(it, now) {
     ["Началось", d.from && evWhen(d.from)],
     ["Программа", d.app && asIs(d.app), true],
     ["PID", (d.pids || []).join(", ")],
-    ["Файл", d.path && !d.proc ? `<span class="mono" translate="no">${esc(d.path)}</span>` : "", true],
+    ["Файл", d.path && d.path !== d.proc?.path ? `<span class="mono" translate="no">${esc(d.path)}</span>` : "", true],
     ["Запись автозапуска", d.file && `<span class="mono" translate="no">${esc(d.file)}</span>`, true],
     ["Адрес", d.addr && `<a href="#" class="ip mono" data-ip="${esc(d.addr)}" title="Кому принадлежит этот адрес">${esc(d.addr)}</a>${d.host ? ` ${asIs(d.host)}` : ""}`, true],
     ["Порт", d.port],

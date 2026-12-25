@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -36,6 +37,12 @@ func (m *Monitor) describe(id int64, at time.Time, d store.EventDetails) {
 			if d.Copy == "" && claimsAgent(card.Path) {
 				d.Copy = copyOther
 			}
+			// Процесс мог за это время запустить вместо себя другую программу
+			// (execve) или номер занял другой: тогда пути разные, и страница об
+			// этом предупредит. Ссылка на тот же файл различием не считается.
+			if real, err := filepath.EvalSymlinks(d.Path); err == nil && real == card.Path {
+				d.Path = card.Path
+			}
 			b, err := json.Marshal(card)
 			logErr("программа из события", err)
 			d.Proc = b
@@ -56,7 +63,7 @@ func (m *Monitor) describe(id int64, at time.Time, d store.EventDetails) {
 // Процесс, запущенный после события, занял освободившийся номер: он не виноват.
 func (c *Collector) eventProc(ctx context.Context, pid int, path string, at time.Time) (ProcCard, bool) {
 	cards, err := c.Processes(ctx, []int{pid})
-	if err == nil && len(cards) == 1 && (cards[0].Started == nil || !cards[0].Started.After(at)) {
+	if err == nil && len(cards) == 1 && cards[0].Started != nil && !cards[0].Started.After(at) {
 		return cards[0], true
 	}
 	return fileCard(ctx, path)
