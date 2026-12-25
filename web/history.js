@@ -239,7 +239,6 @@ const EVENT_ICON = {
   stream: `<path d="M3 10h2l2-5 3 10 3-8 2 3h2"/>`,
   autostart: `<path d="M10 2.500v7M6 5.200a6.500 6.500 0 1 0 8 0"/>`,
   digest: `<rect x="4" y="2.500" width="12" height="15" rx="2"/><path d="M7 7h6M7 10h6M7 13h3.500"/>`,
-  own: `<circle cx="9" cy="9" r="5.500"/><path d="m13 13 4 4M6.800 9l1.700 1.700 3-3.200"/>`,
   suspicious: `<path d="M10 3 17.500 16.500h-15zM10 8v4M10 14v.500"/>`,
   offline: `<circle cx="10" cy="10" r="7"/><path d="m5 5 10 10"/>`, online: `<circle cx="10" cy="10" r="7"/><path d="m6.800 10.200 2.200 2.200 4.200-4.600"/>`,
 };

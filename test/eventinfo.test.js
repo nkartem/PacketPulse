@@ -61,7 +61,8 @@ test("старое событие без подробностей", () => {
 
 test("тест скорости macOS узнаётся по подписи, а не только по имени", () => {
   const up = (p) => ru("evInfoHTML")(item({ kind: "upload", title: "Необычно большая отправка", details: { app: "networkQuality", bytes: 2e8, proc: p } }));
-  assert.match(up(proc({ path: "/usr/bin/networkQuality", sign: { kind: "apple" } })), /утечки здесь нет/);
+  assert.match(up(proc({ path: "/usr/bin/networkQuality", sign: { kind: "apple" } })), /По подписи это тест скорости/);
+  assert.match(up(proc({ pids: [], path: "/usr/bin/networkQuality", sign: { kind: "apple" } })), /агент не смог[^]*могли подменить/);
   assert.doesNotMatch(up(proc({ path: "/tmp/networkQuality" })), /тест скорости, встроенный/);
 });
 
@@ -74,6 +75,7 @@ test("всё переведено на английский", () => {
   for (const t of titles) left.push(...untranslated(en("evInfoHTML")(item({ title: t, text: "" }))));
   left.push(...untranslated(en("evInfoHTML")(item({ kind: "upload", title: "x", text: "", details: { app: "networkQuality", bytes: 1, usual: 5 } }, { links: full().links }))));
   left.push(...untranslated(en("evInfoHTML")(item({ kind: "upload", title: "x", text: "", details: { app: "a", proc: proc({ path: "/usr/bin/networkQuality", sign: { kind: "apple" } }) } }))));
+  left.push(...untranslated(en("evInfoHTML")(item({ kind: "upload", title: "x", text: "", details: { app: "networkQuality", copy: "same", proc: proc({ pids: [] }) } }))));
   left.push(...untranslated(en("evOpen")({ title: "x" })));
   // Строки, которые появляются по нажатию.
   const src = fs.readFileSync(path.join(__dirname, "../web/eventinfo.js"), "utf8");

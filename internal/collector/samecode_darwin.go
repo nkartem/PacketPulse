@@ -11,7 +11,7 @@ import (
 
 // Отпечаток кода (CDHash) работающего процесса хранит ядро macOS. Имя и путь
 // программа может выбрать любые, файл на диске может подменить, а отпечаток
-// нет: ядро сверяет с ним каждую страницу кода.
+// самой программы нет: ядро сверяет с ним каждую страницу её кода.
 
 const (
 	sysCSOps    = 169 // csops(pid, op, buf, size) из bsd/sys/codesign.h
@@ -39,7 +39,8 @@ func cdHash(pid int) (hash [cdHashBytes]byte, ok bool) {
 var ownHash = sync.OnceValues(func() ([cdHashBytes]byte, bool) { return cdHash(os.Getpid()) })
 
 // sameCode: процесс pid выполняет ту же программу, что и агент. На Mac с Intel
-// у программы нет подписи, и ответ всегда «нет».
+// у программы нет подписи, и ответ всегда «нет». «Да» не значит «безопасно»: в
+// копию могли подгрузить чужую библиотеку, и отпечаток этого не покажет.
 func sameCode(pid int) bool {
 	own, ok := ownHash()
 	if !ok || pid <= 0 {

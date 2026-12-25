@@ -9,8 +9,7 @@ import (
 
 // Event это событие: запись в журнале событий и уведомление. Kind: device,
 // blocked, network, port, portclosed, vuln, upload, suspicious, autostart,
-// offline, online, camera, mic, stream, record, digest, own (запущена ещё одна
-// копия PacketPulse).
+// offline, online, camera, mic, stream, record, digest.
 type Event struct {
 	ID    int64     `json:"id"`
 	Time  time.Time `json:"time"`

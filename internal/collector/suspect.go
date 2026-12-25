@@ -87,25 +87,19 @@ func (w *suspectWatch) observe(now time.Time, conns []Connection) []store.Event 
 		if !w.ready {
 			continue // открыто до запуска агента: когда именно, неизвестно
 		}
-		// Вторая копия PacketPulse проверяет порты домашних устройств, как и сам
-		// агент. Молчать о ней нельзя (в её процесс могли вмешаться), поэтому
-		// остаётся запись в журнале. Счёт у неё свой: чужая программа с тем же
-		// именем за ней не спрячется.
-		who, own := app, scope == "lan" && sameAgent(c.PID)
-		if own {
-			who = ownMark + app
+		// О второй копии PacketPulse предупреждаем как обо всех: код у неё тот же,
+		// но в её процесс могли подгрузить чужой (DYLD_INSERT_LIBRARIES). Счёт у
+		// неё свой: чужая программа с тем же именем за ней не спрячется.
+		who := app
+		if sameAgent(c.PID) {
+			who, base.Copy = ownMark+app, copySame
 		}
 		if n := note(w.ports, who+"|"+addr, c.RemotePort, now); n >= portsPerMin {
 			ports := w.ports[who+"|"+addr]
 			d := with(base, func(d *store.EventDetails) {
 				d.Addr, d.Ports, d.From, d.Count = addr, byNumber(ports), earliest(ports), n
 			})
-			text := fmt.Sprintf("%s → %s · разных портов за минуту: %d", app, addr, n)
-			if own {
-				w.own(&res, now, "ports|"+who+"|"+addr, "Проверка портов другой копией PacketPulse", text, d)
-			} else {
-				alert("ports|"+who+"|"+addr, "Похоже на перебор портов", text, d)
-			}
+			alert("ports|"+who+"|"+addr, "Похоже на перебор портов", fmt.Sprintf("%s → %s · разных портов за минуту: %d", app, addr, n), d)
 		}
 		if scope == "internet" && CommonPorts[port] {
 			continue // браузер открывает десятки сайтов за минуту
@@ -115,12 +109,7 @@ func (w *suspectWatch) observe(now time.Time, conns []Connection) []store.Event 
 			d := with(base, func(d *store.EventDetails) {
 				d.Port, d.Hosts, d.From, d.Count = c.RemotePort, slices.Sorted(maps.Keys(hosts)), earliest(hosts), n
 			})
-			key, text := "hosts|"+who+"|"+scope+"|"+c.RemotePort, fmt.Sprintf("%s · порт %s · разных адресов за минуту: %d", app, c.RemotePort, n)
-			if own {
-				w.own(&res, now, key, "Проверка сети другой копией PacketPulse", text, d)
-			} else {
-				alert(key, "Похоже на перебор адресов", text, d)
-			}
+			alert("hosts|"+who+"|"+scope+"|"+c.RemotePort, "Похоже на перебор адресов", fmt.Sprintf("%s · порт %s · разных адресов за минуту: %d", app, c.RemotePort, n), d)
 		}
 	}
 	w.ready = true
@@ -140,20 +129,7 @@ func (w *suspectWatch) observe(now time.Time, conns []Connection) []store.Event 
 	return res
 }
 
-const (
-	ownKind = "own"
-	ownMark = "\x00" // впереди имени программы: таких имён не бывает
-)
-
-// own записывает в журнал событий то, что делает другая копия PacketPulse.
-func (w *suspectWatch) own(res *[]store.Event, now time.Time, key, title, text string, d store.EventDetails) {
-	if now.Before(w.muted[key]) {
-		return
-	}
-	w.muted[key] = now.Add(suspectQuiet)
-	d.Copy = copySame
-	*res = append(*res, store.Event{Time: now, Kind: ownKind, Title: title, Text: text, Read: true, Details: &d})
-}
+const ownMark = "\x00" // впереди имени программы: таких имён не бывает
 
 func with(d store.EventDetails, f func(*store.EventDetails)) store.EventDetails {
 	f(&d)

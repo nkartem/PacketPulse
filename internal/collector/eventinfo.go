@@ -4,7 +4,10 @@ import (
 	"context"
 	"debug/buildinfo"
 	"encoding/json"
+	"errors"
+	"os"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/nkartem/PacketPulse/internal/store"
@@ -24,11 +27,11 @@ const (
 // sameAgent: этот процесс — тот же PacketPulse, что и агент. Подменяется в тестах.
 var sameAgent = sameCode
 
-func (m *Monitor) describe(id int64, d store.EventDetails) {
+func (m *Monitor) describe(id int64, at time.Time, d store.EventDetails) {
 	ctx, cancel := context.WithTimeout(m.ctx, describeMax)
 	defer cancel()
 	if len(d.PIDs) > 0 {
-		card, ok := m.c.eventProc(ctx, d.PIDs[0], d.Path)
+		card, ok := m.c.eventProc(ctx, d.PIDs[0], d.Path, at)
 		if ok {
 			if d.Copy == "" && claimsAgent(card.Path) {
 				d.Copy = copyOther
@@ -48,10 +51,12 @@ func (m *Monitor) describe(id int64, d store.EventDetails) {
 	logErr("подробности события", m.st.SetEventDetails(id, d))
 }
 
-// eventProc описывает программу. Если она уже закрылась, смотрит на её файл.
-func (c *Collector) eventProc(ctx context.Context, pid int, path string) (ProcCard, bool) {
+// eventProc описывает программу. Если она уже закрылась, смотрит на её файл:
+// такая карточка без PID, и страница предупреждает, что файл могли подменить.
+// Процесс, запущенный после события, занял освободившийся номер: он не виноват.
+func (c *Collector) eventProc(ctx context.Context, pid int, path string, at time.Time) (ProcCard, bool) {
 	cards, err := c.Processes(ctx, []int{pid})
-	if err == nil && len(cards) == 1 {
+	if err == nil && len(cards) == 1 && (cards[0].Started == nil || !cards[0].Started.After(at)) {
 		return cards[0], true
 	}
 	return fileCard(ctx, path)
@@ -63,6 +68,30 @@ func claimsAgent(path string) bool {
 	if path == "" {
 		return false
 	}
-	info, err := buildinfo.ReadFile(path)
+	f, err := openRegular(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	info, err := buildinfo.Read(f)
 	return err == nil && strings.EqualFold(info.Path, agentPackage)
+}
+
+// openRegular открывает обычный файл не больше maxHashFile. Путь выбирает чужая
+// программа: на канале (FIFO) простое открытие зависло бы навсегда, а проверка
+// до открытия не спасает от подмены.
+func openRegular(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	st, err := f.Stat()
+	if err == nil && (!st.Mode().IsRegular() || st.Size() > maxHashFile) {
+		err = errors.New("не файл или слишком большой")
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
 }
