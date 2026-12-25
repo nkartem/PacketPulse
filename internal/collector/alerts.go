@@ -137,9 +137,8 @@ func (u *uploadWatch) check(now time.Time, typical func(app string) float64) []s
 		top := slices.SortedFunc(maps.Keys(pids), func(a, b int) int { return cmp.Or(cmp.Compare(pids[b], pids[a]), cmp.Compare(a, b)) })
 		d := &store.EventDetails{App: who.app, PIDs: top[:min(len(top), maxProcCards)], Path: paths[top[0]], Bytes: sum, Usual: uint64(usual), From: &from}
 		e := store.Event{Time: now, Kind: "upload", Title: "Необычно большая отправка", Text: text, Details: d}
-		if who.own { // тест скорости в другой копии: только запись в журнал
+		if who.own { // подсказка, а не повод молчать: см. suspectWatch
 			d.Copy = copySame
-			e.Kind, e.Title, e.Read = ownKind, "Другая копия PacketPulse отправила много данных", true
 		}
 		res = append(res, e)
 	}

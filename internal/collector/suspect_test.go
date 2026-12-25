@@ -85,7 +85,7 @@ func TestScans(t *testing.T) {
 	}
 }
 
-// Другая копия PacketPulse узнаётся по коду, а не по имени.
+// О копии PacketPulse тоже предупреждаем, но с пометкой: в неё могли вмешаться.
 func TestScanByAgentCopy(t *testing.T) {
 	const copyPID = 4242
 	defer func(f func(int) bool) { sameAgent = f }(sameAgent)
@@ -101,7 +101,7 @@ func TestScanByAgentCopy(t *testing.T) {
 	w := newSuspectWatch()
 	w.observe(t0, nil)
 	own := w.observe(t0.Add(time.Second), scan(copyPID, "192.168.0.9", 1000))
-	if len(own) != 1 || own[0].Kind != ownKind || !own[0].Read || loud(own[0], "", NotifyAll) || own[0].Details.Copy != copySame {
+	if len(own) != 1 || own[0].Kind != suspectKind || own[0].Read || !loud(own[0], "", NotifyAll) || own[0].Details.Copy != copySame {
 		t.Fatalf("копия агента: %+v", own)
 	}
 	// Чужая программа с тем же именем и тем же адресом сразу после копии.
@@ -114,7 +114,6 @@ func TestScanByAgentCopy(t *testing.T) {
 		len(d.Ports) != portsPerMin || d.Ports[0] != "2000" || d.Ports[19] != "2019" {
 		t.Errorf("подробности: %+v", d)
 	}
-	// Агент проверяет только домашнюю сеть: перебор в интернете это тревога.
 	if ev := w.observe(t0.Add(3*time.Second), scan(copyPID, "203.0.113.5", 3000)); len(ev) != 1 || ev[0].Kind != suspectKind {
 		t.Errorf("интернет: %+v", ev)
 	}

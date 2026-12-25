@@ -152,7 +152,7 @@ func (m *Monitor) emit(e *store.Event) {
 	logErr("событие", err)
 	if err == nil && e.Details != nil && m.ctx != nil && (len(e.Details.PIDs) > 0 || e.MAC == "" && e.Details.Addr != "") {
 		d := *e.Details
-		m.bg.Go(func() { m.describe(id, d) })
+		m.bg.Go(func() { m.describe(id, e.Time, d) })
 	}
 	mode, err := NotifyMode(m.st)
 	logErr("правила уведомлений", err)

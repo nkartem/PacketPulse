@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -242,11 +241,7 @@ func signNotes(s Signature) []Note {
 
 // fileHash считает SHA-256 обычного файла. Пусто: не вышло или файл слишком большой.
 func fileHash(path string) string {
-	st, err := os.Stat(path)
-	if err != nil || !st.Mode().IsRegular() || st.Size() > maxHashFile {
-		return ""
-	}
-	f, err := os.Open(path)
+	f, err := openRegular(path)
 	if err != nil {
 		return ""
 	}

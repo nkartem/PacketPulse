@@ -67,14 +67,14 @@ func TestUploadWindowIsTenMinutes(t *testing.T) {
 	}
 }
 
-// Копия PacketPulse с тестом скорости не тревога, но чужая программа под тем же
-// именем за ней не прячется.
+// Копия PacketPulse считается отдельно: чужая программа под тем же именем за
+// ней не прячется.
 func TestUploadOfAgentCopy(t *testing.T) {
 	never := func(string) float64 { return 0 }
 	u := newUploadWatch()
 	u.add([]upload{{minute: t0, app: "pp", pid: 1, own: true, bytes: 200 << 20}, {minute: t0, app: "pp", pid: 2, bytes: 50 << 20}})
 	got := u.check(t0.Add(time.Minute), never)
-	if len(got) != 1 || got[0].Kind != ownKind || !got[0].Read || got[0].Details.Copy != copySame {
+	if len(got) != 1 || got[0].Kind != "upload" || got[0].Read || got[0].Details.Copy != copySame {
 		t.Fatalf("%+v", got)
 	}
 	u.add([]upload{{minute: t0, app: "pp", pid: 2, bytes: 30 << 20}, {minute: t0, app: "pp", pid: 3, path: "/x/pp", bytes: 90 << 20}})

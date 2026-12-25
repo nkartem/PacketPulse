@@ -58,7 +58,7 @@ func eventInfo(st *store.Store, lan collector.LANInfo, host func(ip string) stri
 	d := e.Details
 	res.Device = eventDeviceOf(lan, cmp.Or(e.MAC, d.MAC), d.Addr)
 
-	if d.App != "" && (e.Kind == "suspicious" || e.Kind == "upload" || e.Kind == "own" || e.Kind == "stream") {
+	if d.App != "" && (e.Kind == "suspicious" || e.Kind == "upload" || e.Kind == "stream") {
 		from, to := eventSpan(e)
 		res.Journal = time.Since(from) < journalKept
 		addr := d.Addr
@@ -98,7 +98,7 @@ const journalKept = 7 * 24 * time.Hour
 // после уведомления, поэтому смотрим и чуть позже.
 func eventSpan(e store.Event) (from, to time.Time) {
 	from = e.Time.Add(-time.Minute)
-	if e.Kind == "upload" || strings.HasPrefix(e.Title, "Другая копия") {
+	if e.Kind == "upload" {
 		from = e.Time.Add(-10 * time.Minute)
 	}
 	if f := e.Details.From; f != nil && f.Before(from) {
