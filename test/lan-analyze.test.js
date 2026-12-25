@@ -55,6 +55,16 @@ test("перебор портов этого Mac подозрителен, а н
   assert.equal(result(range(10).map((i) => pkt(i * 60, "in", "TCP", `${DEV}:50000`, `${MAC}:${20 + i}`))).level, "ok");
 });
 
+test("устройство не спрячет перебор выбором своего порта", () => {
+  for (const src of [1, 53, 443]) {
+    const a = result(range(10).map((i) => pkt(i / 2, "in", "TCP", `${DEV}:${src}`, `${MAC}:${1000 + i}`)));
+    assert.equal(a.level, "bad", `порт отправителя ${src}`);
+    assert.deepEqual(Array.from(a.list, (p) => p.port).sort((x, y) => x - y), range(10).map((i) => 1000 + i));
+  }
+  // Пакеты с разных портов устройства не значат, что проверку начал Mac.
+  assert.deepEqual(titles(result(range(10).map((i) => pkt(i / 2, "in", "TCP", `${DEV}:${20 + i}`, `${MAC}:61000`)))), []);
+});
+
 test("поиск адресов по ARP: для роутера обычен, для устройства нет", () => {
   assert.equal(result(arpSweep).level, "warn");
   assert.equal(result(arpSweep, { isRouter: true }).level, "ok");

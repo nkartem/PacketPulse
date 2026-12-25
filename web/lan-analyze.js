@@ -25,7 +25,7 @@ function laPacket(p) {
   const devPort = p.dir === "out" ? to : from, macPort = p.dir === "out" ? from : to;
   const side = !port || p.dir === "bcast" || devPort === macPort ? "" : port === devPort ? "dev" : "mac";
   const unnamed = p.kind.startsWith(p.proto + " :");
-  return { ...p, at: Date.parse(p.time), port, side, name: unnamed ? LA_PORTS[port] || "Другой " + p.proto : p.kind, label: "" };
+  return { ...p, at: Date.parse(p.time), port, side, devPort, macPort, name: unnamed ? LA_PORTS[port] || "Другой " + p.proto : p.kind, label: "" };
 }
 
 // laBurst: самый большой набор разных значений key за ms миллисекунд.
@@ -64,10 +64,12 @@ function laAnalyze(packets, d, flows = []) {
   const mark = (ps, label) => ps.forEach((p) => { if (p.label !== "suspicious") p.label = label; });
 
   // Устройство стучится на порты Mac. Порты выше LA_EPHEMERAL не в счёт: туда приходят ответы.
-  const knocks = list.filter((p) => p.dir === "in" && p.side === "mac" && p.port < LA_EPHEMERAL);
-  const knocked = laBurst(knocks, "port", LA_BURST);
+  // На порт отправителя не смотрим: его выбирает само устройство и могло бы так спрятаться.
+  const knocks = list.filter((p) => p.dir === "in" && p.macPort && p.macPort < LA_EPHEMERAL);
+  const knocked = laBurst(knocks, "macPort", LA_BURST);
   if (knocked.size >= LA_MANY_PORTS) {
     mark(knocks, "suspicious");
+    for (const p of knocks) p.port = p.macPort; // на графе нужны порты, в которые стучались
     add("bad", "Устройство перебирает порты этого Mac", `Разных портов за несколько секунд: ${knocked.size}. Так ищут, к чему можно подключиться. Если вы не запускали на нём проверку сети, проверьте устройство.`);
   }
 
@@ -104,7 +106,8 @@ function laAnalyze(packets, d, flows = []) {
   const badFlows = flows.filter((f) => f.label === "suspicious").length;
   if (badFlows) add("bad", `Подозрительные адресаты устройства: ${badFlows}`, "Причины указаны в таблице адресатов ниже.");
 
-  const probed = laBurst(list.filter((p) => p.side === "dev"), "port", LA_BURST);
+  // Только пакеты самого Mac: ответами устройство могло бы изобразить такую проверку.
+  const probed = laBurst(list.filter((p) => p.dir === "out" && p.macPort >= LA_EPHEMERAL), "devPort", LA_BURST);
   if (probed.size >= LA_MANY_PORTS) {
     add("info", "Этот Mac проверял порты устройства", `Разных портов за несколько секунд: ${probed.size}. PacketPulse делает это сам, когда узнаёт тип устройства или проверяет порты. Эти пакеты начал Mac, а не устройство. Названия на графе говорят, для чего обычно нужен порт, а не что такой сервис есть на устройстве.`);
   }
