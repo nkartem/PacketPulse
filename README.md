@@ -24,12 +24,12 @@ The bell in the header shows notifications: a new device on the network, suspici
 
 While text is selected on the page, that block is not refreshed, so you can copy it calmly. Clear the selection and the data catches up at once.
 
-Data refreshes every 2 seconds (Wi-Fi every 5–8 seconds). The interface language (Russian or English) is switched with the **EN / RU** button in the top right corner.
+Data refreshes every 2 seconds (Wi-Fi every 5–8 seconds). The interface language (Russian or English) is chosen in the **Settings** window (the gear in the top right corner).
 
 Handy things:
 
 - **⌘K** (or `/`) opens quick search across apps, devices, network cards and tabs; the digits **1–9** switch tabs, **Esc** closes windows.
-- The button with a circle, sun or moon changes the theme: same as system, light, dark.
+- The theme is chosen in the same **Settings** window: same as system, light, dark.
 - The "Computer" tab shows only the cards that carry traffic. The "show unused" checkbox reveals the rest.
 - The page adapts to a narrow window and to a phone.
 
@@ -540,6 +540,7 @@ web/                    pages (main and app window), embedded into the binary
   domain.js             checking your own domain
   graph.js              relationship graph (a window on the Analysis tab)
   db.js                 gear menu and the Database management window
+  settings.js           Settings window: language and theme
   theme.js              light and dark theme
   lan.js                live device list, packet feed, device window
   check.js              device ports, vulnerabilities and audit

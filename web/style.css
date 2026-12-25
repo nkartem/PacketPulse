@@ -436,7 +436,6 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .dev-rename { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .dev-rename input { width: 240px; }
 .btn2:disabled { opacity: .5; cursor: default; }
-.lang { font-weight: 600; }
 .second { margin-top: 28px; }
 .event-ico { color: var(--muted); }
 .event-ico.e-offline, .event-ico.e-suspicious { color: var(--bad); }
@@ -597,6 +596,10 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .gear-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; min-width: 200px; padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px var(--shadow); }
 .gear-menu button { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; cursor: pointer; }
 .gear-menu button:hover, .gear-menu button:focus-visible { background: var(--panel-2); outline: none; }
+.set-row { display: flex; flex-wrap: wrap; gap: 8px 18px; border: 0; margin: 0; padding: 0; }
+.set-row + .set-row { margin-top: 16px; }
+.set-row legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.set-row .toggle { color: var(--text); }
 /* проверка пароля */
 /* граф связей */
 #grSearch { width: 100%; }
