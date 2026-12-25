@@ -6,7 +6,7 @@
 
 A web app that shows in the browser what is happening on your network. The tabs:
 
-- **Map**: the MacBook, the router, the ISP and the internet, with the other devices on the local network under the router. One line at the top says whether the internet is working well. The dashes on the links run faster when there is more traffic, and a yellow link shows where the problem is. Below are a 2-minute speed chart and the apps that use the network the most right now. Clicking the MacBook opens the "Computer" tab, clicking the Wi-Fi name opens the "Wi-Fi" tab. Clicking the router shows its MAC, manufacturer, ping, DHCP and DNS, open ports and a link to its web interface. Clicking the ISP shows the public IP, who owns it (registry, ASN, contacts) and the route to the internet (traceroute). Clicking a device shows its IP, MAC, manufacturer, name, when it was first and last seen, how many packets it sent to this Mac, and the packets themselves.
+- **Map**: the MacBook, the router, the ISP and the internet, with the other devices on the local network under the router. One line at the top says whether the internet is working well. The dashes on the links run faster when there is more traffic, and a yellow link shows where the problem is. Below are a 2-minute speed chart and the apps that use the network the most right now. Clicking the MacBook opens the "Computer" tab, clicking the Wi-Fi name opens the "Wi-Fi" tab. Clicking the router shows its MAC, manufacturer, ping, DHCP and DNS, open ports and a link to its web interface. Clicking the ISP shows the public IP, who owns it (registry, ASN, contacts) and the route to the internet (traceroute). The "Full map" button above the map shows every node on the way to the internet, see [Full map](#full-map). Clicking a device shows its IP, MAC, manufacturer, name, when it was first and last seen, how many packets it sent to this Mac, and the packets themselves.
 - **Firewall**: how macOS protection works, the application firewall settings (on or off, block all incoming, signed apps, stealth mode, MDM management), per-app rules, the pf packet filter, and which apps are waiting for incoming connections and who can reach them.
 - **Wi-Fi**: everything macOS reports about the adapter and the network: standard, band, channel and width, security, signal and noise, SNR, link speed, MCS, IP settings and DHCP, hardware and private MAC, chip and firmware, supported channels and nearby networks.
 - **Computer**:
@@ -33,6 +33,17 @@ Handy things:
 - The theme is chosen in the same **Settings** window: same as system, light, dark.
 - The "Computer" tab shows only the cards that carry traffic. The "show unused" checkbox reveals the rest.
 - The page adapts to a narrow window and to a phone.
+
+### Full map
+
+The switch above the map: "Standard map" or "Full map". The browser remembers the choice.
+
+The full map shows every node on the way to the internet: the Mac, the router, the ISP's equipment, the next networks and the server 1.1.1.1. Nodes are grouped by network, each with its step number, address, name and latency, and the ISP also has the public IP. It sends nothing new to the network: this is the same route as in the ISP window, and the agent refreshes it at most once every 2 minutes.
+
+- A private address (10.x, 172.16–31.x, 192.168.x) **right behind the router** usually means a second router or the ISP's modem, that is, double NAT.
+- A private address **after a public address of the ISP** is the ISP's internal network. It does not mean double NAT, and the router window no longer warns about it.
+- A "hidden node" does not answer the check. This is normal.
+- Only the first 8 steps are visible. If a VPN is on, the path inside it is shown.
 
 ### Live device list
 
@@ -593,6 +604,7 @@ internal/server/        HTTP: API, proxy, serving the page, host and token check
   rules.go              event log, device marks, notification rules, speed test
 web/                    pages (main and app window), embedded into the binary
   scheme.js             network map, speed chart, most active apps
+  route.js              full map: route nodes to the internet by network
   search.js             quick search and keys
   password.js           checking your own password
   domain.js             checking your own domain

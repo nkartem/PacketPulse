@@ -35,7 +35,7 @@ function setTab(tab) {
   if (tab === "events") { renderEventLog(); pollEventLog(); }
   if (tab === "journal") { renderJournal(); pollJournal(); }
   if (tab === "analysis") { renderAnalysis(); pollAnalysis(); }
-  if (tab === "quality") { renderQuality(); pollQuality(); renderSpeed(); pollSpeed(); }
+  if (tab === "quality") { renderQuality(); pollQuality(); renderSpeedTest(); pollSpeed(); }
   if (tab === "packets") openWire(); else leaveWire();
 }
 
@@ -121,7 +121,10 @@ function wifiSVG(quality, off) {
 function ispName(isp) {
   if (!isp || !isp.ip) return "";
   const owner = (isp.ip.contacts || []).find((c) => (c.roles || []).includes("registrant"));
-  let n = isp.ip.asName || owner?.org || owner?.name || isp.ip.netName || "";
+  return asShort(isp.ip.asName || owner?.org || owner?.name || isp.ip.netName);
+}
+function asShort(name) {
+  let n = name || "";
   if (n.includes(" - ")) n = n.split(" - ").slice(1).join(" - ");
   return n.replace(/, [A-Z]{2}$/, "");
 }
@@ -133,11 +136,11 @@ async function routerModal() {
   state.router = r;
   const body = modalBody();
   if (!body) return;
-  const isp = state.isp;
+  const second = secondRouter(state.isp, state.snap?.network);
   body.innerHTML = `
     ${r.error ? `<div class="banner inline err">${esc(r.error)}</div>` : ""}
-    ${isp && isp.doubleNat ? `<div class="banner inline">За этим роутером есть ещё один: по маршруту видно второй частный адрес
-      <b>${esc((isp.hops || []).filter((h) => h.scope === "lan").map((h) => h.ip).slice(1).join(", "))}</b>.
+    ${second.length ? `<div class="banner inline">За этим роутером есть ещё один: по маршруту видно второй частный адрес
+      <b>${esc(second.join(", "))}</b>.
       Обычно это модем или роутер провайдера, а ваш роутер подключён к нему (двойной NAT).</div>` : ""}
     <div class="owner"><div class="label">Шлюз в интернет</div><div class="owner-name">${esc(r.vendor || "Роутер")} · ${esc(r.ip || "")}</div>
       ${r.webUrl ? `<a class="btn" href="${esc(r.webUrl)}" target="_blank" rel="noopener">Открыть веб-интерфейс роутера</a>` : ""}
@@ -180,6 +183,7 @@ async function ispModal() {
   const body = modalBody();
   if (!body) return;
   const hops = isp.hops || [];
+  const roles = hopRoles(hops, state.snap?.network?.gateway, state.snap?.network?.defaultInterface);
   body.innerHTML = `
     ${isp.error ? `<div class="banner inline err">${esc(isp.error)}</div>` : ""}
     <div class="owner"><div class="label">Ваш провайдер</div><div class="owner-name">${esc(ispName(isp) || "—")}</div>
@@ -188,11 +192,11 @@ async function ispModal() {
     <h3>Маршрут до интернета <span class="muted small">(traceroute до 1.1.1.1, первые 8 шагов)</span></h3>
     <div class="table-wrap flat"><table>
       <thead><tr><th class="num">Шаг</th><th>Адрес</th><th>Имя</th><th>Чей</th><th class="num">Задержка</th></tr></thead>
-      <tbody>${hops.map((h) => `<tr>
+      <tbody>${hops.map((h, i) => `<tr>
         <td class="num">${h.n}</td>
         <td class="mono">${h.ip ? esc(h.ip) : `<span class="muted" title="Этот маршрутизатор не отвечает на трассировку">* скрыт</span>`}</td>
         <td class="small">${esc(h.host || "")}</td>
-        <td>${h.scope === "lan" ? (h.n === 1 ? "ваш роутер" : "локальная сеть (модем провайдера?)") : h.asName ? esc(h.asName.split(" - ").pop()) + ` <span class="muted">AS${esc(h.asn)}</span>` : ""}</td>
+        <td>${h.ip && !h.asName ? HOP_ROLE[roles[i]] || "" : h.asName ? esc(h.asName.split(" - ").pop()) + ` <span class="muted">AS${esc(h.asn)}</span>` : ""}</td>
         <td class="num">${h.rttMs ? h.rttMs.toFixed(1) + " мс" : ""}</td></tr>`).join("")}</tbody>
     </table></div>
     <h3>Кому принадлежит внешний IP</h3>
@@ -688,7 +692,7 @@ function schemeAction(target) {
   const d = target.closest("[data-dev]");
   if (d && state.lan) deviceModal(devByIP(d.dataset.dev));
 }
-for (const id of ["now", "scheme", "lan", "feed"]) $(id).addEventListener("click", (e) => !e.target.closest("[data-act]") && schemeAction(e.target));
+for (const id of ["now", "netPath", "route", "lan", "feed"]) $(id).addEventListener("click", (e) => !e.target.closest("[data-act]") && schemeAction(e.target));
 
 document.querySelectorAll("#procs th").forEach((th) => th.addEventListener("click", () => {
   const key = th.dataset.sort;
@@ -724,10 +728,10 @@ window.addEventListener("themechange", render);
 window.addEventListener("textfree", () => {
   render();
   if (state.tab === "scheme") { renderLAN(); refreshDeviceModal(); }
-  ({ firewall: renderFirewall, history: renderHistory, events: renderEventLog, journal: renderJournal, analysis: renderAnalysis, quality: () => { renderQuality(); renderSpeed(); } })[state.tab]?.();
+  ({ firewall: renderFirewall, history: renderHistory, events: renderEventLog, journal: renderJournal, analysis: renderAnalysis, quality: () => { renderQuality(); renderSpeedTest(); } })[state.tab]?.();
 });
 $("filter").addEventListener("input", render);
-window.addEventListener("resize", () => { render(); if (state.tab === "history") renderHistory(); if (state.tab === "quality") { renderQuality(); renderSpeed(); } });
+window.addEventListener("resize", () => { render(); if (state.tab === "history") renderHistory(); if (state.tab === "quality") { renderQuality(); renderSpeedTest(); } });
 
 // lan.js подключается после app.js: стартуем, когда загружены все скрипты.
 document.addEventListener("DOMContentLoaded", () => {

@@ -20,7 +20,7 @@ async function pollSpeed() {
   } catch (e) {
     spd.error = agentError(e);
   }
-  if (!document.querySelector("#speedTest .chart-tip:not([hidden])")) renderSpeed();
+  if (!document.querySelector("#speedTest .chart-tip:not([hidden])")) renderSpeedTest();
   clearTimeout(speedTimer);
   speedTimer = setTimeout(pollSpeed, spd.data?.status.running ? 700 : 30000);
 }
@@ -44,7 +44,7 @@ function speedChart(tests, w) {
     <text x="${L}" y="${h - 8}">${esc(speedDate(from))}</text><text x="${w - R}" y="${h - 8}" text-anchor="end">${esc(speedDate(at.at(-1)))}</text>${hits}</svg>`;
 }
 
-function renderSpeed() {
+function renderSpeedTest() {
   const root = $("speedTest"), d = spd.data;
   if (spd.error) { setHTML(root, `<h2>Скорость интернета</h2><div class="banner inline err">${esc(spd.error)}</div>`); return; }
   if (!d) { setHTML(root, ""); return; }
@@ -83,7 +83,7 @@ $("speedTest").addEventListener("click", async (e) => {
   } catch (err) {
     spd.error = agentError(err);
   }
-  renderSpeed();
+  renderSpeedTest();
   clearTimeout(speedTimer);
   speedTimer = setTimeout(pollSpeed, 700);
 });
