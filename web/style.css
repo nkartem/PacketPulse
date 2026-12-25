@@ -198,6 +198,16 @@ kbd { font: inherit; font-size: 12px; color: var(--muted); border: 1px solid var
 .wifi-hero { display: flex; gap: 20px; align-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin-bottom: 14px; }
 .wifi-hero-icon .ico { width: 96px; height: 64px; }
 .wifi-hero-title { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+.wc { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.wc li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; }
+.wc-mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--panel-2); color: var(--muted); }
+.wc-ok .wc-mark { color: var(--rx); }
+.wc-warn .wc-mark { background: var(--warn-bg); color: var(--warn-ink); }
+.wc-bad .wc-mark { background: var(--bad-bg); color: var(--bad-ink); }
+.wc-now { color: var(--bad); }
+.wc-point { overflow-wrap: anywhere; }
+.wc .btn2 { margin-top: 8px; }
+.grid2 + .grid2 { margin-top: 12px; }
 .wifi-hero .rates { display: flex; gap: 16px; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; }
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }

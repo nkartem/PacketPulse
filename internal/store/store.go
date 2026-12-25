@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS devices (
 CREATE TABLE IF NOT EXISTS events (
 	id INTEGER PRIMARY KEY, time INTEGER NOT NULL, kind TEXT NOT NULL,
 	title TEXT NOT NULL, text TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS wifiap (
+	ssid TEXT NOT NULL, bssid TEXT NOT NULL, security TEXT NOT NULL, first INTEGER NOT NULL, trusted INTEGER NOT NULL,
+	PRIMARY KEY (ssid, bssid)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS names (mac TEXT PRIMARY KEY, name TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS quality (
 	minute INTEGER NOT NULL, target TEXT NOT NULL,
@@ -451,6 +454,43 @@ func (s *Store) Devices(net string) (map[string]bool, time.Time, error) {
 
 func (s *Store) AddDevice(net, mac, name string, at time.Time) error {
 	_, err := s.db.Exec(`INSERT INTO devices VALUES (?,?,?,?) ON CONFLICT DO NOTHING`, net, mac, name, at.Unix())
+	return err
+}
+
+// WiFiPoint это точка доступа сети, к которой подключался Mac.
+type WiFiPoint struct {
+	SSID, BSSID, Security string
+	First                 time.Time
+	Trusted               bool // своя, а не похожая на двойника
+}
+
+func (s *Store) WiFiPoints() ([]WiFiPoint, error) {
+	rows, err := s.db.Query(`SELECT ssid, bssid, security, first, trusted FROM wifiap`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var res []WiFiPoint
+	for rows.Next() {
+		var p WiFiPoint
+		var first int64
+		if err := rows.Scan(&p.SSID, &p.BSSID, &p.Security, &first, &p.Trusted); err != nil {
+			return nil, err
+		}
+		p.First = time.Unix(first, 0)
+		res = append(res, p)
+	}
+	return res, rows.Err()
+}
+
+func (s *Store) DeleteWiFiPoint(ssid, bssid string) error {
+	_, err := s.db.Exec(`DELETE FROM wifiap WHERE ssid = ? AND bssid = ?`, ssid, bssid)
+	return err
+}
+
+func (s *Store) SaveWiFiPoint(p WiFiPoint) error {
+	_, err := s.db.Exec(`INSERT INTO wifiap VALUES (?,?,?,?,?) ON CONFLICT DO UPDATE SET security = excluded.security, trusted = excluded.trusted`,
+		p.SSID, p.BSSID, p.Security, p.First.Unix(), p.Trusted)
 	return err
 }
 

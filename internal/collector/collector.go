@@ -31,6 +31,7 @@ type Collector struct {
 	models  map[string]string // MAC -> модель, которую вписал пользователь
 
 	checks checkState // порты и уязвимости устройств
+	guard  wifiGuard  // точки своей сети Wi-Fi и двойники
 
 	media mediaState // камера, микрофон и аудио/видеопотоки
 }

@@ -319,6 +319,7 @@ function renderWiFi() {
       </div>
     </div>
     ${wifiHelperBanner(w, nearby)}
+    ${wifiCheckPanel(w)}
     <div class="grid2">
       <div class="panel"><h3>Подключение</h3>${kv([
         ["Состояние", w.connected ? "подключено" : w.status || "—"],
@@ -383,6 +384,48 @@ function renderWiFi() {
     </div>
     <div class="muted small" style="margin-top:8px">Обновлено ${new Date(w.updatedAt).toLocaleTimeString(LOCALE)}</div>`);
 }
+
+// Оценка своей сети и точки, похожие на двойника (internal/collector/wificheck.go).
+const WIFI_MARK = { ok: ["✓", "хорошо"], info: ["i", "к сведению"], warn: ["!", "внимание"], bad: ["✕", "опасно"] };
+
+function wifiCheckPanel(w) {
+  const c = w.check;
+  if (!c) return "";
+  const row = (level, title, text, extra = "") => {
+    const [mark, word] = WIFI_MARK[level] || WIFI_MARK.info;
+    return `<li class="wc-${esc(level)}"><span class="wc-mark" title="${word}">${mark}</span><div><b>${esc(title)}</b><div class="small">${esc(text)}</div>${extra}</div></li>`;
+  };
+  const twins = (c.twins || []).map((t) => row(t.level, t.ssid, t.reason, `
+    <div class="muted small wc-point"><span>${esc(t.bssid)}</span> · <span>${esc([t.band, "канал " + t.channel, t.security, t.rssi != null ? t.rssi + " dBm" : ""].filter(Boolean).join(" · "))}</span></div>
+    ${t.connected ? `<div class="small wc-now">Mac сейчас подключён к этой точке.</div>` : ""}
+    ${t.canTrust ? `<button class="btn2" data-wifi-trust="${esc(t.bssid)}" data-ssid="${esc(t.ssid)}">Это моя точка</button>` : ""}`)).join("");
+  const state = c.noNames ? "Чтобы искать двойника, нужны имена сетей: запустите помощник PacketPulse Wi-Fi."
+    : c.learning ? "Сеть новая: 10 минут агент запоминает её точки, потом сообщит о каждой новой."
+    : twins ? "" : "Точек с именем вашей сети, похожих на подделку, не видно.";
+  return `<div class="grid2">
+    <div class="panel"><h3>Безопасность сети</h3><ul class="wc">${(c.items || []).map((i) => row(i.level, i.title, i.text)).join("")}</ul></div>
+    <div class="panel"><h3>Сеть-двойник</h3>
+      ${twins ? `<ul class="wc">${twins}</ul>` : ""}
+      ${state ? `<p class="small">${state}</p>` : ""}
+      ${c.noNames ? "" : `<p class="muted small"><span>Точек вашей сети видно:</span> ${c.points}</p>`}
+      <p class="muted small">Двойник называется так же, как ваша сеть, чтобы устройства подключились к нему. Полную копию, где совпадают имя, адрес, канал и защита, так не отличить.</p>
+    </div>
+  </div>`;
+}
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-wifi-trust]");
+  if (!b) return;
+  b.disabled = true;
+  try {
+    await postJSON("api/wifi/trust", { ssid: b.dataset.ssid, bssid: b.dataset.wifiTrust });
+    state.wifi = null; // показать новый ответ сразу
+    pollWiFi(true);
+  } catch (err) {
+    b.disabled = false;
+    alert(tr("Не удалось сохранить:") + " " + tr(String(err.message)));
+  }
+});
 
 // Подсказка, как показать имена сетей: macOS отдаёт их только программам
 // с доступом к геолокации, поэтому их берёт помощник PacketPulse Wi-Fi.

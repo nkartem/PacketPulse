@@ -56,6 +56,7 @@ func (c *Collector) WiFi() WiFiInfo {
 		done := make(chan struct{})
 		go func() {
 			w := readWiFi(ports, macs)
+			c.guard.observe(time.Now(), &w)
 			c.ex.mu.Lock()
 			c.ex.wifi, c.ex.wifiLoading = w, false
 			c.ex.mu.Unlock()

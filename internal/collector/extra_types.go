@@ -20,6 +20,8 @@ type WiFiNetwork struct {
 	Security string `json:"security"`
 	RSSI     *int   `json:"rssi,omitempty"`
 	Noise    *int   `json:"noise,omitempty"`
+
+	ie []byte // что точка сообщает о себе, только у сети с именем текущей
 }
 
 // WiFiInfo это всё, что удаётся узнать об адаптере Wi-Fi и текущей сети.
@@ -77,6 +79,7 @@ type WiFiInfo struct {
 	LeaseEnd     string   `json:"leaseEnd"`
 
 	Nearby []WiFiNetwork `json:"nearby"`
+	Check  *WiFiCheck    `json:"check,omitempty"` // оценка сети, см. wificheck.go
 }
 
 // Connection это одно сетевое соединение процесса.

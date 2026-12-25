@@ -50,7 +50,21 @@ func (m *Monitor) Run(ctx context.Context) {
 	m.c.SetDeviceModels(models)
 	m.c.initChecks(m.st, m.lanScan, func(e store.Event) { m.emit(&e) })
 	defer m.c.stopChecks()
+	m.c.initWiFi(m.st, func(e store.Event) { m.emit(&e) })
 	var wg sync.WaitGroup
+	if wifiSupported {
+		wg.Go(func() {
+			every(ctx, wifiEvery, func() {
+				// Первый запрос будит помощника, второй забирает свежий список сетей.
+				m.c.WiFi()
+				select {
+				case <-ctx.Done():
+				case <-time.After(20 * time.Second):
+					m.c.WiFi()
+				}
+			})
+		})
+	}
 	wg.Go(func() { m.sample(ctx) })
 	wg.Go(func() {
 		var w netWatch
