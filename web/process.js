@@ -76,6 +76,7 @@ function render() {
     e.bytesIn += c.bytesIn; e.bytesOut += c.bytesOut; e.rx += c.rxBps; e.tx += c.txBps; e.n++;
     if (c.site || c.remoteHost) e.host = c.site || c.remoteHost;
     if (c.service) e.services.add(c.service);
+    if (c.brand) e.brand = c.brand;
     dest.set(c.remoteAddr, e);
   }
   const dests = [...dest.values()].sort((a, b) => (b.rx + b.tx) - (a.rx + a.tx) || (b.bytesIn + b.bytesOut) - (a.bytesIn + a.bytesOut));
@@ -93,7 +94,7 @@ function render() {
 
   setHTML($("dests"), dests.map((e) => `
     <div class="dest">
-      <div class="dest-name">${e.host ? `${ipLink(e.addr, e.host)} <span class="muted">${esc(e.addr)}</span>` : ipLink(e.addr)}</div>
+      <div class="dest-name">${brandTag(e.brand)} ${e.host ? `${ipLink(e.addr, e.host)} <span class="muted">${esc(e.addr)}</span>` : ipLink(e.addr)}</div>
       <div class="dest-meta">${scope(e.scope)} ${[...e.services].map((s) => `<span class="svc">${esc(s)}</span>`).join("")}
         <span class="muted">${e.n} соед.</span></div>
       <div class="dest-bar"><span class="in" style="width:${(e.bytesIn / maxB) * 100}%"></span><span class="out" style="width:${(e.bytesOut / maxB) * 100}%"></span></div>
@@ -104,7 +105,7 @@ function render() {
   // Пока таблица на паузе, номера в ней относятся к прежнему списку.
   if (setHTML($("conns"), conns.map((c, i) => `<tr>
     <td>${esc(c.proto.toUpperCase())}</td>
-    <td>${siteCell(c)}<span class="mono">${ipLink(c.remoteAddr)}${c.remotePort && c.remotePort !== "*" ? ":" + esc(c.remotePort) : ""}</span> ${scope(c.scope)}</td>
+    <td>${brandTag(c.brand)}${siteCell(c)}<span class="mono">${ipLink(c.remoteAddr)}${c.remotePort && c.remotePort !== "*" ? ":" + esc(c.remotePort) : ""}</span> ${scope(c.scope)}</td>
     <td>${esc(c.service || "")}</td>
     <td class="mono">${esc(c.localAddr)}:${esc(c.localPort)}</td>
     <td>${esc(c.interface || "")}</td>

@@ -194,7 +194,7 @@ function laFlowsHTML(flows, d) {
   return `<h3>Куда ходило устройство за неделю</h3>
     <p class="muted small">Собрано, пока вы смотрели трафик устройства. Показано: ${top.length} из ${flows.length}.</p>
     <div class="table-wrap"><table class="lanpk"><thead><tr><th>Адресат</th><th>Порт</th><th class="num">Объём</th><th>Оценка</th></tr></thead>
-      <tbody>${top.map((f) => `<tr><td class="la-host"><span translate="no">${esc(f.host || f.addr)}</span></td><td class="mono">${esc(f.port)}</td><td class="num">${fmtBytes(f.rx + f.tx)}</td>
+      <tbody>${top.map((f) => `<tr><td class="la-host">${brandTag(f.brand, f.brandBy)} <span translate="no">${esc(f.host || f.addr)}</span></td><td class="mono">${esc(f.port)}</td><td class="num">${fmtBytes(f.rx + f.tx)}</td>
         <td class="wrap">${levelTag(AN_LABEL[f.label]?.c || "", AN_LABEL[f.label]?.t || f.label)} ${grWhy(f.reasons || [])}</td></tr>`).join("")}</tbody></table></div>`;
 }
 

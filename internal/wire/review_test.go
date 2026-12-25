@@ -138,6 +138,25 @@ func TestReviewQuiet(t *testing.T) {
 	}
 }
 
+func TestReviewBrands(t *testing.T) {
+	flows := []Flow{{Brand: "YouTube", Server: "198.51.100.1", Packets: 2, Up: 1, Down: 9}, {Server: "198.51.100.2", Packets: 1},
+		{Brand: "YouTube", Server: "2001:db8::1", Packets: 3, Down: 5}, {Brand: "YouTube", Server: "198.51.100.1", Packets: 1}}
+	for i := range brandAddrs + 1 {
+		flows = append(flows, Flow{Brand: "Steam", Server: "203.0.113." + itoa(i+1), Packets: 1})
+	}
+	got := brandShares(flows)
+	if len(got) != 2 || got[0].Name != "YouTube" || got[0].Packets != 6 || got[0].Bytes != 15 ||
+		got[0].Filter != "ip.addr == 198.51.100.1 || ipv6.addr == 2001:db8::1" {
+		t.Fatalf("%+v", got)
+	}
+	if _, err := ParseFilter(got[0].Filter); err != nil {
+		t.Error(err)
+	}
+	if got[1].Packets != brandAddrs+1 || got[1].Filter != "" {
+		t.Errorf("много адресов: %+v", got[1])
+	}
+}
+
 func TestReviewServerFirst(t *testing.T) {
 	// Захват начался с ответа сервера: начал всё равно клиент.
 	r := reviewOf(t, time.Millisecond, "", tcpPkt(t, 443, 50000, 1, true, true, nil), tcpPkt(t, 50000, 443, 2, false, true, []byte("x")))

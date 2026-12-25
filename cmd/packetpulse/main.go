@@ -19,6 +19,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -75,8 +76,12 @@ func main() {
 			log.Printf("история и уведомления выключены: %v", err)
 		} else {
 			done := make(chan struct{})
+			m := collector.NewMonitor(c, st, *lanScan)
 			go func() {
-				collector.NewMonitor(c, st, *lanScan).Run(ctx)
+				var wg sync.WaitGroup
+				wg.Go(func() { server.NewDigests(c, st, wire.Default).Run(ctx, m.Emit) })
+				m.Run(ctx)
+				wg.Wait()
 				close(done)
 			}()
 			finish = func() {

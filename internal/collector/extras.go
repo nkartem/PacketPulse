@@ -1,6 +1,7 @@
 package collector
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/nkartem/PacketPulse/internal/brand"
 )
 
 // extras хранит то, что нужно для Wi-Fi, соединений и обратного DNS.
@@ -122,6 +125,7 @@ func (c *Collector) Connections(pids []int) ConnectionsResult {
 		cn.Scope = scopeOf(cn.RemoteAddr)
 		cn.Service = serviceName(cn.Proto, cn.RemotePort, cn.LocalPort)
 		cn.Site, cn.SiteSource = siteName(cn.Proto, cn.LocalAddr, cn.LocalPort, cn.RemoteAddr, cn.RemotePort)
+		cn.Brand, _ = brand.Of(cmp.Or(cn.Site, cn.RemoteHost), "")
 	}
 	for k, v := range c.ex.connPrev {
 		if now.Sub(v.t) > time.Minute {
@@ -145,6 +149,14 @@ func (c *Collector) Connections(pids []int) ConnectionsResult {
 		return a.BytesIn+a.BytesOut > b.BytesIn+b.BytesOut
 	})
 	return res
+}
+
+// KnownHost возвращает имя сервера из уже полученных ответов обратного DNS и
+// ничего не спрашивает.
+func (c *Collector) KnownHost(ip string) string {
+	c.ex.mu.Lock()
+	defer c.ex.mu.Unlock()
+	return c.ex.dns[ip]
 }
 
 // ReverseDNS отдаёт имя из кеша, а если его нет, ищет в фоне:

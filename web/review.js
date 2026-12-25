@@ -28,14 +28,14 @@ function rvPort(f) {
 // rvPath: путь связи на графе. by: что в первой колонке, адрес или программа.
 function rvPath(f, by, name) {
   const first = by === "proc" ? [f.proc || "Не определена", !f.proc] : rvWho(f, "client", name);
-  return [[0, ...first], [1, f.app, false], [2, ...rvPort(f)], [3, ...rvWho(f, "server", name)]];
+  return [[0, ...first], [1, f.app, false], [2, ...rvPort(f)], [3, ...(f.brand && !f.addrs ? [f.brand, false] : rvWho(f, "server", name))]];
 }
 
 function rvHit(f, pick, name) {
   if (pick.app && f.app !== pick.app) return false;
   if (pick.label && f.label !== pick.label) return false;
   const q = (pick.q || "").trim().toLowerCase();
-  return !q || [f.client, f.server, f.host, f.proc, f.app, rvPort(f)[0], rvWho(f, "client", name)[0], rvWho(f, "server", name)[0]]
+  return !q || [f.client, f.server, f.host, f.brand, f.proc, f.app, rvPort(f)[0], rvWho(f, "client", name)[0], rvWho(f, "server", name)[0]]
     .some((s) => s && (s.toLowerCase().includes(q) || tr(s).toLowerCase().includes(q)));
 }
 
@@ -55,9 +55,10 @@ function rvFindMore(f) {
 function rvSharesHTML(title, list, label) {
   if (!list.length) return "";
   const max = list[0].bytes || 1;
+  const row = (x, inner) => x.filter ? `<button class="rv-share" data-rv-filter="${esc(x.filter)}" title="Показать эти пакеты в списке">${inner}</button>` : `<div class="rv-share off">${inner}</div>`;
   return `<div class="panel"><div class="label muted small">${title}</div>
-    ${list.map((x) => `<button class="rv-share" data-rv-filter="${esc(x.filter)}" title="Показать эти пакеты в списке"><span class="ell">${label(x)}</span>
-      <span class="la-bar"><i style="width:${((100 * x.bytes) / max).toFixed(0)}%"></i></span><span class="num muted">${fmtBytes(x.bytes)}</span></button>`).join("")}</div>`;
+    ${list.map((x) => row(x, `<span class="ell">${label(x)}</span>
+      <span class="la-bar"><i style="width:${((100 * x.bytes) / max).toFixed(0)}%"></i></span><span class="num muted">${fmtBytes(x.bytes)}</span>`)).join("")}</div>`;
 }
 
 function rvAnalysisHTML(r, name) {
@@ -73,7 +74,7 @@ function rvAnalysisHTML(r, name) {
     <h3>Статистика</h3>
     <div class="panel"><div class="rv-tiles">${tile("Пакетов", fmtNum(r.packets))}${tile("Объём", fmtBytes(r.bytes))}${tile("Длительность", sec.toFixed(1) + " с")}${tile("Средняя скорость", fmtRate(r.bytes / Math.max(sec, 1)))}${tile("Связей", fmtNum(r.flowCount))}</div>
       <div class="label muted small" style="margin-top:12px">Пакеты по времени: ${clock(from)} – ${clock(from + sec * 1000)}</div>${sparkSVG(r.bars, 600, 46)}</div>
-    <div class="grid2" style="margin-top:12px">${rvSharesHTML("Протоколы", r.protos, plain)}${rvSharesHTML("Самые активные адреса", r.hosts, host)}${rvSharesHTML("Программы", r.procs, plain)}</div>
+    <div class="grid2" style="margin-top:12px">${rvSharesHTML("Протоколы", r.protos, plain)}${rvSharesHTML("Сервисы", r.brands || [], (x) => esc(x.name))}${rvSharesHTML("Самые активные адреса", r.hosts, host)}${rvSharesHTML("Программы", r.procs, plain)}</div>
     <p class="muted small">Нажмите на строку, чтобы увидеть эти пакеты в списке. Подробные таблицы есть в окне «Статистика».</p>`;
 }
 
@@ -81,7 +82,7 @@ function rvLinksHTML(flows, name) {
   const top = flows.slice(0, RV_ROWS);
   return `<div class="table-wrap rv-links"><table class="lanpk"><thead><tr><th>Кто начал</th><th>С кем</th><th>Протокол</th><th class="num">Пакетов</th><th class="num">Отправил</th><th class="num">Получил</th><th>Оценка</th><th></th></tr></thead>
     <tbody>${top.map((f) => `<tr><td>${rvOwnText(rvWho(f, "client", name))}${f.proc ? `<div class="muted small" translate="no">${esc(f.proc)}</div>` : ""}</td>
-      <td>${rvOwnText(rvWho(f, "server", name))}${f.server && !f.cast && rvWho(f, "server", name)[0] !== f.server ? `<div class="muted small mono" translate="no">${esc(f.server)}</div>` : ""}</td>
+      <td>${brandTag(f.brand)}${f.brand ? " " : ""}${rvOwnText(rvWho(f, "server", name))}${f.server && !f.cast && rvWho(f, "server", name)[0] !== f.server ? `<div class="muted small mono" translate="no">${esc(f.server)}</div>` : ""}</td>
       <td><span translate="no">${esc(f.app)}</span><div class="muted small">${rvOwnText(rvPort(f))}${f.ports ? ": " + fmtNum(f.ports) : f.addrs ? ` · адресов: ${fmtNum(f.addrs)}` : ""}</div></td>
       <td class="num">${fmtNum(f.packets)}</td><td class="num">${fmtBytes(f.up)}</td><td class="num">${fmtBytes(f.down)}</td>
       <td class="wrap">${levelTag(AN_LABEL[f.label]?.c || "", AN_LABEL[f.label]?.t || f.label)} ${(f.reasons || []).map((t) => `<span class="an-why">${esc(t)}</span>`).join("")}</td>
@@ -127,7 +128,7 @@ async function openReview(view) {
   // В открытом файле чужая сеть: имена своих устройств к ней не относятся.
   const name = (ip) => {
     const d = r?.source !== "file" && ip ? devByIP(ip) : null;
-    return d ? devTitle(d) : "";
+    return d ? devTitle(d) : r?.source !== "file" ? shareName(ip) : "";
   };
   const draw = () => {
     body.querySelectorAll("[data-rv-view]").forEach((b) => {

@@ -7,6 +7,7 @@ package collector
 type WatchDest struct {
 	Addr    string `json:"addr"`
 	Host    string `json:"host,omitempty"`
+	Brand   string `json:"brand,omitempty"`
 	Service string `json:"service,omitempty"`
 	Scope   string `json:"scope"`
 	Packets uint64 `json:"packets"`

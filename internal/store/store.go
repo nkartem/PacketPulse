@@ -27,6 +27,7 @@ const (
 	keepConns   = 7 * 24 * time.Hour
 	keepEvents  = 31 * 24 * time.Hour
 	keepQuality = 31 * 24 * time.Hour
+	keepDigest  = 31 * 24 * time.Hour
 )
 
 const schema = `
@@ -70,6 +71,8 @@ CREATE TABLE IF NOT EXISTS devmodel (mac TEXT PRIMARY KEY, model TEXT NOT NULL) 
 CREATE TABLE IF NOT EXISTS devcheck (mac TEXT PRIMARY KEY, at INTEGER NOT NULL, data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS vulncache (query TEXT PRIMARY KEY, at INTEGER NOT NULL, data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS autocheck (net TEXT PRIMARY KEY, enabled INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS digest (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, data BLOB NOT NULL);
 UPDATE conns SET open = 0 WHERE open = 1;`
 
 type Store struct {
@@ -292,7 +295,8 @@ type Conn struct {
 	RemoteAddr string    `json:"remoteAddr"`
 	RemotePort string    `json:"remotePort"`
 	Site       string    `json:"site"`
-	Host       string    `json:"host"` // обратный DNS, в базе не хранится
+	Host       string    `json:"host"`            // обратный DNS, в базе не хранится
+	Brand      string    `json:"brand,omitempty"` // известный сервис по имени сайта, в базе не хранится
 	Interface  string    `json:"interface"`
 	Rx         uint64    `json:"rx"`
 	Tx         uint64    `json:"tx"`
@@ -626,7 +630,7 @@ func (s *Store) QualityHistory(now time.Time, r Range) (QualityHistory, error) {
 
 // ---------- события ----------
 
-// Event это уведомление. Kind: device, upload, suspicious, offline, online, vuln, camera, mic, stream.
+// Event это уведомление. Kind: device, upload, suspicious, offline, online, vuln, camera, mic, stream, digest.
 type Event struct {
 	ID    int64     `json:"id"`
 	Time  time.Time `json:"time"`
@@ -663,6 +667,32 @@ func (s *Store) Events(limit int) ([]Event, int, error) {
 		res = append(res, e)
 	}
 	return res, unread, rows.Err()
+}
+
+// EventsBetween возвращает события за отрезок (from, to], старые сверху.
+func (s *Store) EventsBetween(from, to time.Time) ([]Event, error) {
+	rows, err := s.db.Query(`SELECT id,time,kind,title,text,read FROM events WHERE time > ? AND time <= ? ORDER BY id`, from.Unix(), to.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var res []Event
+	for rows.Next() {
+		var e Event
+		var at int64
+		if err := rows.Scan(&e.ID, &at, &e.Kind, &e.Title, &e.Text, &e.Read); err != nil {
+			return nil, err
+		}
+		e.Time = time.Unix(at, 0)
+		res = append(res, e)
+	}
+	return res, rows.Err()
+}
+
+// TrafficSum возвращает, сколько программы приняли и отправили за отрезок.
+func (s *Store) TrafficSum(from, to time.Time) (rx, tx uint64, err error) {
+	err = s.db.QueryRow(`SELECT COALESCE(SUM(rx),0), COALESCE(SUM(tx),0) FROM traffic WHERE minute > ? AND minute <= ?`, from.Unix(), to.Unix()).Scan(&rx, &tx)
+	return rx, tx, err
 }
 
 func (s *Store) MarkRead() error {

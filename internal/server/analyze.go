@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/nkartem/PacketPulse/internal/brand"
 	"github.com/nkartem/PacketPulse/internal/collector"
 	"github.com/nkartem/PacketPulse/internal/store"
 	"github.com/nkartem/PacketPulse/internal/wire"
@@ -28,6 +29,8 @@ type flowView struct {
 	Port    string   `json:"port"`
 	Proto   string   `json:"proto"`
 	Scope   string   `json:"scope"`
+	Brand   string   `json:"brand,omitempty"`   // известный сервис: YouTube, Steam
+	BrandBy string   `json:"brandBy,omitempty"` // site: по имени сайта, owner: по владельцу адреса
 	Country string   `json:"country,omitempty"`
 	ASName  string   `json:"asName,omitempty"`
 	Rx      uint64   `json:"rx"`
@@ -50,6 +53,7 @@ type analysis struct {
 	Counts  map[string]int     `json:"counts"`
 	Flows   []flowView         `json:"flows"`
 	Apps    []nameTotal        `json:"apps"`
+	Brands  []nameTotal        `json:"brands"`
 	Lands   []nameTotal        `json:"countries"`
 	Beacons []collector.Beacon `json:"beacons"`
 	TotalRx uint64             `json:"totalRx"`
@@ -110,7 +114,7 @@ func analysisRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store,
 			writeError(w, http.StatusInternalServerError, "не удалось разобрать трафик")
 			return
 		}
-		a := buildAnalysis(key, rng.Start(now), now, flows)
+		a := buildAnalysis(key, rng.Start(now), flows, lookups{asn: collector.LookupASN, host: c.KnownHost})
 		a.Device = dev
 		a.Beacons = []collector.Beacon{}
 		if dev == "" { // у чужих устройств начала соединений не видны
@@ -132,11 +136,20 @@ func analysisRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store,
 	})
 }
 
-func buildAnalysis(key string, start int64, now time.Time, flows []store.Flow) analysis {
+// lookups: откуда брать владельца адреса и имя сервера. asn спрашивает DNS,
+// поэтому сводка по расписанию обходится без него; host только вспоминает то,
+// что агент уже узнал.
+type lookups struct {
+	asn  func(ip string) collector.IPInfo
+	host func(ip string) string
+}
+
+func buildAnalysis(key string, start int64, flows []store.Flow, look lookups) analysis {
 	a := analysis{Range: key, Start: start, Counts: map[string]int{"normal": 0, "standard": 0, "suspicious": 0}, Flows: []flowView{}}
 	winStart := time.Unix(start, 0)
 	apps := map[string]uint64{}
 	lands := map[string]uint64{}
+	brands := map[string]uint64{}
 	resolved := 0
 	for _, f := range flows {
 		port, _ := strconv.Atoi(f.Port)
@@ -151,11 +164,19 @@ func buildAnalysis(key string, start int64, now time.Time, flows []store.Flow) a
 			Scope: scope, Rx: f.Rx, Tx: f.Tx, Count: f.Count, Last: f.Last.Unix(),
 		}
 		// страну и сеть смотрим только для интернета и только у крупных потоков (экономим запросы)
-		if scope == "internet" && resolved < 40 && (f.Rx+f.Tx) > 64*1024 {
-			if info := collector.LookupASN(f.Addr); info.ASN != "" {
+		if scope == "internet" && look.asn != nil && resolved < 40 && (f.Rx+f.Tx) > 64*1024 {
+			if info := look.asn(f.Addr); info.ASN != "" {
 				v.Country, v.ASName = info.ASCountry, info.ASName
 				resolved++
 			}
+		}
+		if scope == "internet" {
+			host := f.Site
+			if host == "" && look.host != nil {
+				host = look.host(f.Addr)
+			}
+			v.Brand, v.BrandBy = brand.Of(host, v.ASName)
+			brands[v.Brand] += f.Rx + f.Tx
 		}
 		v.Label, v.Reasons = classify(f, port, scope, winStart)
 		a.Counts[v.Label]++
@@ -170,6 +191,7 @@ func buildAnalysis(key string, start int64, now time.Time, flows []store.Flow) a
 	sortFlows(a.Flows) // подозрительные и требующие внимания наверх
 	a.Apps = topNames(apps, 8)
 	a.Lands = topNames(lands, 8)
+	a.Brands = topNames(brands, 8)
 	return a
 }
 

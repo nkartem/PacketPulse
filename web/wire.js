@@ -65,6 +65,7 @@ function setScope(show) {
 function openWire() {
   if (!ws.inited) initWire();
   loadIfaces();
+  loadShare();
   pollWire();
 }
 
@@ -231,7 +232,7 @@ async function loadIfaces() {
   } else {
     const sorted = [...ws.ifaces].sort((a, b) => (b.addrs.length > 0) - (a.addrs.length > 0) || (b.up - a.up) || a.name.localeCompare(b.name));
     $("wsIfMenu").innerHTML = sorted.map((i) => `<label class="ws-if${i.up ? "" : " down"}"><input type="checkbox" value="${esc(i.name)}"${saved.includes(i.name) ? " checked" : ""}>
-      <span class="mono">${esc(i.name)}</span><span class="muted small">${esc([i.desc, ...i.addrs.slice(0, 2)].filter(Boolean).join(" · ") || (i.up ? "" : "выключена"))}</span></label>`).join("");
+      <span class="mono">${esc(i.name)}</span><span class="muted small">${i.name === shareState.info?.iface ? "раздача интернета, трафик подключённых устройств · " : ""}${esc([i.desc, ...i.addrs.slice(0, 2)].filter(Boolean).join(" · ") || (i.up ? "" : "выключена"))}</span></label>`).join("");
   }
   renderIfNames();
 }

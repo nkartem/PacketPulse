@@ -188,6 +188,12 @@ const SCOPES = {
 };
 const scope = (s) => `<span class="scope ${SCOPES[s]?.[1] || ""}">${SCOPES[s]?.[0] || esc(s)}</span>`;
 
+// Известный сервис (YouTube, Steam). Название придумал агент (internal/brand).
+// by "owner": имени сайта нет, известен только владелец адреса.
+const brandTag = (name, by) => !name ? "" : by === "owner"
+  ? `<span class="brand-tag dim" title="Определено по владельцу адреса: какой это сервис точно, неизвестно">${esc(name)}</span>`
+  : `<span class="brand-tag" title="Известный сервис, определён по имени сайта">${esc(name)}</span>`;
+
 // ---------- сведения о владельце IP (общие для окон) ----------
 
 const kv = (rows) => `<dl class="kv">${rows.filter((r) => r && r[1] !== undefined && r[1] !== null && r[1] !== "").map(([k, v, raw]) => `<dt>${esc(k)}</dt><dd>${raw ? v : esc(v)}</dd>`).join("")}</dl>`;
