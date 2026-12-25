@@ -98,7 +98,7 @@ func (d *dis) tcp(off, end int) {
 	plen := end - pay
 	d.add(nd, "Данных", "tcp.len", pay, plen, numVal(uint64(plen)), itoa(plen)+" байт")
 	if d.depth == 1 {
-		d.r.TCP = TCPInfo{OK: true, Seq: seq, SYN: syn, FIN: fin, RST: rst, PayOff: pay, PayLen: plen}
+		d.r.TCP = TCPInfo{OK: true, Seq: seq, SYN: syn, ACK: flags&0x10 != 0, FIN: fin, RST: rst, PayOff: pay, PayLen: plen}
 	}
 	info := fmt.Sprintf("%d → %d [%s] Seq=%d", sp, dp, strings.Join(names, ", "), seq)
 	if flags&0x10 != 0 {

@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/nkartem/PacketPulse/internal/wire"
@@ -25,6 +27,15 @@ func objectRoutes(mux *http.ServeMux, s *wire.Session) {
 	// /api/wire/attacks?filter= — признаки атак в запросах HTTP.
 	mux.HandleFunc("GET /api/wire/attacks", func(w http.ResponseWriter, r *http.Request) {
 		res, err := s.Attacks(r.Context(), r.URL.Query().Get("filter"))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, res)
+	})
+	// /api/wire/review?filter= — выводы, статистика и связи для графа.
+	mux.HandleFunc("GET /api/wire/review", func(w http.ResponseWriter, r *http.Request) {
+		res, err := s.Review(r.Context(), r.URL.Query().Get("filter"), ownAddr())
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -86,3 +97,15 @@ func objectRoutes(mux *http.ServeMux, s *wire.Session) {
 const stalledClient = 30 * time.Second // столько даём на отправку одного файла архива
 
 var errTooMany = errors.New("слишком много файлов")
+
+// ownAddr узнаёт адреса этого Mac: его собственные проверки сети не тревога.
+func ownAddr() func(netip.Addr) bool {
+	own := map[netip.Addr]bool{}
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if p, err := netip.ParsePrefix(a.String()); err == nil {
+			own[p.Addr().Unmap().WithZone("")] = true
+		}
+	}
+	return func(a netip.Addr) bool { return own[a.Unmap().WithZone("")] }
+}

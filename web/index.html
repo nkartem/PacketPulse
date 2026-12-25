@@ -134,6 +134,8 @@
           <button class="btn2" id="wsMemory" title="Показать пакеты, которые агент уже перехватил для других вкладок">Из памяти агента</button>
           <button class="btn2" id="wsSave" title="Сохранить пакеты, которые видны с этим фильтром, в файл для Wireshark. В файле будет содержимое пакетов: не отправляйте его незнакомым">⤓ .pcapng</button>
           <button class="btn2" id="wsSavePcap" title="То же самое в старом формате .pcap: его понимают и программы, которые не умеют .pcapng">⤓ .pcap</button>
+          <button class="btn2" id="wsReview" title="Выводы простыми словами и статистика по пакетам, которые видны с этим фильтром">Анализ</button>
+          <button class="btn2" id="wsGraph" title="Нарисовать, кто с кем обменивается, по какому протоколу и порту">Граф</button>
           <button class="btn2" id="wsObjects" title="Достать файлы, которые передали без шифрования (HTTP и FTP)">Файлы</button>
           <button class="btn2" id="wsAttacks" title="Найти в запросах HTTP признаки взлома: SQL-инъекции, запуск команд и подобное">Признаки атак</button>
           <button class="btn2" id="wsAnalyze" title="Узнать, что это за файл на самом деле и что спрятано внутри: картинка, архив, прошивка, программа. Файл разбирает агент на этом компьютере, в интернет он не уходит">Разобрать файл</button>
@@ -250,6 +252,7 @@
   <script src="wire.js"></script>
   <script src="objects.js"></script>
   <script src="attacks.js"></script>
+  <script src="review.js"></script>
   <script src="record.js"></script>
   <script src="file.js"></script>
 </body>

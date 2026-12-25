@@ -44,7 +44,8 @@ type NetKey struct {
 type TCPInfo struct {
 	OK             bool
 	Seq            uint32
-	SYN, FIN, RST  bool
+	SYN, ACK       bool
+	FIN, RST       bool
 	PayOff, PayLen int
 }
 

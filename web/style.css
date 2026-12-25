@@ -635,7 +635,7 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .gr-node[aria-pressed="true"] { background: var(--panel-2); border-color: var(--tx); font-weight: 600; }
 
 /* анализ пакетов устройства */
-.pk-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 18px 0 10px; }
+.pk-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin: 18px 0 10px; }
 .modal-body .pk-head h3 { margin: 0; }
 .modal-body > .pk-head:first-child { margin-top: 0; }
 .la-verdict { border-left: 3px solid var(--rx); }
@@ -834,3 +834,19 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .proc-card .kv { margin-top: 10px; }
 .note-row { margin-top: 6px; line-height: 1.5; }
 @media (max-width: 700px) { .proc-card .kv { grid-template-columns: 96px minmax(0, 1fr); } }
+
+/* анализ и граф на вкладке «Пакеты» */
+.rv-act { margin-top: 6px; }
+.rv-who { overflow-wrap: anywhere; font-size: 12px; margin-top: 4px; }
+.rv-tiles { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+.rv-tiles .value { font-size: 20px; font-weight: 600; }
+.rv-share { display: grid; grid-template-columns: minmax(0, 1fr) 90px 64px; gap: 10px; align-items: center; width: 100%; padding: 5px 6px; border: 0; border-radius: 6px;
+  background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.rv-share:hover, .rv-share:focus-visible { background: var(--panel-2); }
+.rv-share .num { text-align: right; }
+.rv-links { margin-top: 12px; max-height: 340px; overflow: auto; }
+.rv-links td { overflow-wrap: anywhere; }
+#rvBar { margin: 12px 0; }
+#rvBar select { max-width: 200px; }
+#rvBar input { flex: 1 1 200px; min-width: 0; }
+@media (max-width: 620px) { #rvBar input { flex-basis: 100%; } }
