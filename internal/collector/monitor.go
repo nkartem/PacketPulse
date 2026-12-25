@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/nkartem/PacketPulse/internal/store"
+	"github.com/nkartem/PacketPulse/internal/wire"
 )
 
 const (
@@ -45,6 +46,9 @@ func (m *Monitor) Run(ctx context.Context) {
 	types, err := m.st.DeviceTypes()
 	logErr("типы устройств", err)
 	m.c.SetDeviceTypes(types)
+	wire.Rec.Setup("", func(text string) {
+		m.emit(&store.Event{Time: time.Now(), Kind: "record", Title: "Долгая запись трафика", Text: text})
+	})
 	models, err := m.st.DeviceModels()
 	logErr("модели устройств", err)
 	m.c.SetDeviceModels(models)

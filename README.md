@@ -256,7 +256,7 @@ macOS reports packet counters without administrator rights, but packet contents 
 make agent-sudo
 ```
 
-The agent still listens only on `127.0.0.1`. It picks up new network cards (for example, a VPN) within 10 seconds. Packets are visible from the moment the agent starts: the last 200 packets of each connection are kept in memory (up to 400 connections), and nothing is written to disk. HTTPS and QUIC contents are encrypted, so you see headers, sizes and the site name, but not the data itself.
+The agent still listens only on `127.0.0.1`. It picks up new network cards (for example, a VPN) within 10 seconds. Packets are visible from the moment the agent starts: the last 200 packets of each connection are kept in memory (up to 400 connections), and nothing is written to disk until you turn on "Long recording". HTTPS and QUIC contents are encrypted, so you see headers, sizes and the site name, but not the data itself.
 
 ### Packets tab (like Wireshark)
 
@@ -272,6 +272,8 @@ A separate packet analyzer. It does not get in the way of the other tabs: it has
 - **File analysis** (the job of Binwalk and Foremost): the "Analyze a file" button for a file from disk up to 100 MB, or "Analyze" in the "Files" list. It shows what the file really is, whatever its name says, its SHA-256, what is hidden inside and where (pictures, archives, documents, databases, Windows, Linux and macOS programs, parts of router firmware, private keys), the list of files in a ZIP, web addresses, and a chart of byte randomness: tall bars are compressed or encrypted data. Every part found can be downloaded. It warns when a program pretends to be a picture or a document, a file has a double extension, a document contains macros, or extra data is appended after the end of the file. This is not an antivirus: "no warnings" does not mean "safe". The file is analyzed on your computer, nothing in it is run, it is not sent to the internet or written to disk, and it stays in the agent's memory for 15 minutes at most.
 - **Statistics** (respecting the filter): protocol hierarchy, IP/TCP/UDP conversations, IP/TCP/UDP endpoints and a packets-over-time graph. Clicking a row sets a filter for that conversation or endpoint.
 - **Files**: "Open file" reads `.pcap` and `.pcapng` (for example from Wireshark or tcpdump, up to 200 MB), "⤓ .pcapng" saves the packets visible with the current filter. "⤓ .pcap" does the same in the older format, but it holds packets from one kind of card only (Wi-Fi and VPN together do not fit): in that case keep one card with the filter `frame.interface_name == "en0"`. "From agent memory" shows packets the agent has already captured for the other tabs (the first 4096 bytes of each).
+- **Long recording**: writes packets to disk for hours and days, like `tcpdump -C -W`, even when the page is closed. You set how much space to use (from 500 MB to 100 GB), how long to record and what to do when the space runs out: delete the oldest files of this recording or stop. You can save only the first 128 bytes of each packet. The cards and the capture filter come from the tab. The agent stops recording if less than 2 GB is left on the disk, and sends a notification if the recording ended by itself. Recording does not start again by itself after the agent restarts.
+  The `.pcapng` files, up to 100 MB each, are next to the database, usually in `~/Library/Application Support/PacketPulse/captures`, only you can read them (mode 0600), and they are not deleted by themselves: open them on the tab, download or delete them in the same window. They hold packet contents, including private data.
 
 Packets live only in the agent's memory: up to 300,000 packets or 256 MB. When space runs out, capture stops and the page offers to save the packets or clear the list. Linux and Windows have no live capture yet, but files open and are decoded.
 
@@ -470,6 +472,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `POST /api/lan/scan`: search the subnet for devices right now.
 - `GET /api/iface?name=en0`: what a network card is and who uses it.
 - Packets tab: `GET /api/wire/status`, `GET /api/wire/ifaces`, `GET /api/wire/fields` (fields for the filter), `GET /api/wire/bpf?expr=` and `GET /api/wire/filter?expr=` (check filters), `GET /api/wire/list?filter=&from=&count=` (list rows, `from=-1`: the last ones), `GET /api/wire/packet?no=` (tree and bytes), `GET /api/wire/follow?no=`, `GET /api/wire/stats?kind=protocols|conv-ip|conv-tcp|conv-udp|end-ip|end-tcp|end-udp|io&filter=`, `GET /api/wire/save?filter=` (pcapng, or classic pcap with `format=pcap`), `GET /api/wire/attacks?filter=` (attack signs), `GET /api/wire/objects?filter=` (files from traffic), `GET /api/wire/object?id=` (one file), `GET /api/wire/objects.zip?filter=` (all at once). File analysis: `POST /api/file/analyze?name=` with the file as the body and `Content-Type: application/octet-stream`, or `?object=ID` for a file from traffic, `GET /api/file/part?id=&off=` (download a part that was found). Actions: `POST /api/wire/start` with JSON `{"ifaces":["en0"],"filter":"port 53","promisc":false,"pktap":true}`, `POST /api/wire/stop`, `POST /api/wire/clear`, `POST /api/wire/memory` with JSON `{}`, `POST /api/wire/open?name=file.pcapng` with the file as the body and `Content-Type: application/octet-stream`.
+- Long recording: `GET /api/record` (state and files), `GET /api/record/file?name=` (download), `POST /api/record/start` with JSON `{"ifaces":["en0"],"filter":"","pktap":true,"limitMB":2048,"hours":0,"ring":true,"headers":false}`, `POST /api/record/stop`, `POST /api/record/delete` and `POST /api/record/open` with JSON `{"name":"rec-….pcapng"}`.
 - `GET /api/packets?proto=tcp4&laddr=…&lport=…&raddr=…&rport=…&dir=in|out`: captured packets of a connection.
 
 The agent writes its texts in Russian; in English mode the page translates them with the dictionary in `web/i18n-en.js`.
@@ -525,6 +528,7 @@ internal/carve/         file analysis: format signatures, embedded files, entrop
   follow.go, stats.go   Follow Stream and statistics
   pcapfile.go           reading .pcap/.pcapng and writing .pcapng
   live_darwin.go        live capture (libpcap, BPF, PKTAP)
+  record*.go            long recording to disk
   *_test.go             tests, fuzz tests and the English translation check
 internal/store/         SQLite database
   admin.go              database size, structure and cleanup (Database management window)
@@ -546,6 +550,7 @@ web/                    pages (main and app window), embedded into the binary
   quality.js            connection quality
   wire.js               Packets tab
   attacks.js            attack signs in HTTP (a window on the Packets tab)
+  record.js             long recording (a window on the Packets tab)
   objects.js            files from traffic (a window on the Packets tab)
   file.js               file analysis (a window on the Packets tab)
   i18n.js, i18n-en.js   language switch and the English dictionary

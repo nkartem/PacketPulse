@@ -760,6 +760,21 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .file-more { margin-top: 14px; }
 .file-more summary { cursor: pointer; font-weight: 600; }
 .file-urls { overflow-wrap: anywhere; padding-left: 18px; }
+.rec-on { color: var(--bad); border-color: var(--bad) !important; }
+.rec-on::before { content: "● "; }
+.rec-form { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; align-items: center; margin: 12px 0; }
+.rec-form > :nth-child(odd) { color: var(--muted); }
+.rec-form .mono { overflow-wrap: anywhere; }
+.rec-form select { justify-self: start; max-width: 100%; }
+.rec-meter { width: 100%; margin: 10px 0 6px; }
+.rec-lost { color: var(--bad); }
+.rec-h { margin: 22px 0 8px; }
+.rec-name { overflow-wrap: anywhere; }
+.rec-act { white-space: nowrap; text-align: right; }
+@media (max-width: 620px) {
+  .rec-form { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .rec-form > :nth-child(even) { margin-bottom: 8px; }
+}
 .atk-sample { color: var(--bad); overflow-wrap: anywhere; }
 .obj-url { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-stat-tabs { margin-bottom: 10px; flex-wrap: wrap; }

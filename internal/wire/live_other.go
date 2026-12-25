@@ -12,3 +12,7 @@ var errNoLive = errors.New("живой захват пакетов пока ра
 func Interfaces() ([]Iface, error)               { return nil, errNoLive }
 func CheckBPF(expr string) error                 { return errNoLive }
 func (s *Session) StartLive(o LiveOptions) error { return errNoLive }
+
+func openRecord(LiveOptions, func(*Frame) error, func(error)) (recSource, error) {
+	return nil, errNoLive
+}

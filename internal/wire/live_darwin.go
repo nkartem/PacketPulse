@@ -98,38 +98,47 @@ func openLive(name string, o LiveOptions, pktap bool) (*pcap.Handle, error) {
 	return h, nil
 }
 
-// StartLive начинает новый живой захват: старые пакеты сессии удаляются.
-func (s *Session) StartLive(o LiveOptions) error {
+// openIfaces проверяет настройки и открывает выбранные карты.
+func openIfaces(o *LiveOptions) ([]*pcap.Handle, error) {
 	if len(o.Ifaces) == 0 {
-		return errors.New("выберите хотя бы одну сетевую карту")
+		return nil, errors.New("выберите хотя бы одну сетевую карту")
 	}
 	if len(o.Ifaces) > maxLiveIfaces {
-		return fmt.Errorf("не больше %d карт сразу", maxLiveIfaces)
+		return nil, fmt.Errorf("не больше %d карт сразу", maxLiveIfaces)
 	}
 	if o.Snaplen <= 0 || o.Snaplen > MaxFrameSize {
 		o.Snaplen = MaxFrameSize
 	}
-	o.Filter = strings.TrimSpace(o.Filter)
-	if err := CheckBPF(o.Filter); err != nil {
-		return fmt.Errorf("фильтр захвата: %w", err)
+	if err := trimFilter(o); err != nil {
+		return nil, err
 	}
-	l := &liveCap{stop: make(chan struct{})}
+	var handles []*pcap.Handle
 	for _, name := range o.Ifaces {
-		h, err := openLive(name, o, o.Pktap)
+		h, err := openLive(name, *o, o.Pktap)
 		if err != nil && o.Pktap {
-			h, err = openLive(name, o, false) // без PKTAP, но хоть что-то
+			h, err = openLive(name, *o, false) // без PKTAP, но хоть что-то
 		}
 		if err != nil {
-			for _, h := range l.handles {
+			for _, h := range handles {
 				h.Close()
 			}
 			if os.Geteuid() != 0 {
-				return fmt.Errorf("не удалось открыть %s: %v. Для захвата запустите агента с правами администратора: make agent-sudo", name, err)
+				return nil, fmt.Errorf("не удалось открыть %s: %v. Для захвата запустите агента с правами администратора: make agent-sudo", name, err)
 			}
-			return fmt.Errorf("не удалось открыть %s: %v", name, err)
+			return nil, fmt.Errorf("не удалось открыть %s: %v", name, err)
 		}
-		l.handles = append(l.handles, h)
+		handles = append(handles, h)
 	}
+	return handles, nil
+}
+
+// StartLive начинает новый живой захват: старые пакеты сессии удаляются.
+func (s *Session) StartLive(o LiveOptions) error {
+	handles, err := openIfaces(&o)
+	if err != nil {
+		return err
+	}
+	l := &liveCap{stop: make(chan struct{}), handles: handles}
 	s.Reset("live", strings.Join(o.Ifaces, ", "), o.Filter)
 	s.mu.Lock()
 	gen := s.gen

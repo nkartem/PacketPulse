@@ -238,14 +238,16 @@ type Status struct {
 	MaxFrames     int       `json:"maxFrames"`
 	MaxBytes      int       `json:"maxBytes"`
 	Procs         bool      `json:"procs"`
+	Recording     bool      `json:"recording"` // идёт долгая запись на диск
 }
 
 func (s *Session) Status() Status {
+	rec := Rec.Running()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return Status{LiveSupported: LiveSupported, Running: s.live != nil, Source: s.source, Name: s.name, Filter: s.filter,
 		Frames: len(s.frames), Bytes: s.bytes, Full: s.full, Error: s.err, Started: s.started, First: s.first,
-		MaxFrames: MaxFrames, MaxBytes: MaxBytes, Procs: s.procs}
+		MaxFrames: MaxFrames, MaxBytes: MaxBytes, Procs: s.procs, Recording: rec}
 }
 
 func (s *Session) snapshot() ([]*Frame, uint64, time.Time) {
