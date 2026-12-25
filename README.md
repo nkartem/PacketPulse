@@ -24,12 +24,12 @@ The bell in the header shows notifications: a new device on the network, suspici
 
 While text is selected on the page, that block is not refreshed, so you can copy it calmly. Clear the selection and the data catches up at once.
 
-Data refreshes every 2 seconds (Wi-Fi every 5–8 seconds). The interface language (Russian or English) is switched with the **EN / RU** button in the top right corner.
+Data refreshes every 2 seconds (Wi-Fi every 5–8 seconds). The interface language (Russian or English) is chosen in the **Settings** window (the gear in the top right corner).
 
 Handy things:
 
 - **⌘K** (or `/`) opens quick search across apps, devices, network cards and tabs; the digits **1–9** switch tabs, **Esc** closes windows.
-- The button with a circle, sun or moon changes the theme: same as system, light, dark.
+- The theme is chosen in the same **Settings** window: same as system, light, dark.
 - The "Computer" tab shows only the cards that carry traffic. The "show unused" checkbox reveals the rest.
 - The page adapts to a narrow window and to a phone.
 
@@ -222,7 +222,7 @@ The camera or microphone turning on and a new call are also sent as notification
 
 ### Traffic analysis
 
-The **"Analysis"** tab looks at the Mac's own connections over an hour, a day or a week and labels each destination **normal**, **needs attention** or **suspicious**, with a plain reason: a new destination, an unusual or unsafe port, a large upload, or frequent repeated connections. Alongside are charts of apps by volume and which countries traffic goes to (country and network come from ASN lookups for the larger internet destinations). At the top you can pick a **device**: not only the Mac itself, but any device whose destinations have already been saved through "Watch traffic". It is a hint, not a verdict: you can see why a flow is labeled that way.
+The **"Analysis"** tab looks at the Mac's own connections over an hour, a day or a week and labels each destination **normal**, **needs attention** or **suspicious**, with a plain reason: a new destination, an unusual or unsafe port, a large upload, or frequent repeated connections. Alongside are charts of apps by volume and which countries traffic goes to (country and network come from ASN lookups for the larger internet destinations). At the top you can pick a **device**: not only the Mac itself, but any device whose destinations have already been saved through "Watch traffic". It is a hint, not a verdict: you can see why a flow is labeled that way. The tab remembers the chosen device, period and rating and opens with them next time.
 
 The same tab lists **"Contact at equal intervals"** ("beacons"): apps that opened a connection to one destination at least 9 times at almost the same interval, from 15 seconds to 6 hours. This is how mail and updates are checked, but malware waits for commands the same way. The "check" label marks internet destinations on an unusual port. A connection that stays open is not counted as a beacon.
 
@@ -540,6 +540,7 @@ web/                    pages (main and app window), embedded into the binary
   domain.js             checking your own domain
   graph.js              relationship graph (a window on the Analysis tab)
   db.js                 gear menu and the Database management window
+  settings.js           Settings window: language and theme
   theme.js              light and dark theme
   lan.js                live device list, packet feed, device window
   check.js              device ports, vulnerabilities and audit

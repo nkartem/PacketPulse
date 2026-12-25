@@ -4,7 +4,7 @@
 // Страницы пишутся на русском, а в английском режиме этот файл переводит
 // текст прямо на странице: всё, что появляется в документе (в том числе
 // описания от агента), проходит через словарь I18N_EN из i18n-en.js.
-// Язык хранится в localStorage и переключается кнопкой в шапке.
+// Язык хранится в localStorage и переключается в окне «Настройки».
 
 const LANG = localStorage.getItem("ppLang") === "en" ? "en" : "ru";
 const LOCALE = LANG === "en" ? "en-GB" : "ru-RU";
@@ -80,15 +80,9 @@ if (LANG === "en") {
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
 }
 
-// Кнопка переключения языка в шапке (элемент #lang).
-function setupLangSwitch() {
-  const b = document.getElementById("lang");
-  if (!b) return;
-  b.textContent = LANG === "en" ? "RU" : "EN";
-  b.title = LANG === "en" ? "Переключить на русский" : "Switch to English";
-  b.addEventListener("click", () => {
-    localStorage.setItem("ppLang", LANG === "en" ? "ru" : "en");
-    location.reload();
-  });
+// setLang запоминает язык из окна «Настройки» и открывает страницу на нём.
+function setLang(lang) {
+  localStorage.setItem("ppLang", lang);
+  location.reload();
 }
-document.addEventListener("DOMContentLoaded", setupLangSwitch);
+window.addEventListener("storage", (e) => e.key === "ppLang" && location.reload()); // окна программ меняются вместе

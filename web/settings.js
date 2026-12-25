@@ -1,0 +1,22 @@
+"use strict";
+// Окно «Настройки» (шестерёнка): язык и тема. Выбор хранится в браузере,
+// открытые окна программ подхватывают его сами (событие storage).
+
+const LANGS = { ru: "Русский", en: "English" };
+
+function settingRow(name, items, current) {
+  return `<fieldset class="set-row"><legend>${name.title}</legend>${Object.entries(items).map(([v, t]) =>
+    `<label class="toggle"><input type="radio" name="${name.id}" value="${v}" ${v === current ? "checked" : ""}> ${t}</label>`).join("")}</fieldset>`;
+}
+
+function openSettings() {
+  openModal("Настройки", `<div class="panel">
+    ${settingRow({ id: "setLang", title: "Язык" }, LANGS, LANG)}
+    ${settingRow({ id: "setTheme", title: "Тема" }, THEME_NAME, currentTheme())}
+  </div>`);
+}
+
+document.addEventListener("change", (e) => {
+  if (e.target.name === "setTheme") setTheme(e.target.value);
+  if (e.target.name === "setLang") setLang(e.target.value);
+});
