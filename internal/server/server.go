@@ -25,7 +25,7 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 	})
 	historyRoutes(mux, c, st)
 	exportRoutes(mux, st)
-	analysisRoutes(mux, c, st)
+	analysisRoutes(mux, c, st, wire.Default)
 	checkRoutes(mux, c)
 	processRoutes(mux, c)
 	dbRoutes(mux, st)

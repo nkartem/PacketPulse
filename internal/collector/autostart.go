@@ -2,6 +2,7 @@ package collector
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
@@ -349,6 +350,46 @@ func (it *AutostartItem) level() int {
 	}
 	return res
 }
+
+// Worst: самое серьёзное замечание (bad, warn, info) или пусто.
+func (it *AutostartItem) Worst() string {
+	return append([]string{"bad", "warn", "info"}, "")[it.level()]
+}
+
+// App: имя программы, как в журнале соединений. У скрипта пусто: соединения
+// открывает sh или python, а под этим именем работают и чужие скрипты.
+func (it *AutostartItem) App() string {
+	if it.Script != "" || it.inline != "" || it.Program == "" {
+		return ""
+	}
+	return programApp(it.Program)
+}
+
+// appName находит приложение верхнего уровня по пути:
+// "/Applications/Notion.app/Contents/Frameworks/Notion Helper.app/..." -> "Notion".
+func appName(path string) string {
+	i := strings.Index(path, ".app/")
+	if i < 0 {
+		return ""
+	}
+	return filepath.Base(path[:i])
+}
+
+func programApp(path string) string { return cmp.Or(appName(path), filepath.Base(path)) }
+
+// AutostartEventApp: о какой программе уведомление автозапуска.
+func AutostartEventApp(e store.Event) string {
+	path := e.Text
+	if i := strings.LastIndex(path, " · "); i >= 0 {
+		path = path[i+len(" · "):]
+	}
+	if !filepath.IsAbs(path) || reScriptFile.MatchString(path) {
+		return ""
+	}
+	return programApp(path)
+}
+
+var reScriptFile = regexp.MustCompile(`\.(sh|bash|zsh|py|rb|pl|js|scpt|command)$`)
 
 func sortAutostart(items []AutostartItem) {
 	slices.SortStableFunc(items, func(a, b AutostartItem) int {
