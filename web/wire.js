@@ -44,6 +44,22 @@ const WS_PRESETS = [
 
 const wsSourceName = { live: "Захват", file: "Файл", memory: "Память агента" };
 
+// ---------- подсказка «что здесь видно» ----------
+
+// Файл мог быть записан где угодно, поэтому о нём подсказка молчит.
+function renderScope() {
+  const file = ws.status?.source === "file", off = localStorage.getItem("pp-ws-scope") === "0";
+  $("wsScope").hidden = file || off;
+  $("wsScopeShow").hidden = file || !off;
+}
+
+function setScope(show) {
+  localStorage.setItem("pp-ws-scope", show ? "1" : "0");
+  $("wsScope").open = show;
+  renderScope();
+  (show ? $("wsScope").querySelector("summary") : $("wsScopeShow")).focus();
+}
+
 // ---------- вход на вкладку ----------
 
 function openWire() {
@@ -71,6 +87,10 @@ function initWire() {
   }
   $("wsList").classList.toggle("nocolor", !$("wsColors").checked);
   $("wsBPF").value = localStorage.getItem("pp-ws-bpf") || "";
+
+  renderScope();
+  $("wsScopeHide").addEventListener("click", () => setScope(false));
+  $("wsScopeShow").addEventListener("click", () => setScope(true));
 
   $("wsStart").addEventListener("click", startCapture);
   $("wsStop").addEventListener("click", () => wsAction("api/wire/stop"));
@@ -333,6 +353,7 @@ async function fetchVisible(poll) {
 
 function renderStatus(r) {
   const st = r.status;
+  renderScope();
   $("wsStart").hidden = st.running;
   $("wsStop").hidden = !st.running;
   $("wsRecord").classList.toggle("rec-on", !!st.recording);

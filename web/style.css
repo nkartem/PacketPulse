@@ -718,6 +718,13 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .ws-input.bad { border-color: var(--bad); background: var(--bad-bg); }
 .ws-input.changed { border-style: dashed; }
 .ws-opts { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 8px 0; }
+.ws-scope { margin-top: 8px; font-size: 13px; line-height: 1.5; }
+.ws-scope summary { cursor: pointer; color: var(--muted); }
+.ws-scope-body { margin-top: 6px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.ws-scope-body > * { max-width: 90ch; }
+.ws-scope p { margin: 0 0 8px; }
+.ws-scope ul { margin: 0 0 8px; padding-left: 20px; }
+.ws-scope li { margin-bottom: 6px; }
 .ws-status { color: var(--muted); font-size: 12px; margin-left: auto; }
 .ws-status .bad { color: var(--bad); }
 .ws-live { color: var(--rx); }

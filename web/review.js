@@ -69,7 +69,7 @@ function rvAnalysisHTML(r, name) {
     return x.self ? `Этот Mac <span class="muted" translate="no">${esc(x.name)}</span>` : `<span translate="no">${n ? `${esc(n)} <span class="muted">${esc(x.name)}</span>` : esc(x.name)}</span>`;
   };
   const plain = (x) => `<span translate="no">${esc(x.name)}</span>`;
-  return `${laVerdictHTML(r.level, `<p class="muted small">Это подсказки по видимым пакетам, а не приговор: содержимое HTTPS зашифровано, а медленный перебор портов можно не заметить.</p>`, r.findings, rvFindMore)}
+  return `${laVerdictHTML(r.level, `<p class="muted small">Это подсказки по видимым пакетам, а не приговор: содержимое HTTPS зашифровано, а медленный перебор портов можно не заметить.${ws.status?.source === "file" ? "" : " Обычно здесь виден только трафик этого Mac и общие рассылки, а не вся сеть."}</p>`, r.findings, rvFindMore)}
     <h3>Статистика</h3>
     <div class="panel"><div class="rv-tiles">${tile("Пакетов", fmtNum(r.packets))}${tile("Объём", fmtBytes(r.bytes))}${tile("Длительность", sec.toFixed(1) + " с")}${tile("Средняя скорость", fmtRate(r.bytes / Math.max(sec, 1)))}${tile("Связей", fmtNum(r.flowCount))}</div>
       <div class="label muted small" style="margin-top:12px">Пакеты по времени: ${clock(from)} – ${clock(from + sec * 1000)}</div>${sparkSVG(r.bars, 600, 46)}</div>
