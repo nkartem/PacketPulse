@@ -43,6 +43,14 @@ The list refreshes itself every 3 seconds. The agent finds devices in three ways
 
 A device is marked "new" if it appeared in the last 10 minutes, and "offline" if it dropped out of the ARP table and has shown no sign of life for 3 minutes. After a day without news the agent forgets it. With `sudo`, a "Local network packets" feed appears below the map: which neighbors send what to this Mac (mDNS, SSDP, ARP, DNS, ping, etc.), and each device card shows a mini chart of packets over the last minute.
 
+**"Analysis"** above the "Recent packets" table in the device window gathers everything these packets show in one window (up to 60 latest ones, which the agent keeps in memory):
+
+- **conclusions** with a rating: the device is trying the ports of this Mac, looks for others on the network over ARP, sends data over Telnet or FTP without encryption, broadcasts too often. It says separately when the Mac itself caused the packets while PacketPulse was checking ports. Vulnerabilities and dangerous ports found earlier are included too;
+- **graph**: sender → what packets → port → recipient. Click a node to keep only its packets, and their list appears under the graph;
+- **statistics**: directions, kinds of packets, volume, packets over time and who the device talked to. If you watched the device's traffic, its destinations for the week are listed below with their rating.
+
+The window does not update by itself; the "Refresh" button takes fresh packets. The Mac sees only what the device sends to it and to everyone on the network, so "nothing suspicious" is only about these packets.
+
 On large shared networks (office, building-wide Wi-Fi) the access point may hide other people's devices, so the list shows only part of the network.
 
 In the app window:
@@ -548,6 +556,7 @@ web/                    pages (main and app window), embedded into the binary
   password.js           checking your own password
   domain.js             checking your own domain
   graph.js              relationship graph (a window on the Analysis tab)
+  lan-analyze.js        "Packet analysis" window of a device: conclusions, graph, statistics
   db.js                 gear menu and the Database management window
   settings.js           Settings window: language and theme
   theme.js              light and dark theme
@@ -564,6 +573,7 @@ web/                    pages (main and app window), embedded into the binary
   objects.js            files from traffic (a window on the Packets tab)
   file.js               file analysis (a window on the Packets tab)
   i18n.js, i18n-en.js   language switch and the English dictionary
+test/                   tests of the page's calculations (node --test)
 scripts/agent-service.sh  autostart through launchd
 .github/workflows/ci.yml  automatic checks on GitHub
 helper/wifi/            PacketPulse Wi-Fi helper (Swift): Wi-Fi network names

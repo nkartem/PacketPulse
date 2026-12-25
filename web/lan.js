@@ -251,15 +251,21 @@ async function refreshDeviceModal() {
   try { res = await getJSON("api/lan/packets?ip=" + encodeURIComponent(d.ip)); } catch (e) { return; }
   const box = $("dev-pkts");
   if (!box || state.devModal !== d.ip) return;
-  setHTML(box, `<h3 style="margin-top:18px">Последние пакеты (${res.packets.length})</h3>
-    <div class="table-wrap"><table class="lanpk">
+  setHTML(box, `<div class="pk-head"><h3>Последние пакеты (${res.packets.length})</h3>
+      ${res.packets.length ? `<button class="btn2" data-pk-analyze="${esc(d.ip)}" title="Граф, статистика и выводы по этим пакетам">Анализ</button>` : ""}</div>
+    ${lanPacketsTable(res.packets)}`);
+}
+
+// Таблица пакетов: в окне устройства и в окне «Анализ пакетов».
+function lanPacketsTable(packets) {
+  return `<div class="table-wrap"><table class="lanpk">
       <thead><tr><th>Время</th><th>Куда</th><th>Протокол</th><th>Откуда → куда</th><th class="num">Размер</th><th>Что это</th></tr></thead>
-      <tbody>${res.packets.map((p) => {
+      <tbody>${packets.map((p) => {
         const dir = DIR[p.dir] || DIR.in;
         return `<tr class="${dir.cls}"><td class="mono">${clock(p.time)}</td><td title="${esc(dir.text)}"><span class="arrow">${dir.arrow}</span></td>
           <td><span class="kind">${esc(p.kind)}</span> <span class="muted small">${esc(p.proto)}</span></td>
           <td class="mono">${esc(p.src)} → ${esc(p.dst)}</td><td class="num">${p.size} Б</td><td class="wrap">${esc(p.summary)}</td></tr>`;
-      }).join("") || `<tr><td colspan="6" class="empty">Пакетов пока не было</td></tr>`}</tbody></table></div>`);
+      }).join("") || `<tr><td colspan="6" class="empty">Пакетов пока не было</td></tr>`}</tbody></table></div>`;
 }
 
 document.addEventListener("submit", async (e) => {

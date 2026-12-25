@@ -44,6 +44,8 @@ jobs:
           CGO_ENABLED=0 GOOS=windows go build -o /dev/null ./cmd/packetpulse
       - name: Синтаксис JavaScript
         run: for f in web/*.js; do node --check "$f" || exit 1; done
+      - name: Тесты JavaScript
+        run: make test-web
 
   macos:
     name: macOS

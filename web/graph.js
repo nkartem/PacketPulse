@@ -54,29 +54,28 @@ function grFilters() {
     <button class="btn2" data-gr-reset ${Object.keys(gr.pick).length || gr.q ? "" : "hidden"}>Сбросить фильтры</button>`;
 }
 
-function graphData(flows) {
+// layoutGraph раскладывает связи по колонкам. Связь это путь из узлов
+// [колонка, имя, свой ли текст], её толщина weight и оценка label.
+// Нужна и окну «Анализ пакетов» устройства (lan-analyze.js).
+function layoutGraph(items) {
   const nodes = new Map(), links = new Map();
-  const node = (col, name, own) => {
+  const node = ([col, name, own]) => {
     const id = col + ":" + name;
     if (!nodes.has(id)) nodes.set(id, { id, col, name, own, bytes: 0, flows: new Set(), risk: false, bad: false });
     return nodes.get(id);
   };
-  flows.forEach((f, i) => {
-    const bytes = f.rx + f.tx;
-    const path = [node(0, f.app || "Не определена", !f.app)];
-    if (f.host) path.push(node(1, f.host));
-    path.push(node(2, f.addr));
-    path.push(f.scope === "lan" ? node(3, "Локальная сеть", true) : f.asName ? node(3, f.asName) : node(3, "Не определён", true));
-    path.forEach((n) => { n.bytes += bytes; n.flows.add(i); });
-    // Программа и владелец обычно общие с безобидными связями: их не помечаем.
-    if (f.label === "suspicious") path.forEach((n) => { n.risk = true; n.bad ||= n.col === 1 || n.col === 2; });
+  items.forEach((it, i) => {
+    const path = it.path.map(node);
+    path.forEach((n) => { n.bytes += it.weight; n.flows.add(i); });
+    // Крайние узлы обычно общие с безобидными связями: их не помечаем.
+    if (it.label === "suspicious") path.forEach((n) => { n.risk = true; n.bad ||= n.col === 1 || n.col === 2; });
     for (let k = 1; k < path.length; k++) {
       const id = path[k - 1].id + "\n" + path[k].id;
       if (!links.has(id)) links.set(id, { a: path[k - 1], b: path[k], bytes: 0, flows: new Set(), label: "" });
       const l = links.get(id);
-      l.bytes += bytes;
+      l.bytes += it.weight;
       l.flows.add(i);
-      if (f.label === "suspicious" || (f.label === "standard" && !l.label)) l.label = f.label;
+      if (it.label === "suspicious" || (it.label === "standard" && !l.label)) l.label = it.label;
     }
   });
   // Ставим узел напротив тех, с кем он связан: линии меньше пересекаются.
@@ -94,14 +93,10 @@ function graphData(flows) {
   return { cols, rows, links: [...links.values()] };
 }
 
-function graphHTML() {
-  const found = gr.flows.filter(grHit), flows = found.slice(0, GR_MAX);
-  if (gr.loading) return `<div class="empty">Собираю трафик…</div>`;
-  if (an.error) return `<div class="banner inline err">${esc(an.error)}</div>`;
-  if (!gr.flows.length) return `<div class="empty">За этот отрезок соединений не было.</div>`;
-  if (!flows.length) return `<div class="panel empty">Ничего не найдено</div>`;
-  const g = graphData(flows), h = g.rows * GR_ROW;
-  const picked = g.cols.flat().find((n) => n.id === gr.picked);
+// drawGraph рисует раскладку. heads: заголовки колонок, tip: подсказка узла.
+function drawGraph(g, heads, pickedId, tip) {
+  const h = g.rows * GR_ROW;
+  const picked = g.cols.flat().find((n) => n.id === pickedId);
   const lit = (x) => !picked || [...x.flows].some((i) => picked.flows.has(i));
   const max = Math.max(...g.links.map((l) => l.bytes), 1);
   // Колонка занимает 19% ширины, между колонками 8%.
@@ -111,10 +106,30 @@ function graphHTML() {
     return `<path class="${l.label} ${lit(l) ? "" : "dim"}" stroke-width="${(1.2 + 8 * Math.sqrt(l.bytes / max)).toFixed(1)}" d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}"/>`;
   }).join("");
   const boxes = g.cols.flat().map((n) => `<button class="gr-node c${n.col} ${n.bad ? "bad" : ""} ${lit(n) ? "" : "dim"}" data-gr="${esc(n.id)}" aria-pressed="${n === picked}"
-      style="left:${left(n.col)}%;width:${W}%;top:${(n.y * GR_ROW - 13).toFixed(1)}px" title="${esc(n.name)} · ${fmtBytes(n.bytes)}${n.bad ? " · подозрительная связь" : ""}"${n.own ? "" : ` translate="no"`}>${n.bad ? "⚠ " : ""}${esc(n.name)}</button>`).join("");
+      style="left:${left(n.col)}%;width:${W}%;top:${(n.y * GR_ROW - 13).toFixed(1)}px" title="${esc(tip(n))}"${n.own ? "" : ` translate="no"`}>${n.bad ? "⚠ " : ""}${esc(n.name)}</button>`).join("");
+  return `<div class="gr-scroll"><div class="gr-heads">${heads.map((t, c) => `<b style="left:${left(c)}%">${t}</b>`).join("")}</div>
+    <div class="gr" style="height:${h}px"><svg viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${boxes}</div></div>`;
+}
+
+function graphData(flows) {
+  return layoutGraph(flows.map((f) => {
+    const path = [[0, f.app || "Не определена", !f.app]];
+    if (f.host) path.push([1, f.host]);
+    path.push([2, f.addr], f.scope === "lan" ? [3, "Локальная сеть", true] : f.asName ? [3, f.asName] : [3, "Не определён", true]);
+    return { path, weight: f.rx + f.tx, label: f.label };
+  }));
+}
+
+function graphHTML() {
+  const found = gr.flows.filter(grHit), flows = found.slice(0, GR_MAX);
+  if (gr.loading) return `<div class="empty">Собираю трафик…</div>`;
+  if (an.error) return `<div class="banner inline err">${esc(an.error)}</div>`;
+  if (!gr.flows.length) return `<div class="empty">За этот отрезок соединений не было.</div>`;
+  if (!flows.length) return `<div class="panel empty">Ничего не найдено</div>`;
+  const g = graphData(flows);
+  const picked = g.cols.flat().find((n) => n.id === gr.picked);
   return `${alertsHTML(flows)}<p class="muted small gr-info" aria-live="polite">${picked ? pickedHTML(picked, flows) : "Нажмите на узел, чтобы увидеть только его связи. Толщина линии показывает объём, цвет: жёлтый требует внимания, красный подозрительный."}</p>
-    <div class="gr-scroll"><div class="gr-heads">${GR_COLS.map(([, t], c) => `<b style="left:${left(c)}%">${t}</b>`).join("")}</div>
-    <div class="gr" style="height:${h}px"><svg viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${boxes}</div></div>
+    ${drawGraph(g, GR_COLS.map(([, t]) => t), gr.picked, (n) => `${n.name} · ${fmtBytes(n.bytes)}${n.bad ? " · подозрительная связь" : ""}`)}
     ${found.length > flows.length ? `<p class="muted small">Показаны подозрительные и самые крупные связи: ${flows.length} из ${found.length}. Остальные найдут поиск и фильтры.</p>` : ""}`;
 }
 
