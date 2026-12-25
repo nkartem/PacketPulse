@@ -634,6 +634,24 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .gr-node.dim { opacity: .3; }
 .gr-node[aria-pressed="true"] { background: var(--panel-2); border-color: var(--tx); font-weight: 600; }
 
+/* анализ пакетов устройства */
+.pk-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 18px 0 10px; }
+.modal-body .pk-head h3 { margin: 0; }
+.modal-body > .pk-head:first-child { margin-top: 0; }
+.la-verdict { border-left: 3px solid var(--rx); }
+.la-verdict.warn { border-left-color: var(--warn); }
+.la-verdict.bad { border-left-color: var(--bad); }
+.modal-body .la-verdict h3 { margin-top: 0; }
+.la-find { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; align-items: start; margin-top: 12px; }
+.la-find > span { justify-self: start; }
+.la-kind { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px 64px; gap: 10px; align-items: center; margin-top: 8px; font-size: 13px; }
+.la-kind .num { text-align: right; }
+.la-bar { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
+.la-bar i { display: block; height: 100%; border-radius: 4px; background: var(--c-tx); }
+.la-picked { margin-top: 12px; max-height: 320px; overflow: auto; }
+.la-host { overflow-wrap: anywhere; }
+@media (max-width: 620px) { .la-find { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+
 /* проверка домена */
 .dom-form { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
 .dom-form input { flex: 1 1 220px; min-width: 0; }

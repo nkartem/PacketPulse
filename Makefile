@@ -1,4 +1,4 @@
-.PHONY: token agent agent-sudo build test up start stop restart logs status down wifi-helper helper-start migrate install-agent install-agent-sudo uninstall-agent agent-status
+.PHONY: token agent agent-sudo build test test-web up start stop restart logs status down wifi-helper helper-start migrate install-agent install-agent-sudo uninstall-agent agent-status
 
 # Общий секрет агента и Docker. Создаётся один раз, лежит в .env (не в git).
 token:
@@ -39,6 +39,10 @@ build:
 
 test:
 	go test ./...
+
+# Тесты расчётов страницы (нужен Node.js)
+test-web:
+	node --test test/*.test.js
 
 # Собрать образ из текущего кода и поднять веб-интерфейс в Docker.
 # Нужно в первый раз и после изменений в коде.
