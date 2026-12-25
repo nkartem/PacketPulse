@@ -119,7 +119,7 @@ function deviceCard(d) {
     <div role="button" class="device ${d.isRouter ? "is-router" : ""} ${d.isSelf ? "is-self" : ""} ${d.online ? "" : "offline"} ${hot ? "hot" : ""}" data-dev="${esc(d.ip)}" tabindex="0">
       <div class="dev-left">${deviceIcon(d)}<span class="status ${d.online ? "on" : ""}" title="${d.online ? "в сети" : "не в сети"}"></span></div>
       <div class="dev-text">
-        <div class="dev-name">${esc(devTitle(d))}${d.new ? ` <span class="new">новое</span>` : ""}${camTag(d)}</div>
+        <div class="dev-name"><span class="ell" title="${esc(devTitle(d))}">${esc(devTitle(d))}</span>${d.new ? ` <span class="new">новое</span>` : ""}${camTag(d)}</div>
         <div class="mono">${esc(d.ip)}</div>
         <div class="muted small ell">${esc(d.isSelf ? d.hostname || "" : d.vendor && d.vendor !== devTitle(d) ? shortVendor(d.vendor) : d.randomMac ? "частный MAC" : d.mac || "")}</div>
         ${passLine(d)}
