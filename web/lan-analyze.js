@@ -153,6 +153,14 @@ const LA_VERDICT = {
   bad: ["bad", "Есть подозрительное"], warn: ["warn", "Стоит проверить"], ok: ["ok", "Ничего подозрительного не видно"],
 };
 
+// Вывод и находки. Пустой level: выводов ещё нет. more(f): что добавить к находке.
+// Нужна и окну «Анализ» вкладки «Пакеты» (review.js).
+function laVerdictHTML(level, intro, findings, more = () => "") {
+  const [cls, text] = LA_VERDICT[level] || ["ok", "Выводов пока нет"];
+  return `<div class="panel la-verdict ${cls}"><h3>${text}</h3>${intro}
+    ${findings.map((f) => `<div class="la-find">${levelTag(...NOTE_LEVEL[f.level])}<div><b>${esc(f.title)}</b><div class="small muted">${esc(f.text)}</div>${more(f)}</div></div>`).join("")}</div>`;
+}
+
 function laStatsHTML(a, d, flows) {
   const tile = (label, x, cls) => `<div><div class="label">${label}</div><div class="value ${cls}">${fmtNum(x.n)}</div><div class="muted small">${fmtBytes(x.bytes)}</div></div>`;
   const max = a.kinds[0]?.n || 1;
@@ -226,12 +234,10 @@ async function openLanAnalysis(ip) {
       if (!body.isConnected) return;
       a = laAnalyze(res.packets, now, flows);
       picked = "";
-      const [cls, text] = LA_VERDICT[a.level];
       const seen = a.list.length
         ? `<p class="muted small">Разобрано пакетов: ${fmtNum(a.total.n)}. Это последние пакеты, которые агент держит в памяти. Mac видит только то, что устройство шлёт ему и всем в сети.</p>`
         : `<div class="empty">Пакетов пока не было</div>`;
-      verdict.innerHTML = `<div class="panel la-verdict ${cls}"><h3>${a.list.length || a.findings.length ? text : "Выводов пока нет"}</h3>${seen}
-        ${a.findings.map((f) => `<div class="la-find">${levelTag(...NOTE_LEVEL[f.level])}<div><b>${esc(f.title)}</b><div class="small muted">${esc(f.text)}</div></div></div>`).join("")}</div>`;
+      verdict.innerHTML = laVerdictHTML(a.list.length || a.findings.length ? a.level : "", seen, a.findings);
       stats.innerHTML = a.list.length ? laStatsHTML(a, now, flows) : laFlowsHTML(flows, now);
       draw();
     } catch (e) {

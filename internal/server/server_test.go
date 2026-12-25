@@ -387,6 +387,16 @@ func TestObjectsAPI(t *testing.T) {
 	}
 }
 
+func TestReviewAPI(t *testing.T) {
+	h := newAgent(t, "")
+	if w := get(h, "/api/wire/review", "localhost", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"flows":[]`) {
+		t.Errorf("пустой обзор: %d %s", w.Code, w.Body)
+	}
+	if w := get(h, "/api/wire/review?filter=tcp+%3D%3D%3D", "localhost", nil); w.Code != http.StatusBadRequest {
+		t.Errorf("ошибка в фильтре: %d", w.Code)
+	}
+}
+
 func TestFileAPI(t *testing.T) {
 	h := newAgent(t, "")
 	post := func(query, ct string, body []byte) *httptest.ResponseRecorder {
