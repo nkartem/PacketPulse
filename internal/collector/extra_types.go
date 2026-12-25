@@ -108,4 +108,6 @@ type Connection struct {
 	RxBps      float64 `json:"rxBps"`
 	TxBps      float64 `json:"txBps"`
 	RTTms      float64 `json:"rttMs"`
+
+	path string // файл программы, как его назвала ps
 }

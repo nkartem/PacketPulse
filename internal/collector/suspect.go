@@ -3,8 +3,10 @@ package collector
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,12 +55,12 @@ func newSuspectWatch() *suspectWatch {
 // (торренты, звонки) десятки адресатов в минуту это обычное дело.
 func (w *suspectWatch) observe(now time.Time, conns []Connection) []store.Event {
 	var res []store.Event
-	alert := func(key, title, text string) {
+	alert := func(key, title, text string, d store.EventDetails) {
 		if now.Before(w.muted[key]) {
 			return
 		}
 		w.muted[key] = now.Add(suspectQuiet)
-		res = append(res, store.Event{Time: now, Kind: suspectKind, Title: title, Text: text})
+		res = append(res, store.Event{Time: now, Kind: suspectKind, Title: title, Text: text, Details: &d})
 	}
 	for _, c := range conns {
 		port, err := strconv.Atoi(c.RemotePort)
@@ -75,23 +77,50 @@ func (w *suspectWatch) observe(now time.Time, conns []Connection) []store.Event 
 			continue
 		}
 		app := cmp.Or(c.App, c.Process)
+		base := store.EventDetails{App: app, PIDs: []int{c.PID}, Path: c.path}
 		if what, bad := RiskyPorts[port]; bad && scope == "internet" {
 			alert("port|"+app+"|"+c.RemotePort, "Подозрительное соединение",
-				fmt.Sprintf("%s → %s · небезопасный порт: %s", app, net.JoinHostPort(addr, c.RemotePort), what))
+				fmt.Sprintf("%s → %s · небезопасный порт: %s", app, net.JoinHostPort(addr, c.RemotePort), what), with(base, func(d *store.EventDetails) {
+					d.Addr, d.Host, d.Port = addr, c.Site, c.RemotePort
+				}))
 		}
 		if !w.ready {
 			continue // открыто до запуска агента: когда именно, неизвестно
 		}
-		if n := note(w.ports, app+"|"+addr, c.RemotePort, now); n >= portsPerMin {
-			alert("ports|"+app+"|"+addr, "Похоже на перебор портов",
-				fmt.Sprintf("%s → %s · разных портов за минуту: %d", app, addr, n))
+		// Вторая копия PacketPulse проверяет порты домашних устройств, как и сам
+		// агент. Молчать о ней нельзя (в её процесс могли вмешаться), поэтому
+		// остаётся запись в журнале. Счёт у неё свой: чужая программа с тем же
+		// именем за ней не спрячется.
+		who, own := app, scope == "lan" && sameAgent(c.PID)
+		if own {
+			who = ownMark + app
+		}
+		if n := note(w.ports, who+"|"+addr, c.RemotePort, now); n >= portsPerMin {
+			ports := w.ports[who+"|"+addr]
+			d := with(base, func(d *store.EventDetails) {
+				d.Addr, d.Ports, d.From, d.Count = addr, byNumber(ports), earliest(ports), n
+			})
+			text := fmt.Sprintf("%s → %s · разных портов за минуту: %d", app, addr, n)
+			if own {
+				w.own(&res, now, "ports|"+who+"|"+addr, "Проверка портов другой копией PacketPulse", text, d)
+			} else {
+				alert("ports|"+who+"|"+addr, "Похоже на перебор портов", text, d)
+			}
 		}
 		if scope == "internet" && CommonPorts[port] {
 			continue // браузер открывает десятки сайтов за минуту
 		}
-		if n := note(w.hosts, app+"|"+scope+"|"+c.RemotePort, addr, now); n >= hostsPerMin {
-			alert("hosts|"+app+"|"+scope+"|"+c.RemotePort, "Похоже на перебор адресов",
-				fmt.Sprintf("%s · порт %s · разных адресов за минуту: %d", app, c.RemotePort, n))
+		if n := note(w.hosts, who+"|"+scope+"|"+c.RemotePort, addr, now); n >= hostsPerMin {
+			hosts := w.hosts[who+"|"+scope+"|"+c.RemotePort]
+			d := with(base, func(d *store.EventDetails) {
+				d.Port, d.Hosts, d.From, d.Count = c.RemotePort, slices.Sorted(maps.Keys(hosts)), earliest(hosts), n
+			})
+			key, text := "hosts|"+who+"|"+scope+"|"+c.RemotePort, fmt.Sprintf("%s · порт %s · разных адресов за минуту: %d", app, c.RemotePort, n)
+			if own {
+				w.own(&res, now, key, "Проверка сети другой копией PacketPulse", text, d)
+			} else {
+				alert(key, "Похоже на перебор адресов", text, d)
+			}
 		}
 	}
 	w.ready = true
@@ -106,6 +135,43 @@ func (w *suspectWatch) observe(now time.Time, conns []Connection) []store.Event 
 	for k, until := range w.muted {
 		if !now.Before(until) {
 			delete(w.muted, k)
+		}
+	}
+	return res
+}
+
+const (
+	ownKind = "own"
+	ownMark = "\x00" // впереди имени программы: таких имён не бывает
+)
+
+// own записывает в журнал событий то, что делает другая копия PacketPulse.
+func (w *suspectWatch) own(res *[]store.Event, now time.Time, key, title, text string, d store.EventDetails) {
+	if now.Before(w.muted[key]) {
+		return
+	}
+	w.muted[key] = now.Add(suspectQuiet)
+	d.Copy = copySame
+	*res = append(*res, store.Event{Time: now, Kind: ownKind, Title: title, Text: text, Read: true, Details: &d})
+}
+
+func with(d store.EventDetails, f func(*store.EventDetails)) store.EventDetails {
+	f(&d)
+	return d
+}
+
+// byNumber возвращает порты по возрастанию.
+func byNumber(ports map[string]time.Time) []string {
+	return slices.SortedFunc(maps.Keys(ports), func(a, b string) int {
+		return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b))
+	})
+}
+
+func earliest(m map[string]time.Time) *time.Time {
+	var res *time.Time
+	for _, t := range m {
+		if res == nil || t.Before(*res) {
+			res = &t
 		}
 	}
 	return res
@@ -155,7 +221,7 @@ func (w *routerWatch) check(now time.Time, lan LANInfo) *store.Event {
 			}
 			w.muted = now.Add(suspectQuiet)
 			return &store.Event{Time: now, Kind: suspectKind, Title: "Возможна подмена роутера",
-				Text: fmt.Sprintf("Адрес роутера %s теперь отвечает с MAC устройства %s. Трафик может идти через него", w.ip, ip), MAC: router.MAC}
+				Text: fmt.Sprintf("Адрес роутера %s теперь отвечает с MAC устройства %s. Трафик может идти через него", w.ip, ip), MAC: router.MAC, Details: &store.EventDetails{Addr: w.ip}}
 		}
 	}
 	if router.IP != w.ip || router.MAC != w.mac {

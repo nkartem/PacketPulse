@@ -89,7 +89,8 @@ func (w *blockedWatch) check(now time.Time, lan LANInfo) []store.Event {
 			continue
 		}
 		if _, ok := w.seen[d.MAC]; !ok {
-			res = append(res, store.Event{Time: now, Kind: "blocked", Title: "Нежелательное устройство в сети", Text: deviceLabel(d), MAC: d.MAC})
+			res = append(res, store.Event{Time: now, Kind: "blocked", Title: "Нежелательное устройство в сети", Text: deviceLabel(d), MAC: d.MAC,
+				Details: &store.EventDetails{Addr: d.IP}})
 		}
 		w.seen[d.MAC] = now
 	}

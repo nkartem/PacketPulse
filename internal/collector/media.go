@@ -210,7 +210,11 @@ func (w *sensorWatch) update(cur *SensorState, next SensorState, now time.Time, 
 	if len(next.Devices) > 0 {
 		text += " · " + strings.Join(next.Devices, ", ")
 	}
-	return &store.Event{Time: now, Kind: kind, Title: title, Text: text}
+	var d *store.EventDetails
+	if len(next.Apps) == 1 && !next.AppsGuess {
+		d = &store.EventDetails{App: next.Apps[0]}
+	}
+	return &store.Event{Time: now, Kind: kind, Title: title, Text: text, Details: d}
 }
 
 // ---------- поток по сети ----------
@@ -306,7 +310,8 @@ func (s *streamWatch) add(now time.Time, conns []Connection, rtp func(c Connecti
 			continue
 		}
 		s.muted[app] = now.Add(mediaQuiet)
-		res = append(res, store.Event{Time: now, Kind: "stream", Title: streamTitle(st), Text: streamText(st)})
+		res = append(res, store.Event{Time: now, Kind: "stream", Title: streamTitle(st), Text: streamText(st),
+			Details: &store.EventDetails{App: app, PIDs: []int{f.conn.PID}, Path: f.conn.path, Addr: stripZone(f.conn.RemoteAddr), Port: f.conn.RemotePort, From: &f.hotSince}})
 	}
 	for k, t := range s.muted {
 		if now.After(t) {

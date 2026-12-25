@@ -27,6 +27,8 @@ type Monitor struct {
 	c       *Collector
 	st      *store.Store
 	lanScan bool
+	ctx     context.Context // пока работает Run
+	bg      sync.WaitGroup  // дописывает подробности событий
 }
 
 // NewMonitor. lanScan разрешает самому искать устройства в сети.
@@ -37,6 +39,8 @@ func NewMonitor(c *Collector, st *store.Store, lanScan bool) *Monitor {
 
 // Run возвращается после отмены контекста, когда всё записано.
 func (m *Monitor) Run(ctx context.Context) {
+	m.ctx = ctx
+	defer m.bg.Wait()
 	names, err := m.st.DeviceNames()
 	logErr("имена устройств", err)
 	m.c.SetDeviceNames(names)
@@ -144,7 +148,12 @@ func (m *Monitor) emit(e *store.Event) {
 	if e == nil {
 		return
 	}
-	logErr("событие", m.st.AddEvent(*e))
+	id, err := m.st.InsertEvent(*e)
+	logErr("событие", err)
+	if err == nil && e.Details != nil && m.ctx != nil && (len(e.Details.PIDs) > 0 || e.MAC == "" && e.Details.Addr != "") {
+		d := *e.Details
+		m.bg.Go(func() { m.describe(id, d) })
+	}
 	mode, err := NotifyMode(m.st)
 	logErr("правила уведомлений", err)
 	if loud(*e, m.c.deviceMark(e.MAC), mode) {
@@ -174,7 +183,7 @@ func (m *Monitor) sample(ctx context.Context) {
 		if len(conns) > 0 {
 			logErr("журнал соединений", m.st.SaveConns(conns))
 		}
-		up.add(m.c.withoutSpeedTest(traffic, now))
+		up.add(m.c.withoutSpeedTest(s.takeUploads(), now))
 		for _, e := range up.check(now, func(app string) float64 {
 			v, err := m.st.TypicalUpload(app, now)
 			logErr("обычная отправка", err)

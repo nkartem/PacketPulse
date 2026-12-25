@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -440,9 +439,10 @@ func (c *Collector) runSpeed(ctx context.Context, st *store.Store) {
 	s.wg.Wait()
 }
 
-// withoutSpeedTest убирает из строк трафика самого агента, если недавно шёл
-// тест скорости: иначе он принял бы свою отправку за необычно большую.
-func (c *Collector) withoutSpeedTest(rows []store.Traffic, now time.Time) []store.Traffic {
+// withoutSpeedTest убирает отправку самого агента, если недавно шёл тест
+// скорости: иначе он принял бы её за необычно большую. Узнаёт себя по номеру
+// процесса: назваться так же может любая программа.
+func (c *Collector) withoutSpeedTest(rows []upload, now time.Time) []upload {
 	s := &c.speed
 	s.mu.Lock()
 	recent := s.status.Running || !s.ended.IsZero() && now.Sub(s.ended) < 2*time.Minute
@@ -450,10 +450,5 @@ func (c *Collector) withoutSpeedTest(rows []store.Traffic, now time.Time) []stor
 	if !recent {
 		return rows
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		return rows
-	}
-	self := filepath.Base(exe)
-	return slices.DeleteFunc(slices.Clone(rows), func(r store.Traffic) bool { return r.App == self })
+	return slices.DeleteFunc(rows, func(r upload) bool { return r.pid == os.Getpid() })
 }

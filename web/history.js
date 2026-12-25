@@ -189,16 +189,12 @@ function renderJournal() {
     : `<div class="panel empty">${jour.q || jourFiltered() ? "Ничего не найдено" : "Пока ни одного соединения"}</div>`));
 }
 
-$("journal").addEventListener("click", async (e) => {
+$("journal").addEventListener("click", (e) => {
   if (e.target.id === "jourMore") return loadJournal(jour.rows.at(-1).id);
   const a = e.target.closest("a.ip");
   if (!a) return;
   e.preventDefault();
-  openModal("Адрес " + a.dataset.ip, `<div class="empty">Запрашиваю реестры (RDAP, ASN, DNS)…</div>`);
-  let info;
-  try { info = await getJSON("api/ipinfo?ip=" + encodeURIComponent(a.dataset.ip)); } catch (err) { info = { error: err.message }; }
-  const body = modalBody();
-  if (body) body.innerHTML = ipInfoHTML(info);
+  showIP(a.dataset.ip);
 });
 let jourTyping = null;
 $("jourSearch").addEventListener("input", () => {
@@ -243,6 +239,7 @@ const EVENT_ICON = {
   stream: `<path d="M3 10h2l2-5 3 10 3-8 2 3h2"/>`,
   autostart: `<path d="M10 2.500v7M6 5.200a6.500 6.500 0 1 0 8 0"/>`,
   digest: `<rect x="4" y="2.500" width="12" height="15" rx="2"/><path d="M7 7h6M7 10h6M7 13h3.500"/>`,
+  own: `<circle cx="9" cy="9" r="5.500"/><path d="m13 13 4 4M6.800 9l1.700 1.700 3-3.200"/>`,
   suspicious: `<path d="M10 3 17.500 16.500h-15zM10 8v4M10 14v.500"/>`,
   offline: `<circle cx="10" cy="10" r="7"/><path d="m5 5 10 10"/>`, online: `<circle cx="10" cy="10" r="7"/><path d="m6.800 10.200 2.200 2.200 4.200-4.600"/>`,
 };
@@ -258,13 +255,14 @@ async function pollEvents() {
 
 document.addEventListener("click", (e) => { if (e.target.id === "bellAll") { closeModal(); setTab("events"); } });
 
-$("bell").addEventListener("click", async () => {
+$("bell").addEventListener("click", openBell);
+async function openBell() {
   const body = openModal("Уведомления", `<div class="empty">Загружаю…</div>`);
   try {
     const d = await getJSON("api/events");
     body.innerHTML = d.events.length ? `<p><button class="btn2" id="bellAll">Все события, поиск и отчёт</button></p><div class="events">${d.events.map((e) => `
-      <div class="event ${e.read ? "" : "unread"}"><svg viewBox="0 0 20 20" class="ui-ico event-ico e-${esc(e.kind)}" aria-hidden="true">${EVENT_ICON[e.kind] || ""}</svg>
-        <div><div class="event-title">${esc(e.title)}</div><div class="muted">${esc(e.text)}</div>${e.kind === "digest" ? `<button class="btn2" data-digest-at="${Date.parse(e.time) / 1000}">Открыть сводку</button>` : ""}</div>
+      <div class="event ${e.read ? "" : "unread"}" data-ev="${e.id}"><svg viewBox="0 0 20 20" class="ui-ico event-ico e-${esc(e.kind)}" aria-hidden="true">${EVENT_ICON[e.kind] || ""}</svg>
+        <div><div class="event-title">${evOpen(e)}</div><div class="muted">${esc(e.text)}</div>${e.kind === "digest" ? `<button class="btn2" data-digest-at="${Date.parse(e.time) / 1000}">Открыть сводку</button>` : ""}</div>
         <span class="muted small">${esc(new Date(e.time).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span></div>`).join("")}</div>`
       : `<div class="empty">Пока ничего не случилось. Здесь появятся новые устройства в сети, подозрительные соединения, необычно большая отправка данных, пропажа интернета, опасные уязвимости устройств, открывшиеся порты, включение камеры и микрофона и звонки.</div>`;
     await fetch("api/events/read", { method: "POST" });
@@ -272,6 +270,6 @@ $("bell").addEventListener("click", async () => {
   } catch (e) {
     body.innerHTML = `<div class="banner inline err">${esc(e.message)}</div>`;
   }
-});
+}
 
 document.addEventListener("DOMContentLoaded", pollEvents);

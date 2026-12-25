@@ -20,6 +20,7 @@ type sampler struct {
 	tuples  map[string]time.Time // когда видели соединение, без привязки к PID
 	short   []*store.Conn        // закрылись между замерами, видел только захват
 	traffic map[trafficKey]*store.Traffic
+	uploads map[uploadKey]*upload // то же в интернет, но по процессам
 }
 
 type tracked struct {
@@ -29,6 +30,12 @@ type tracked struct {
 	rx, tx               uint64
 	seen                 time.Time
 	dirty                bool
+}
+
+type uploadKey struct {
+	minute int64
+	pid    int
+	app    string
 }
 
 type trafficKey struct {
@@ -47,7 +54,7 @@ type shortFlow struct {
 const forgetConn = time.Minute
 
 func newSampler() *sampler {
-	return &sampler{conns: map[string]*tracked{}, tuples: map[string]time.Time{}, traffic: map[trafficKey]*store.Traffic{}}
+	return &sampler{conns: map[string]*tracked{}, tuples: map[string]time.Time{}, traffic: map[trafficKey]*store.Traffic{}, uploads: map[uploadKey]*upload{}}
 }
 
 func tupleKey(proto, la, lp, ra, rp string) string {
@@ -108,6 +115,7 @@ func (s *sampler) add(now time.Time, conns []Connection) {
 			row.Tx += tx
 			if c.Scope == "internet" {
 				row.TxInet += tx
+				s.upload(row.Minute, c, tx)
 			}
 		}
 	}
@@ -118,6 +126,27 @@ func (s *sampler) add(now time.Time, conns []Connection) {
 		}
 	}
 	s.ready = true
+}
+
+func (s *sampler) upload(minute time.Time, c *Connection, tx uint64) {
+	if tx == 0 {
+		return
+	}
+	k := uploadKey{minute.Unix(), c.PID, c.App}
+	if s.uploads[k] == nil {
+		s.uploads[k] = &upload{app: c.App, pid: c.PID, path: c.path, own: sameAgent(c.PID), minute: minute}
+	}
+	s.uploads[k].bytes += tx
+}
+
+// takeUploads отдаёт накопленную отправку по процессам.
+func (s *sampler) takeUploads() []upload {
+	var res []upload
+	for _, u := range s.uploads {
+		res = append(res, *u)
+	}
+	clear(s.uploads)
+	return res
 }
 
 // delta: прирост счётчика. Если он стал меньше, порт заняло новое соединение.

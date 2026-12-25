@@ -155,12 +155,14 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
 - **Events**: all events in one feed by day, for a day, 7 days or 31 days. Besides the notifications listed below, closed ports and the Mac moving to another network are recorded here without a pop-up.
   - The search looks for all the words at once, including your device names and MAC addresses. Next to it are a filter by kind of event and the "hide trusted devices" checkbox.
   - "HTML report" downloads the events found as one page that opens without PacketPulse and without the internet. "PDF report" opens the print dialog with the same report: choose "Save as PDF" there. The report contains names and addresses of your devices, so do not send it to strangers.
+  - Click an event here or in the bell to see its details: what it means and what to do, the app (where it is, who signed it, who started it), the address, ports, volume, time and connections from the log. Buttons lead to the device, the app, the log and the connection graph.
+  - The agent saves the details together with the event, so they remain after the app closes. Events recorded before this update show only what could be found in their text and in the connection log.
 - **Notifications** (the bell and macOS system notifications):
   - a new device on the network. Devices are remembered separately for each network (by the router's MAC). On an unfamiliar network the agent silently remembers everyone for the first 10 minutes;
   - an unusually large upload: an app sent more than 100 MB to the internet in 10 minutes and at least 5 times more than is usual for it (based on 7 days of history). At most once every 6 hours per app;
   - suspicious activity, at most once a day for the same thing:
     - an app connects to an internet address on an unsafe port: Telnet, FTP, SMB, NetBIOS, RDP, MySQL, PostgreSQL;
-    - it looks like a scan: within a minute an app opened TCP connections to 20 or more ports of one address, or to 30 or more addresses on one port (on the internet, common ports such as 443 do not count). PacketPulse's own port checks are not counted;
+    - it looks like a scan: within a minute an app opened TCP connections to 20 or more ports of one address, or to 30 or more addresses on one port (on the internet, common ports such as 443 do not count). PacketPulse's own port checks are not counted. If a second running copy with exactly the same code checks the local network (the agent compares the code signature reported by the macOS kernel, not the name), the event goes only to the log. A different build of PacketPulse causes a normal notification, and the details say that the app calls itself PacketPulse;
     - the router may be spoofed (ARP spoofing): the router address started answering with the MAC of another device on this network. Replacing the router with a mesh node can look the same.
 
     - it looks like password guessing against this Mac: 10 or more connections in 5 minutes from one address to SSH, screen sharing or file sharing. The agent sees the connections, not the passwords, and blocks nothing;
@@ -489,6 +491,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/journal?q=chrome&before=123`: connection log, newest first. Filters: `proto=tcp|udp`, `scope=internet|lan`, `range=hour|day|week`, `open=1`, `min=` (bytes). They also work in `journal.csv`.
 - `GET /api/events`, `POST /api/events/read`: notifications, mark them as read.
 - `GET /api/events/log?days=7&after=123`: the event log for 1–31 days, newest first, at most 5000. `after=`: only newer than this record.
+- `GET /api/events/item?id=123`: details of one event: the app, device, ports and connections from the log.
 - `POST /api/lan/mark` with JSON `{"mac":"…","mark":"trusted"}`: a device mark, `trusted`, `blocked` or empty. `POST /api/lan/mark/online` with JSON `{}`: trust everyone online now without a mark.
 - `GET /api/notify`, `POST /api/notify` with JSON `{"mode":"unknown"}`: what macOS notifications pop up about, `all` or `unknown`.
 - `GET /api/speed`: speed test progress, earlier tests and the schedule. `POST /api/speed/run` with JSON `{}`: start a test. `POST /api/speed` with JSON `{"every":12}`: the schedule, 0, 6, 12 or 24 hours.
@@ -535,6 +538,8 @@ internal/collector/     data collection
   wifi_darwin.go        Wi-Fi on macOS (system_profiler, ipconfig, networksetup)
   wifihelper_darwin.go  Wi-Fi network names from the helper
   procinfo*.go          app card: path, signature, who started it
+  eventinfo.go          event details: the app, MAC, a PacketPulse copy
+  samecode_darwin.go    whether it is the same code as the agent (kernel code signature)
   autostart.go          autostart: launchd and cron entries
   conns_darwin.go       a process's connections on macOS (nettop -p)
   extras.go             Wi-Fi cache, connection speeds, reverse DNS
@@ -584,6 +589,7 @@ internal/store/         SQLite database
   admin.go              database size, structure and cleanup (Database management window)
 internal/server/        HTTP: API, proxy, serving the page, host and token checks (guard.go)
   digest.go             daily digest
+  eventitem.go          details of one event
   rules.go              event log, device marks, notification rules, speed test
 web/                    pages (main and app window), embedded into the binary
   scheme.js             network map, speed chart, most active apps
@@ -603,6 +609,7 @@ web/                    pages (main and app window), embedded into the binary
   autostart.js          the Autostart window
   history.js            history, log, notifications
   events.js             event log and report
+  eventinfo.js          the "Event details" window
   media.js              camera, microphone and calls
   quality.js            connection quality
   speed.js              speed test

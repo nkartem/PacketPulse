@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/nkartem/PacketPulse/internal/store"
@@ -162,7 +163,7 @@ func portEvent(d Device, r *DevCheck) *store.Event {
 	rank := map[string]int{"bad": 0, "warn": 1, "": 2}
 	slices.SortStableFunc(fresh, func(a, b PortChange) int { return cmp.Compare(rank[a.Risk], rank[b.Risk]) })
 	return &store.Event{Time: time.Now(), Kind: "port", Title: "На устройстве открылся порт", Text: portText(d, fresh),
-		MAC: d.MAC, Danger: fresh[0].Risk == "bad"}
+		MAC: d.MAC, Danger: fresh[0].Risk == "bad", Details: &store.EventDetails{Addr: d.IP, Ports: eventPorts(fresh)}}
 }
 
 // closedEvent записывает в журнал событий порты, которые закрылись. Это не
@@ -172,7 +173,20 @@ func closedEvent(d Device, r *DevCheck) *store.Event {
 	if len(gone) == 0 {
 		return nil
 	}
-	return &store.Event{Time: time.Now(), Kind: "portclosed", Title: "На устройстве закрылся порт", Text: portText(d, gone), MAC: d.MAC, Read: true}
+	return &store.Event{Time: time.Now(), Kind: "portclosed", Title: "На устройстве закрылся порт", Text: portText(d, gone), MAC: d.MAC, Read: true,
+		Details: &store.EventDetails{Addr: d.IP, Ports: eventPorts(gone)}}
+}
+
+// eventPorts: порты в том виде, в каком их хранят подробности события.
+func eventPorts(list []PortChange) []string {
+	res := make([]string, len(list))
+	for i, c := range list {
+		res[i] = strconv.Itoa(c.Port)
+		if c.Proto != "" {
+			res[i] += "/" + c.Proto
+		}
+	}
+	return res
 }
 
 // portText: устройство, первый порт из списка и сколько ещё.

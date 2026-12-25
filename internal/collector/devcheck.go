@@ -355,7 +355,8 @@ func vulnEvent(d Device, prev, cur *VulnScan) *store.Event {
 	if n := len(fresh) - 1; n > 0 {
 		text += fmt.Sprintf(" и ещё %d", n)
 	}
-	return &store.Event{Time: time.Now(), Kind: "vuln", Title: "Возможна опасная уязвимость", Text: text, MAC: d.MAC}
+	return &store.Event{Time: time.Now(), Kind: "vuln", Title: "Возможна опасная уязвимость", Text: text, MAC: d.MAC,
+		Details: &store.EventDetails{Addr: d.IP}}
 }
 
 func (c *Collector) deviceAbout(d Device) *DeviceAbout {
