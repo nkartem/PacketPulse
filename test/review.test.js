@@ -70,3 +70,20 @@ test("у всех текстов окна есть английский пере
   const left = tr(src + html).match(/[А-Яа-яЁё]+/g);
   assert.equal(left, null, String(left));
 });
+
+test("подсказка о видимости: есть при захвате, нет у файла", () => {
+  const r = { packets: 1, bytes: 60, start: "2026-01-01T00:00:00Z", duration: 1, flowCount: 0, level: "", findings: [], bars: [], protos: [], hosts: [], procs: [] };
+  const hint = "Обычно здесь виден только трафик этого Mac";
+  run(`ws.status = { source: "live" }`);
+  assert.ok(analysis(r, noName).includes(hint));
+  run(`ws.status = { source: "file" }`);
+  assert.ok(!analysis(r, noName).includes(hint));
+});
+
+test("подсказка на вкладке «Пакеты» переведена целиком", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../web/index.html"), "utf8");
+  const block = html.match(/<details class="ws-scope"[\s\S]*?<\/details>/)[0];
+  const texts = block.split(/<[^>]+>/).map((s) => s.trim()).filter(Boolean);
+  assert.ok(texts.length > 10);
+  for (const t of texts) assert.doesNotMatch(tr(t), /[А-Яа-яЁё]/);
+});
