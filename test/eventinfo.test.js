@@ -60,14 +60,14 @@ test("старое событие без подробностей", () => {
 });
 
 test("тест скорости macOS узнаётся по подписи, а не только по имени", () => {
-  const up = (p, over) => ru("evInfoHTML")(item({ kind: "upload", title: "Необычно большая отправка", details: { app: "networkQuality", pids: [5], path: "/usr/bin/networkQuality", bytes: 2e8, proc: p, ...over } }));
+  const up = (p, over) => ru("evInfoHTML")(item({ kind: "upload", title: "Необычно большая отправка", details: { app: "networkQuality", pids: [5], path: "/usr/bin/networkQuality", checked: "same", bytes: 2e8, proc: p, ...over } }));
   assert.match(up(proc({ path: "/usr/bin/networkQuality", sign: { kind: "apple" } })), /По подписи это тест скорости/);
   assert.match(up(proc({ pids: [], path: "/usr/bin/networkQuality", sign: { kind: "apple" } })), /агент не смог[^]*могли подменить/);
   const nq = proc({ path: "/usr/bin/networkQuality", sign: { kind: "apple" } });
-  for (const [p, over] of [[proc({ path: "/tmp/networkQuality" })], [nq, { path: "/tmp/networkQuality" }], [nq, { path: "" }], [nq, { pids: [5, 6] }]]) {
+  for (const [p, over] of [[proc({ path: "/tmp/networkQuality" })], [nq, { checked: "changed" }], [nq, { checked: undefined }], [nq, { pids: [5, 6] }]]) {
     assert.doesNotMatch(up(p, over), /По подписи это/);
   }
-  assert.match(up(nq, { path: "/tmp/networkQuality" }), /уже другой файл[^]*\/tmp\/networkQuality/);
+  assert.match(up(nq, { path: "/tmp/networkQuality", checked: "changed" }), /уже другой файл[^]*\/tmp\/networkQuality/);
   assert.match(up(nq, { pids: [5, 6] }), /несколько процессов/);
 });
 
@@ -79,9 +79,9 @@ test("всё переведено на английский", () => {
   for (const k of kinds) left.push(...untranslated(en("evInfoHTML")(item({ kind: k, title: "x", text: "", details: some }, { device: { ip: "192.0.2.1", mac: "a" } }), proc())));
   for (const t of titles) left.push(...untranslated(en("evInfoHTML")(item({ title: t, text: "" }))));
   left.push(...untranslated(en("evInfoHTML")(item({ kind: "upload", title: "x", text: "", details: { app: "networkQuality", bytes: 1, usual: 5 } }, { links: full().links }))));
-  left.push(...untranslated(en("evInfoHTML")(item({ kind: "upload", title: "x", text: "", details: { app: "a", pids: [5], path: "/usr/bin/networkQuality", proc: proc({ path: "/usr/bin/networkQuality", sign: { kind: "apple" } }) } }))));
+  left.push(...untranslated(en("evInfoHTML")(item({ kind: "upload", title: "x", text: "", details: { app: "a", pids: [5], path: "/usr/bin/networkQuality", checked: "same", proc: proc({ path: "/usr/bin/networkQuality", sign: { kind: "apple" } }) } }))));
   left.push(...untranslated(en("evInfoHTML")(item({ kind: "upload", title: "x", text: "", details: { app: "networkQuality", copy: "same", pids: [5, 6], path: "/x", proc: proc({ pids: [] }) } }))));
-  left.push(...untranslated(en("evInfoHTML")(item({ details: { app: "a", path: "/x", proc: proc() } }))));
+  left.push(...untranslated(en("evInfoHTML")(item({ details: { app: "a", path: "/x", checked: "changed", proc: proc() } }))));
   left.push(...untranslated(en("evOpen")({ title: "x" })));
   // Строки, которые появляются по нажатию.
   const src = fs.readFileSync(path.join(__dirname, "../web/eventinfo.js"), "utf8");

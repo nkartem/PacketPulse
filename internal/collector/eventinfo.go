@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -32,16 +31,16 @@ func (m *Monitor) describe(id int64, at time.Time, d store.EventDetails) {
 	ctx, cancel := context.WithTimeout(m.ctx, describeMax)
 	defer cancel()
 	if len(d.PIDs) > 0 {
+		before := pidPath(d.PIDs[0])
 		card, ok := m.c.eventProc(ctx, d.PIDs[0], d.Path, at)
 		if ok {
 			if d.Copy == "" && claimsAgent(card.Path) {
 				d.Copy = copyOther
 			}
 			// Процесс мог за это время запустить вместо себя другую программу
-			// (execve) или номер занял другой: тогда пути разные, и страница об
-			// этом предупредит. Ссылка на тот же файл различием не считается.
-			if real, err := filepath.EvalSymlinks(d.Path); err == nil && real == card.Path {
-				d.Path = card.Path
+			// (execve) или номер занял другой. Сравниваем только пути от ядра.
+			if len(card.PIDs) > 0 {
+				d.Checked = sameFile(d.Path, before, pidPath(d.PIDs[0]))
 			}
 			b, err := json.Marshal(card)
 			logErr("программа из события", err)
@@ -56,6 +55,17 @@ func (m *Monitor) describe(id int64, at time.Time, d store.EventDetails) {
 		}
 	}
 	logErr("подробности события", m.st.SetEventDetails(id, d))
+}
+
+// sameFile сравнивает файл процесса во время события, до и после проверки.
+func sameFile(seen, before, after string) string {
+	switch {
+	case seen == "" || before == "" || after == "":
+		return ""
+	case seen == before && seen == after:
+		return "same"
+	}
+	return "changed"
 }
 
 // eventProc описывает программу. Если она уже закрылась, смотрит на её файл:

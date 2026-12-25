@@ -56,6 +56,7 @@ type procID struct {
 	short string
 }
 
+// path со слов ядра, name и app из ps: их программа могла выбрать сама.
 type procName struct{ name, app, path string }
 
 func nameProcesses(ctx context.Context, conns []Connection) {
@@ -70,9 +71,9 @@ func nameProcesses(ctx context.Context, conns []Connection) {
 		paths := readProcessPaths(ctx)
 		p.m = map[procID]procName{}
 		for _, c := range conns {
-			n := procName{name: c.Process, app: c.Process}
+			n := procName{name: c.Process, app: c.Process, path: pidPath(c.PID)}
 			if path, ok := paths[c.PID]; ok {
-				n.name, n.path = filepath.Base(path), path
+				n.name = filepath.Base(path)
 				if n.app = appName(path); n.app == "" {
 					n.app = n.name
 				}
