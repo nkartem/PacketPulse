@@ -174,6 +174,17 @@ The database shows which sites your apps opened, so the file is readable only by
 - **Leaks** are checked on a button press in the [Have I Been Pwned](https://haveibeenpwned.com/Passwords) database. The browser computes the SHA-1 of the password, and only the first 5 of its 40 characters go out. The database answers with hundreds of hashes that start this way, and the page compares them.
 - The password never reaches the agent, the database, the log or the internet.
 
+### Checking your own domain (gear)
+
+If you have a site or mail on your own domain, **Domain check** shows what everyone can see about it and what is worth fixing:
+
+- **Mail**: SPF, DKIM and DMARC, which stop others from sending mail in your name, and MTA-STS. DNS has no list of DKIM keys, so the agent tries well-known names; you can enter your own.
+- **Site certificate**: whether it is for the right name, ends soon, is trusted by browsers, and whether the encryption is outdated.
+- **Names from certificate logs**: all subdomains that have valid certificates. This is how forgotten sites are found.
+- **DNS and registration**: addresses, name servers, DNSSEC and the date until which the domain is paid.
+
+The agent reads only public records and the site certificate and guesses nothing. The check runs only on the button, and its result is not saved anywhere. If a server did not answer, the page says so: that is not the same as "no record".
+
 ### Database management (gear)
 
 The gear in the top right corner opens the settings menu with **Database management**:
@@ -216,6 +227,8 @@ The **"Analysis"** tab looks at the Mac's own connections over an hour, a day or
 The same tab lists **"Contact at equal intervals"** ("beacons"): apps that opened a connection to one destination at least 9 times at almost the same interval, from 15 seconds to 6 hours. This is how mail and updates are checked, but malware waits for commands the same way. The "check" label marks internet destinations on an unusual port. A connection that stays open is not counted as a beacon.
 
 The search field and the rating list above the table keep only the rows you need: by app, destination, port (`:443`), country or network, for example only the suspicious ones.
+
+**"Relationship graph"** shows the same connections as a picture: app → site → IP address → owner of the address. Line thickness is the volume, yellow and red come from the rating. Click a node to keep only its links; an address has a link to details about its owner. The picture holds the 40 largest links, search finds the rest. The graph makes no new requests to the internet, so the owner of small connections may be unknown.
 
 ### Connection quality
 
@@ -433,6 +446,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/journal?q=chrome&before=123`: connection log, newest first. Filters: `proto=tcp|udp`, `scope=internet|lan`, `range=hour|day|week`, `open=1`, `min=` (bytes). They also work in `journal.csv`.
 - `GET /api/events`, `POST /api/events/read`: notifications, mark them as read.
 - `GET /api/password/range?prefix=5BAA6`: endings of the SHA-1 of leaked passwords that start this way and how many times each was seen. Accepts only 5 characters.
+- `POST /api/domain` with JSON `{"domain":"example.com","selector":""}`: domain summary (DNS, registration, certificates, mail protection).
 - `GET /api/db`: where the database is, its size, tables, columns and indexes.
 - `GET /api/db/clean?tables=conns,traffic&days=7`: how many records and how much space a cleanup would remove (deletes nothing). `days=0`: all records.
 - `POST /api/db/clean` with JSON `{"tables":["conns"],"days":7,"vacuum":true,"confirm":true}`: delete the records and, with `vacuum`, compact the file. Without `"confirm":true` the request is refused.
@@ -476,6 +490,7 @@ internal/collector/     data collection
   extras.go             Wi-Fi cache, connection speeds, reverse DNS
   ipinfo.go             IP owner: RDAP, ASN (Team Cymru), DNS
   pwned.go              database of leaked passwords (Have I Been Pwned)
+  domain.go             checking your own domain (DNS, certificates, mail)
   lan.go, lan_darwin.go network devices (ARP), router, ISP, traceroute
   lanstore.go           device memory, subnet sweep, neighbors' packets
   devcheck.go           device checks: by button and automatic
@@ -518,6 +533,8 @@ web/                    pages (main and app window), embedded into the binary
   scheme.js             network map, speed chart, most active apps
   search.js             quick search and keys
   password.js           checking your own password
+  domain.js             checking your own domain
+  graph.js              relationship graph (a window on the Analysis tab)
   db.js                 gear menu and the Database management window
   theme.js              light and dark theme
   lan.js                live device list, packet feed, device window
@@ -574,3 +591,4 @@ Everything is computed locally, except:
 - the device manufacturer by MAC: `api.macvendors.com`, which receives only the first 3–4 bytes of the MAC (the vendor code), at most one request per second;
 - device vulnerabilities: `services.nvd.nist.gov`, on the button and during the daily automatic check. It receives only the app name and version (for example, OpenSSH 8.4) or the device model, brand or firmware code, with no addresses, names or serial numbers. Answers are kept for a day.
 - password leaks: `api.pwnedpasswords.com` (Have I Been Pwned), only on the "Check the leak database" button. It receives the first 5 characters of the password's SHA-1, never the password or the whole hash.
+- the domain check, only on the "Check domain" button: queries to your DNS server, `rdap.org` and the registry of that zone (registration), `api.certspotter.com` (certificate log), the Team Cymru DNS service (whose network the site addresses are in) and a connection to the site itself on port 443 to read the certificate. Only the domain name and its addresses leave your Mac.

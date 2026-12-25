@@ -118,6 +118,7 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, map[string]any{"hashes": hashes})
 	})
+	domainRoutes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok"))
 	})
