@@ -79,14 +79,17 @@ func TestClosedPortGoesOnlyToLog(t *testing.T) {
 
 func TestSpeedTestIsNotUnusualUpload(t *testing.T) {
 	exe, _ := os.Executable()
-	self := exe[strings.LastIndex(exe, "/")+1:]
-	rows := []store.Traffic{{App: self}, {App: "Safari"}}
+	self := filepath.Base(exe)
+	rows := func() []upload {
+		return []upload{{app: self, pid: os.Getpid()}, {app: self, pid: 1 << 30}, {app: "Safari", pid: 7}}
+	}
 	c := New(time.Minute)
-	if n := len(c.withoutSpeedTest(rows, t0)); n != 2 {
+	if n := len(c.withoutSpeedTest(rows(), t0)); n != 3 {
 		t.Errorf("теста не было: %d", n)
 	}
 	c.speed.ended = t0
-	if got := c.withoutSpeedTest(rows, t0.Add(time.Minute)); len(got) != 1 || got[0].App != "Safari" {
+	// Чужая программа с именем агента остаётся в счёте.
+	if got := c.withoutSpeedTest(rows(), t0.Add(time.Minute)); len(got) != 2 || got[0].pid != 1<<30 {
 		t.Errorf("%+v", got)
 	}
 }

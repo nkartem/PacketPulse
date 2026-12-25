@@ -132,7 +132,8 @@ func (w *beaconWatch) check(now time.Time, beacons []Beacon) []store.Event {
 			continue
 		}
 		res = append(res, store.Event{Time: now, Kind: suspectKind, Title: "Связь через равные промежутки",
-			Text: fmt.Sprintf("%s → %s · каждые %s, раз: %d", cmp.Or(b.App, "?"), net.JoinHostPort(cmp.Or(b.Host, b.Addr), b.Port), b.EveryText(), b.Count)})
+			Text:    fmt.Sprintf("%s → %s · каждые %s, раз: %d", cmp.Or(b.App, "?"), net.JoinHostPort(cmp.Or(b.Host, b.Addr), b.Port), b.EveryText(), b.Count),
+			Details: &store.EventDetails{App: b.App, Addr: b.Addr, Host: b.Host, Port: b.Port, Count: b.Count}})
 	}
 	return res
 }
@@ -228,8 +229,10 @@ func (w *guessWatch) add(now, at time.Time, laddr, lport, raddr, rport string) [
 	if n < guessMin || !mute(&w.muted, key, now, guessQuiet) {
 		return nil
 	}
+	from := w.tries[key][0]
 	return []store.Event{{Time: now, Kind: suspectKind, Title: "Похоже на подбор пароля к этому Mac",
-		Text: fmt.Sprintf("%s → порт %s (%s) · соединений за 5 минут: %d", raddr, lport, what, n)}}
+		Text:    fmt.Sprintf("%s → порт %s (%s) · соединений за 5 минут: %d", raddr, lport, what, n),
+		Details: &store.EventDetails{Addr: raddr, Port: lport, Count: n, From: &from}}}
 }
 
 // ---------- признаки атак в HTTP ----------
@@ -310,7 +313,8 @@ func (w *attackWatch) check(now time.Time, q attackQueue) []store.Event {
 		if a.out {
 			text = fmt.Sprintf("этот Mac → %s · %s", cmp.Or(a.host, a.remote), a.path)
 		}
-		res = append(res, store.Event{Time: now, Kind: suspectKind, Title: a.sign.Title, Text: text})
+		res = append(res, store.Event{Time: now, Kind: suspectKind, Title: a.sign.Title, Text: text,
+			Details: &store.EventDetails{Addr: a.remote, Host: a.host, Page: a.path}})
 	}
 	for _, out := range []bool{true, false} {
 		if !over[out] || !mute(&w.many, fmt.Sprint(out), now, attackQuiet) {

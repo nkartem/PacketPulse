@@ -501,7 +501,8 @@ func (w *autostartWatch) check(now time.Time, items []AutostartItem) []store.Eve
 		if known {
 			title = "Запись автозапуска изменилась"
 		}
-		res = append(res, store.Event{Time: now, Kind: "autostart", Title: title, Text: fmt.Sprintf("%s · %s", it.Label, it.target())})
+		res = append(res, store.Event{Time: now, Kind: "autostart", Title: title, Text: fmt.Sprintf("%s · %s", it.Label, it.target()),
+			Details: &store.EventDetails{App: it.App(), Path: it.target(), File: it.File}})
 	}
 	w.ready = w.ready || len(items) > 0
 	return res

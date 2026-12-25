@@ -46,7 +46,7 @@ func TestUnusualUpload(t *testing.T) {
 	for _, c := range cases {
 		u := newUploadWatch()
 		for i := range 5 { // отправка растянута на 5 минут
-			u.add([]store.Traffic{{Minute: t0.Add(time.Duration(i) * time.Minute), App: "Backup", TxInet: c.sent / 5}})
+			u.add([]upload{{minute: t0.Add(time.Duration(i) * time.Minute), app: "Backup", pid: 5, path: "/opt/backup", bytes: c.sent / 5}})
 		}
 		typical := func(string) float64 { return c.typical }
 		now := t0.Add(5 * time.Minute)
@@ -61,9 +61,29 @@ func TestUnusualUpload(t *testing.T) {
 
 func TestUploadWindowIsTenMinutes(t *testing.T) {
 	u := newUploadWatch()
-	u.add([]store.Traffic{{Minute: t0, App: "A", TxInet: 500 << 20}})
+	u.add([]upload{{minute: t0, app: "A", bytes: 500 << 20}})
 	if got := u.check(t0.Add(30*time.Minute), func(string) float64 { return 0 }); len(got) != 0 {
 		t.Errorf("старая отправка: %+v", got)
+	}
+}
+
+// Копия PacketPulse с тестом скорости не тревога, но чужая программа под тем же
+// именем за ней не прячется.
+func TestUploadOfAgentCopy(t *testing.T) {
+	never := func(string) float64 { return 0 }
+	u := newUploadWatch()
+	u.add([]upload{{minute: t0, app: "pp", pid: 1, own: true, bytes: 200 << 20}, {minute: t0, app: "pp", pid: 2, bytes: 50 << 20}})
+	got := u.check(t0.Add(time.Minute), never)
+	if len(got) != 1 || got[0].Kind != ownKind || !got[0].Read || got[0].Details.Copy != copySame {
+		t.Fatalf("%+v", got)
+	}
+	u.add([]upload{{minute: t0, app: "pp", pid: 2, bytes: 30 << 20}, {minute: t0, app: "pp", pid: 3, path: "/x/pp", bytes: 90 << 20}})
+	got = u.check(t0.Add(time.Minute), never)
+	if len(got) != 1 || got[0].Kind != "upload" || got[0].Read {
+		t.Fatalf("%+v", got)
+	}
+	if d := got[0].Details; d.App != "pp" || d.Bytes != 170<<20 || len(d.PIDs) != 2 || d.PIDs[0] != 3 || d.Path != "/x/pp" || d.Copy != "" {
+		t.Errorf("%+v", d)
 	}
 }
 

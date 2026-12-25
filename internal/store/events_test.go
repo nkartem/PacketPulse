@@ -28,7 +28,33 @@ func TestEventLog(t *testing.T) {
 	}
 }
 
-// База прошлой версии: в events нет колонки mac.
+func TestEventDetails(t *testing.T) {
+	s := open(t)
+	id, err := s.InsertEvent(Event{Time: now, Kind: "suspicious", Details: &EventDetails{App: "a", PIDs: []int{7}, Ports: []string{"22"}}})
+	must(t, err)
+	e, err := s.Event(id)
+	must(t, err)
+	if e.Details == nil || e.Details.App != "a" || e.Details.PIDs[0] != 7 || e.Details.Ports[0] != "22" {
+		t.Fatalf("%+v", e.Details)
+	}
+	must(t, s.SetEventDetails(id, EventDetails{App: "b", Proc: []byte(`{"name":"b"}`)}))
+	if e, _ := s.Event(id); e.Details.App != "b" || string(e.Details.Proc) != `{"name":"b"}` {
+		t.Errorf("%+v", e.Details)
+	}
+	if list, _, _ := s.Events(5); list[0].Details != nil {
+		t.Error("в списке подробностей быть не должно")
+	}
+	plain, err := s.InsertEvent(Event{Time: now, Kind: "x"})
+	must(t, err)
+	if e, err := s.Event(plain); err != nil || e.Details != nil {
+		t.Errorf("%+v %v", e, err)
+	}
+	if _, err := s.Event(999); err != ErrNoEvent {
+		t.Errorf("%v", err)
+	}
+}
+
+// База прошлой версии: в events нет колонок mac и details.
 func TestOldEventsTableIsUpgraded(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 	db, err := sql.Open("sqlite", "file:"+path)
@@ -42,6 +68,9 @@ func TestOldEventsTableIsUpgraded(t *testing.T) {
 		s, err := Open(path)
 		must(t, err)
 		if e, _, err := s.Events(5); err != nil || len(e) != 1 || e[0].MAC != "" {
+			t.Errorf("%+v %v", e, err)
+		}
+		if e, err := s.Event(1); err != nil || e.Details != nil {
 			t.Errorf("%+v %v", e, err)
 		}
 		must(t, s.Close())

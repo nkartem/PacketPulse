@@ -125,6 +125,19 @@ func (c *Collector) Processes(ctx context.Context, pids []int) ([]ProcCard, erro
 	return res, ctx.Err()
 }
 
+// fileCard описывает программу, которая уже закрылась, по её файлу.
+func fileCard(ctx context.Context, path string) (ProcCard, bool) {
+	if st, err := os.Stat(path); !filepath.IsAbs(path) || err != nil || !st.Mode().IsRegular() {
+		return ProcCard{}, false
+	}
+	p := ProcCard{PIDs: []int{}, Name: filepath.Base(path), Path: path, Parents: []ProcRef{}, SHA256: fileHash(path)}
+	p.Sign = codesign(ctx, path)
+	items, _ := readAutostart(ctx)
+	p.Autostart = startedBy(path, items)
+	p.Notes = append(append([]Note{}, signNotes(p.Sign)...), placeNotes(path, p.Sign)...)
+	return p, true
+}
+
 // ---------- автозапуск ----------
 
 func launchDirs() map[string]string {

@@ -85,6 +85,41 @@ func TestScans(t *testing.T) {
 	}
 }
 
+// Другая копия PacketPulse узнаётся по коду, а не по имени.
+func TestScanByAgentCopy(t *testing.T) {
+	const copyPID = 4242
+	defer func(f func(int) bool) { sameAgent = f }(sameAgent)
+	sameAgent = func(pid int) bool { return pid == copyPID }
+	scan := func(pid int, addr string, from int) (res []Connection) {
+		for i := range 25 {
+			c := tcpTo("pp", addr, from+i, from+i)
+			c.PID, c.path = pid, "/opt/pp"
+			res = append(res, c)
+		}
+		return
+	}
+	w := newSuspectWatch()
+	w.observe(t0, nil)
+	own := w.observe(t0.Add(time.Second), scan(copyPID, "192.168.0.9", 1000))
+	if len(own) != 1 || own[0].Kind != ownKind || !own[0].Read || loud(own[0], "", NotifyAll) || own[0].Details.Copy != copySame {
+		t.Fatalf("копия агента: %+v", own)
+	}
+	// Чужая программа с тем же именем и тем же адресом сразу после копии.
+	ev := w.observe(t0.Add(2*time.Second), scan(77, "192.168.0.9", 2000))
+	if len(ev) != 1 || ev[0].Kind != suspectKind || ev[0].Read {
+		t.Fatalf("чужая программа: %+v", ev)
+	}
+	d := ev[0].Details
+	if d.App != "pp" || d.PIDs[0] != 77 || d.Path != "/opt/pp" || d.Addr != "192.168.0.9" || d.Copy != "" || !d.From.Equal(t0.Add(2*time.Second)) ||
+		len(d.Ports) != portsPerMin || d.Ports[0] != "2000" || d.Ports[19] != "2019" {
+		t.Errorf("подробности: %+v", d)
+	}
+	// Агент проверяет только домашнюю сеть: перебор в интернете это тревога.
+	if ev := w.observe(t0.Add(3*time.Second), scan(copyPID, "203.0.113.5", 3000)); len(ev) != 1 || ev[0].Kind != suspectKind {
+		t.Errorf("интернет: %+v", ev)
+	}
+}
+
 func TestRouterSpoofing(t *testing.T) {
 	lan := func(routerMAC string) LANInfo {
 		return LANInfo{Devices: []Device{{IP: "192.168.0.1", MAC: routerMAC, IsRouter: true},

@@ -56,7 +56,7 @@ type procID struct {
 	short string
 }
 
-type procName struct{ name, app string }
+type procName struct{ name, app, path string }
 
 func nameProcesses(ctx context.Context, conns []Connection) {
 	p := &procNames
@@ -70,9 +70,9 @@ func nameProcesses(ctx context.Context, conns []Connection) {
 		paths := readProcessPaths(ctx)
 		p.m = map[procID]procName{}
 		for _, c := range conns {
-			n := procName{c.Process, c.Process}
+			n := procName{name: c.Process, app: c.Process}
 			if path, ok := paths[c.PID]; ok {
-				n.name = filepath.Base(path)
+				n.name, n.path = filepath.Base(path), path
 				if n.app = appName(path); n.app == "" {
 					n.app = n.name
 				}
@@ -83,7 +83,7 @@ func nameProcesses(ctx context.Context, conns []Connection) {
 	}
 	for i := range conns {
 		n := p.m[procID{conns[i].PID, conns[i].Process}]
-		conns[i].Process, conns[i].App = n.name, n.app
+		conns[i].Process, conns[i].App, conns[i].path = n.name, n.app, n.path
 	}
 }
 

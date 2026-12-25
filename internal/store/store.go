@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS devices (
 	PRIMARY KEY (net, mac)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS events (
 	id INTEGER PRIMARY KEY, time INTEGER NOT NULL, kind TEXT NOT NULL,
-	title TEXT NOT NULL, text TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, mac TEXT NOT NULL DEFAULT '');
+	title TEXT NOT NULL, text TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, mac TEXT NOT NULL DEFAULT '',
+	details TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS wifiap (
 	ssid TEXT NOT NULL, bssid TEXT NOT NULL, security TEXT NOT NULL, first INTEGER NOT NULL, trusted INTEGER NOT NULL,
 	PRIMARY KEY (ssid, bssid)) WITHOUT ROWID;
@@ -109,12 +110,19 @@ func Open(path string) (*Store, error) {
 
 // migrate добавляет в таблицы старой базы колонки, которых тогда не было.
 func migrate(db *sql.DB) error {
-	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('events') WHERE name = 'mac'`).Scan(&n); err != nil || n > 0 {
-		return err
+	for _, col := range []string{"mac", "details"} {
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('events') WHERE name = ?`, col).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := db.Exec(`ALTER TABLE events ADD COLUMN ` + col + ` TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
 	}
-	_, err := db.Exec(`ALTER TABLE events ADD COLUMN mac TEXT NOT NULL DEFAULT ''`)
-	return err
+	return nil
 }
 
 // prepareFile создаёт файл с правами владельца. Под sudo отдаёт его

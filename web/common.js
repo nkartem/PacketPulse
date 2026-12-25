@@ -159,6 +159,24 @@ const notesHTML = (notes) => notes.map((n) => {
   return `<div class="small note-row">${levelTag(cls, label)} ${esc(n.text)}</div>`;
 }).join("");
 
+// Карточка программы (collector.ProcCard).
+function procCardHTML(c, i) {
+  const chain = c.parents.map((p) => `<span translate="no" title="${esc(p.path || "")}">${esc(p.name)}</span> <span class="muted small">${p.pid}</span>`).join(" ← ");
+  const body = `${notesHTML(c.notes)}
+    <dl class="kv">
+      <dt>Подпись</dt><dd>${signHTML(c.sign)}${c.sign.notarized ? ` <span class="muted small">проверена Apple (нотаризация)</span>` : ""}</dd>
+      <dt>Где лежит</dt><dd class="mono" translate="no">${esc(c.path || "—")}</dd>
+      ${chain || c.started ? `<dt>Кто запустил</dt><dd>${chain || "—"}</dd>` : ""}
+      ${c.started ? `<dt>Запущена</dt><dd>${new Date(c.started).toLocaleString(LOCALE)}</dd>` : ""}
+      ${c.user ? `<dt>От имени</dt><dd><span translate="no">${esc(c.user)}</span>${c.user === "root" ? ` <span class="muted small">права администратора</span>` : ""}</dd>` : ""}
+      ${c.autostart.length ? `<dt>Автозапуск</dt><dd class="mono" translate="no">${c.autostart.map(esc).join("<br>")}</dd>` : ""}
+      ${c.sha256 ? `<dt>SHA-256</dt><dd class="mono small" title="Отпечаток файла: по нему программу можно найти в базах вредоносных файлов">${esc(c.sha256)}</dd>` : ""}
+    </dl>`;
+  // Замечания не прячем: такую карточку показываем раскрытой.
+  return `<details class="panel proc-card" ${i === 0 || c.notes.some((n) => n.level !== "info") ? "open" : ""}>
+    <summary><b translate="no">${esc(c.name)}</b> ${c.pids.length ? `<span class="muted small">PID ${c.pids.join(", ")}</span>` : ""}</summary>${body}</details>`;
+}
+
 // ---------- состояния TCP ----------
 
 const TCP_STATES = {
@@ -262,4 +280,17 @@ function ipInfoHTML(info) {
         ${(c.email || []).length ? `<div class="small" style="margin-top:4px">${c.email.map(esc).join(", ")}</div>` : ""}
         ${(c.phone || []).length ? `<div class="small muted">${c.phone.map(esc).join(", ")}</div>` : ""}
       </div>`).join("")}</div>` : ""}`;
+}
+
+async function showIP(ip) {
+  openModal("Адрес " + ip, `<div class="empty">Запрашиваю реестры (RDAP, ASN, DNS)…</div>`);
+  let info;
+  try {
+    info = await getJSON("api/ipinfo?ip=" + encodeURIComponent(ip));
+  } catch (e) {
+    info = { error: e.message };
+  }
+  const body = modalBody();
+  if (!body) return;
+  body.innerHTML = ipInfoHTML(info);
 }

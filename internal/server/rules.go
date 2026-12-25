@@ -20,6 +20,7 @@ const eventLogMax = 5000 // столько последних событий о�
 
 var (
 	errBadDays  = errors.New("days: нужно число от 1 до 31")
+	errBadEvent = errors.New("id: нужен номер события")
 	errBadMark  = errors.New("нужен JSON вида {mac, mark}, mark: trusted, blocked или пусто")
 	errBadMode  = errors.New("нужен JSON вида {mode}, mode: all или unknown")
 	errBadEvery = errors.New("нужен JSON вида {every}: 0, 6, 12 или 24 часа")
@@ -48,8 +49,10 @@ func rulesRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store, la
 			}
 			v, err := f(r)
 			switch {
-			case slices.Contains([]error{errBadDays, errBadMark, errBadMode, errBadEvery, errNeedJSON}, err):
+			case slices.Contains([]error{errBadDays, errBadEvent, errBadMark, errBadMode, errBadEvery, errNeedJSON}, err):
 				writeError(w, http.StatusBadRequest, err.Error())
+			case errors.Is(err, store.ErrNoEvent):
+				writeError(w, http.StatusNotFound, err.Error())
 			case errors.Is(err, collector.ErrSpeedBusy):
 				writeError(w, http.StatusConflict, err.Error())
 			case err != nil:
@@ -86,6 +89,15 @@ func rulesRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store, la
 			devices[mac] = eventDevice{n, marks[mac]}
 		}
 		return map[string]any{"events": events, "devices": devices, "max": eventLogMax}, err
+	})
+
+	// GET /api/events/item?id=123 — одно событие с подробностями.
+	handle("GET /api/events/item", func(r *http.Request) (any, error) {
+		id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+		if err != nil || id <= 0 {
+			return nil, errBadEvent
+		}
+		return eventInfo(st, lan(), c.ReverseDNS, id)
 	})
 
 	reload := func() error {

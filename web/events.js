@@ -81,8 +81,8 @@ function evRow(e) {
   const d = evt.devices[e.mac] || {};
   const known = d.name && !e.text.includes(d.name) ? `<span translate="no">${esc(d.name)}</span> · ` : "";
   const ask = e.kind === "device" && e.mac && !d.mark;
-  return `<div class="event"><svg viewBox="0 0 20 20" class="ui-ico event-ico e-${esc(e.kind)}" aria-hidden="true">${EVENT_ICON[e.kind] || ""}</svg>
-    <div><div class="event-title">${esc(e.title)}${markTag(d.mark)}</div><div class="muted ev-text">${known}${esc(e.text)}</div>
+  return `<div class="event" data-ev="${e.id}"><svg viewBox="0 0 20 20" class="ui-ico event-ico e-${esc(e.kind)}" aria-hidden="true">${EVENT_ICON[e.kind] || ""}</svg>
+    <div><div class="event-title">${evOpen(e)}${markTag(d.mark)}</div><div class="muted ev-text">${known}${esc(e.text)}</div>
       ${e.kind === "digest" ? `<button class="btn2" data-digest-at="${Date.parse(e.time) / 1000}">Открыть сводку</button>` : ""}
       ${ask ? `<div class="ev-ask"><button class="btn2" data-mark="trusted" data-mac="${esc(e.mac)}">Доверять</button><button class="btn2" data-mark="blocked" data-mac="${esc(e.mac)}">Нежелательное</button></div>` : ""}</div>
     <span class="muted small">${evTime(e.time)}</span></div>`;

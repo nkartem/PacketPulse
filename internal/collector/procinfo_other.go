@@ -17,3 +17,8 @@ func (c *Collector) Autostart(context.Context) AutostartInfo {
 }
 
 func readAutostart(context.Context) ([]AutostartItem, []string) { return nil, nil }
+
+func fileCard(context.Context, string) (ProcCard, bool) { return ProcCard{}, false }
+
+// sameCode: отпечаток кода процесса пока узнаём только на macOS.
+func sameCode(int) bool { return false }

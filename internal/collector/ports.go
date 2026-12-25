@@ -1,5 +1,10 @@
 package collector
 
+import (
+	"strconv"
+	"strings"
+)
+
 // Справочник портов: что это за сервис, зачем он нужен и чем опасен. Эти же
 // порты агент опрашивает при обычной (не полной) проверке устройства.
 //
@@ -122,4 +127,16 @@ func describePort(p int) OpenPort {
 		return OpenPort{Port: p, Name: unknownPortName, Desc: unknownPortDesc}
 	}
 	return OpenPort{Port: p, Name: k.name, Desc: k.desc, Risk: k.risk}
+}
+
+// PortInfo описывает порт из подробностей события: «23» (TCP) или «161/udp».
+// Для незнакомого порта все строки пустые.
+func PortInfo(port string) (name, desc, risk string) {
+	num, proto, _ := strings.Cut(port, "/")
+	n, err := strconv.Atoi(num)
+	if err != nil || proto == "udp" {
+		return "", "", ""
+	}
+	k := knownPorts[n]
+	return k.name, k.desc, k.risk
 }

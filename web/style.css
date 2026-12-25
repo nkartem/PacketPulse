@@ -902,3 +902,18 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--tx); cursor: pointer; text-decoration: underline; }
 #setNotify p, #setSpeed p { margin: 10px 0 0; }
 #setNotify .btn2 { margin-top: 10px; }
+
+/* ---------- окно события ---------- */
+.ev-open { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.event[data-ev] { cursor: pointer; transition: border-color .12s; }
+.event[data-ev]:hover { border-color: var(--tx); }
+.event[data-ev]:hover .ev-open { text-decoration: underline; }
+.evi-head { margin: 0 0 12px; }
+.evi-head p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.evi-act { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.evi h3 { margin: 18px 0 8px; }
+.evi .panel h3 { margin-top: 0; }
+.evi .explain p:last-child { margin-bottom: 0; }
+.evi .table-wrap { max-height: 320px; overflow: auto; }
+.evi td { vertical-align: top; }
+@media (max-width: 700px) { .evi .kv { grid-template-columns: 110px minmax(0, 1fr); } }
