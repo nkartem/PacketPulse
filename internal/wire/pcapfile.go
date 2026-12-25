@@ -246,65 +246,91 @@ func ngTime(ifc ngIface, ts uint64) time.Time {
 	return time.Unix(int64(min(sec, math.MaxInt64/2)), int64(ns))
 }
 
-// WritePcapng пишет кадры в формате pcapng: у каждой пары «интерфейс, тип
-// кадра» своё описание, поэтому Wi-Fi и VPN уживаются в одном файле.
-func WritePcapng(w io.Writer, frames []*Frame) error {
-	bw := bufio.NewWriter(w)
-	le := binary.LittleEndian
-	block := func(typ uint32, body []byte) {
-		pad := (4 - len(body)%4) % 4
-		l := uint32(12 + len(body) + pad)
-		var h [8]byte
-		le.PutUint32(h[:], typ)
-		le.PutUint32(h[4:], l)
-		bw.Write(h[:])
-		bw.Write(body)
-		bw.Write(make([]byte, pad))
-		le.PutUint32(h[:4], l)
-		bw.Write(h[:4])
-	}
+// ngWriter пишет pcapng по одному кадру: у каждой пары «интерфейс, тип кадра»
+// своё описание, поэтому Wi-Fi и VPN уживаются в одном файле.
+type ngWriter struct {
+	bw  *bufio.Writer
+	n   int64 // сколько байт записано
+	ids map[ngKey]uint32
+}
+
+type ngKey struct {
+	name string
+	link int
+}
+
+func newNgWriter(w io.Writer) *ngWriter {
+	g := &ngWriter{bw: bufio.NewWriterSize(w, 1<<16), ids: map[ngKey]uint32{}}
 	// Section Header: BOM, версия 1.0, длина секции неизвестна (-1)
 	shb := make([]byte, 16)
+	le := binary.LittleEndian
 	le.PutUint32(shb, 0x1a2b3c4d)
 	le.PutUint16(shb[4:], 1)
 	le.PutUint64(shb[8:], math.MaxUint64)
-	block(0x0a0d0d0a, shb)
+	g.block(0x0a0d0d0a, shb)
+	return g
+}
 
-	type key struct {
-		name string
-		link int
-	}
-	ids := map[key]uint32{}
-	for _, f := range frames {
-		k := key{f.Iface, f.Link}
-		id, ok := ids[k]
-		if !ok {
-			id = uint32(len(ids))
-			ids[k] = id
-			idb := make([]byte, 8)
-			le.PutUint16(idb, uint16(f.Link))
-			le.PutUint32(idb[4:], MaxFrameSize)
-			if name := strings.TrimSpace(k.name); name != "" {
-				opt := make([]byte, 4, 4+len(name)+3)
-				le.PutUint16(opt, 2)
-				le.PutUint16(opt[2:], uint16(len(name)))
-				opt = append(opt, name...)
-				opt = append(opt, make([]byte, (4-len(name)%4)%4)...)
-				idb = append(idb, opt...)
-				idb = append(idb, 0, 0, 0, 0) // opt_endofopt
-			}
-			block(1, idb)
+// block пишет блок. Ошибку bufio запоминает и вернёт при следующей записи или Flush.
+func (g *ngWriter) block(typ uint32, body []byte) {
+	le := binary.LittleEndian
+	pad := (4 - len(body)%4) % 4
+	l := uint32(12 + len(body) + pad)
+	var h [8]byte
+	le.PutUint32(h[:], typ)
+	le.PutUint32(h[4:], l)
+	g.bw.Write(h[:])
+	g.bw.Write(body)
+	g.bw.Write(make([]byte, pad))
+	le.PutUint32(h[:4], l)
+	g.bw.Write(h[:4])
+	g.n += int64(l)
+}
+
+func (g *ngWriter) Flush() error { return g.bw.Flush() }
+
+func (g *ngWriter) Write(f *Frame) error {
+	le := binary.LittleEndian
+	k := ngKey{f.Iface, f.Link}
+	id, ok := g.ids[k]
+	if !ok {
+		id = uint32(len(g.ids))
+		g.ids[k] = id
+		idb := make([]byte, 8)
+		le.PutUint16(idb, uint16(f.Link))
+		le.PutUint32(idb[4:], MaxFrameSize)
+		if name := strings.TrimSpace(k.name); name != "" {
+			opt := make([]byte, 4, 4+len(name)+3)
+			le.PutUint16(opt, 2)
+			le.PutUint16(opt[2:], uint16(len(name)))
+			opt = append(opt, name...)
+			opt = append(opt, make([]byte, (4-len(name)%4)%4)...)
+			idb = append(idb, opt...)
+			idb = append(idb, 0, 0, 0, 0) // opt_endofopt
 		}
-		us := uint64(f.Time.UnixMicro())
-		epb := make([]byte, 20, 20+len(f.Data))
-		le.PutUint32(epb, id)
-		le.PutUint32(epb[4:], uint32(us>>32))
-		le.PutUint32(epb[8:], uint32(us))
-		le.PutUint32(epb[12:], uint32(len(f.Data)))
-		le.PutUint32(epb[16:], uint32(max(f.OrigLen, len(f.Data))))
-		block(6, append(epb, f.Data...))
+		g.block(1, idb)
 	}
-	return bw.Flush()
+	us := uint64(f.Time.UnixMicro())
+	epb := make([]byte, 20, 20+len(f.Data))
+	le.PutUint32(epb, id)
+	le.PutUint32(epb[4:], uint32(us>>32))
+	le.PutUint32(epb[8:], uint32(us))
+	le.PutUint32(epb[12:], uint32(len(f.Data)))
+	le.PutUint32(epb[16:], uint32(max(f.OrigLen, len(f.Data))))
+	g.block(6, append(epb, f.Data...))
+	_, err := g.bw.Write(nil) // узнать, не было ли ошибки
+	return err
+}
+
+// WritePcapng пишет кадры в формате pcapng.
+func WritePcapng(w io.Writer, frames []*Frame) error {
+	g := newNgWriter(w)
+	for _, f := range frames {
+		if err := g.Write(f); err != nil {
+			return err
+		}
+	}
+	return g.Flush()
 }
 
 // ErrMixedLinks: в классическом .pcap тип кадра один на весь файл.

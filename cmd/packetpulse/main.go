@@ -26,6 +26,7 @@ import (
 	"github.com/nkartem/PacketPulse/internal/collector"
 	"github.com/nkartem/PacketPulse/internal/server"
 	"github.com/nkartem/PacketPulse/internal/store"
+	"github.com/nkartem/PacketPulse/internal/wire"
 )
 
 func main() {
@@ -66,6 +67,7 @@ func main() {
 	switch *mode {
 	case "agent":
 		collector.StartCapture()
+		wire.Rec.Setup(filepath.Dir(*dbFile), nil) // долгая запись лежит рядом с базой
 		c := collector.New(*interval)
 		go c.Run(ctx)
 		st, err := store.Open(*dbFile)
@@ -110,6 +112,7 @@ func main() {
 
 	log.Printf("PacketPulse (%s) слушает http://%s", *mode, *listen)
 	err = srv.Serve(ln)
+	wire.Rec.Stop() // дописать и закрыть файл записи
 	finish()
 	if err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)

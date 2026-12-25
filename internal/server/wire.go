@@ -116,6 +116,7 @@ func wireRoutes(mux *http.ServeMux, s *wire.Session) {
 
 	objectRoutes(mux, s)
 	fileRoutes(mux, s)
+	recordRoutes(mux, s)
 
 	// Действия меняют состояние агента, поэтому только POST с JSON: такой
 	// запрос чужой сайт не отправит без разрешения (CORS).
@@ -182,23 +183,27 @@ func wireRoutes(mux *http.ServeMux, s *wire.Session) {
 		if name == "." || name == "/" || len(name) > 200 {
 			name = "файл"
 		}
-		body := http.MaxBytesReader(w, r.Body, maxCaptureUpload)
-		s.Reset("file", name, "")
-		err := wire.ReadCapture(body, s.Add)
-		st := s.Status()
-		var tooBig *http.MaxBytesError
-		switch {
-		case errors.Is(err, wire.ErrFull):
-			s.SetError("файл больше, чем помещается в память: показаны первые пакеты")
-		case errors.As(err, &tooBig):
-			s.SetError("файл больше 200 МБ: показаны первые пакеты")
-		case err != nil && st.Frames == 0:
-			s.Reset("", "", "")
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		case err != nil:
-			s.SetError(err.Error() + "; показаны пакеты до ошибки")
-		}
-		writeJSON(w, s.Status())
+		loadCapture(w, s, name, http.MaxBytesReader(w, r.Body, maxCaptureUpload))
 	})
+}
+
+// loadCapture читает файл захвата в сессию и отвечает её состоянием.
+func loadCapture(w http.ResponseWriter, s *wire.Session, name string, body io.Reader) {
+	s.Reset("file", name, "")
+	err := wire.ReadCapture(body, s.Add)
+	st := s.Status()
+	var tooBig *http.MaxBytesError
+	switch {
+	case errors.Is(err, wire.ErrFull):
+		s.SetError("файл больше, чем помещается в память: показаны первые пакеты")
+	case errors.As(err, &tooBig):
+		s.SetError("файл больше 200 МБ: показаны первые пакеты")
+	case err != nil && st.Frames == 0:
+		s.Reset("", "", "")
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	case err != nil:
+		s.SetError(err.Error() + "; показаны пакеты до ошибки")
+	}
+	writeJSON(w, s.Status())
 }

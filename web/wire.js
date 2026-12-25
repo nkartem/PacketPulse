@@ -335,6 +335,7 @@ function renderStatus(r) {
   const st = r.status;
   $("wsStart").hidden = st.running;
   $("wsStop").hidden = !st.running;
+  $("wsRecord").classList.toggle("rec-on", !!st.recording);
   $("wsList").classList.toggle("has-proc", !!st.procs);
   const parts = [];
   if (st.source) {
