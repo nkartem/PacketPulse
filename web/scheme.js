@@ -28,6 +28,7 @@ const DEV_ICONS = {
   tv: `<rect x="4" y="8" width="32" height="20" rx="2.500" class="i-body"/><path d="M14 33h12" class="i-line"/>`,
   printer: `<path d="M12 14V5h16v9" class="i-line"/><rect x="6" y="14" width="28" height="13" rx="3" class="i-body"/><path d="M12 23h16v11H12z" class="i-body"/>`,
   speaker: `<rect x="11" y="4" width="18" height="32" rx="5" class="i-body"/><circle cx="20" cy="24" r="5" class="i-line"/><circle cx="20" cy="12" r="1.800" class="i-led"/>`,
+  camera: `<path d="M20 26v6M12 35h16" class="i-line"/><rect x="6" y="6" width="28" height="20" rx="7" class="i-body"/><circle cx="20" cy="16" r="5.500" class="i-line"/><circle cx="20" cy="16" r="1.800" class="i-led"/>`,
   router: `<path d="M12 20 10 8M28 20l2-12" class="i-line"/><rect x="5" y="20" width="30" height="12" rx="3.500" class="i-body"/><circle cx="12" cy="26" r="1.800" class="i-led"/>`,
   other: `<rect x="8" y="8" width="24" height="24" rx="6" class="i-body"/><circle cx="20" cy="20" r="3" class="i-led"/>`,
 };
