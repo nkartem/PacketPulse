@@ -6,6 +6,19 @@
 const an = { range: "day", device: "", devices: [], data: null, error: "", q: "", label: "", beacons: null };
 let anTimer = null;
 
+// Выбор на вкладке (устройство, период, оценка) помним в браузере.
+function saveAnPick() {
+  localStorage.setItem("ppAnalysis", JSON.stringify({ range: an.range, device: an.device, label: an.label }));
+}
+function loadAnPick() {
+  let p;
+  try { p = JSON.parse(localStorage.getItem("ppAnalysis")); } catch { /* испорченная запись: остаёмся на обычном выборе */ }
+  if (!p) return;
+  if (["hour", "day", "week"].includes(p.range)) an.range = p.range;
+  if (Object.hasOwn(AN_LABEL, p.label)) an.label = p.label;
+  if (typeof p.device === "string") an.device = p.device;
+}
+
 const AN_LABEL = {
   suspicious: { t: "Подозрительный", c: "bad" },
   standard: { t: "Требует внимания", c: "warn" },
@@ -122,11 +135,18 @@ async function pollAnalysis() {
   try {
     const [data, devs] = await Promise.all([
       getJSON("api/analysis?range=" + range + (device ? "&device=" + encodeURIComponent(device) : "")),
-      getJSON("api/analysis/devices").catch(() => []),
+      getJSON("api/analysis/devices").catch(() => null),
     ]);
     if (range !== an.range || device !== an.device) return;
+    if (Array.isArray(devs)) an.devices = devs;
+    // Данные запомненного устройства уже удалены: возвращаемся к этому Mac.
+    if (device && Array.isArray(devs) && !devs.some((d) => d.mac === device)) {
+      an.device = "";
+      an.data = null;
+      saveAnPick();
+      return pollAnalysis();
+    }
     an.data = data;
-    an.devices = Array.isArray(devs) ? devs : [];
     an.error = "";
   } catch (e) {
     an.error = e.message;
@@ -142,12 +162,15 @@ document.addEventListener("click", (e) => {
   if (s) an.beacons = !s.parentElement.open;
 });
 
+loadAnPick();
+$("anLabel").value = an.label;
 $("anSearch").addEventListener("input", (e) => { an.q = e.target.value.trim(); renderAnalysis(); });
 
 document.addEventListener("change", (e) => {
-  if (e.target.id === "anLabel") { an.label = e.target.value; renderAnalysis(); return; }
+  if (e.target.id === "anLabel") { an.label = e.target.value; saveAnPick(); renderAnalysis(); return; }
   if (e.target.id !== "anDevice") return;
   an.device = e.target.value;
+  saveAnPick();
   an.data = null;
   renderAnalysis();
   pollAnalysis();
@@ -157,6 +180,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("#anRange button");
   if (!b) return;
   an.range = b.dataset.range;
+  saveAnPick();
   an.data = null;
   renderAnalysis();
   pollAnalysis();
