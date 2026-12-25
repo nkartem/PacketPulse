@@ -32,6 +32,7 @@ var kinds = []dataKind{
 	{"autoname", "at", keepTraffic},
 	{"devcheck", "at", keepTraffic},
 	{"vulncache", "at", keepConns},
+	{"digest", "at", keepDigest},
 }
 
 // tableTitles: что лежит в каждой таблице, словами для окна «Управление БД».
@@ -50,6 +51,8 @@ var tableTitles = map[string]string{
 	"names":     "Имена устройств, которые вы задали",
 	"devtype":   "Типы устройств, которые вы задали",
 	"devmodel":  "Модели устройств, которые вы задали",
+	"digest":    "Ежедневные сводки",
+	"settings":  "Настройки агента",
 	"autocheck": "Автопроверка устройств по сетям",
 }
 

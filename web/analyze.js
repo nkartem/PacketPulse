@@ -37,7 +37,7 @@ function deviceSelector() {
 function anMatch(f) {
   if (an.label && f.label !== an.label) return false;
   const where = f.scope === "lan" ? "локальная сеть" : "интернет";
-  const text = [f.app, f.host, f.addr, ":" + f.port, f.proto, f.country, f.asName, where, tr(where)].join(" ").toLowerCase();
+  const text = [f.app, f.brand, tr(f.brand), f.host, f.addr, ":" + f.port, f.proto, f.country, f.asName, where, tr(where)].join(" ").toLowerCase();
   return an.q.toLowerCase().split(/\s+/).every((w) => text.includes(w));
 }
 
@@ -67,6 +67,7 @@ function renderAnalysis() {
 
   const charts = `<div class="an-charts">
     ${barChart("Программы по объёму", a.apps, fmtBytes)}
+    ${a.brands?.length ? barChart("Сервисы по объёму", a.brands, fmtBytes) : ""}
     ${a.countries.length ? barChart("Куда уходит трафик (страны)", a.countries, fmtBytes) : ""}
   </div>`;
 
@@ -77,7 +78,7 @@ function renderAnalysis() {
     const reasons = (f.reasons || []).map((r) => `<span class="an-why ${r.code === "ok" ? "ok" : ""}">${esc(r.text)}</span>`).join("");
     return `<tr>
       <td><span class="tag ${L.c}">${L.t}</span></td>
-      <td>${f.host ? `<div>${esc(f.host)}</div><div class="muted small mono">${esc(f.addr)}</div>` : `<span class="mono">${esc(f.addr)}</span>`}
+      <td>${brandTag(f.brand, f.brandBy)}${f.host ? `<div>${esc(f.host)}</div><div class="muted small mono">${esc(f.addr)}</div>` : `<span class="mono">${esc(f.addr)}</span>`}
           ${f.asName ? `<div class="muted small">${esc(f.asName)}</div>` : ""}</td>
       <td>${esc(f.app)}</td>
       <td>${esc([f.proto, f.port].filter(Boolean).join(" "))} · ${where}</td>

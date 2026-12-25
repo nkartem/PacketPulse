@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/nkartem/PacketPulse/internal/brand"
 	"github.com/nkartem/PacketPulse/internal/collector"
 	"github.com/nkartem/PacketPulse/internal/store"
 )
@@ -99,6 +100,7 @@ func historyRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store) 
 			if conns[i].Site == "" {
 				conns[i].Host = c.ReverseDNS(conns[i].RemoteAddr)
 			}
+			conns[i].Brand, conns[i].BrandBy = brand.OfServer(conns[i].Site, conns[i].Host, "")
 		}
 		return map[string]any{"connections": conns, "more": len(conns) == journalPage}, err
 	})

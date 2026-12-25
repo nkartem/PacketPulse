@@ -26,6 +26,7 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 	historyRoutes(mux, c, st)
 	exportRoutes(mux, st)
 	analysisRoutes(mux, c, st, wire.Default)
+	digestRoutes(mux, NewDigests(c, st, wire.Default))
 	checkRoutes(mux, c)
 	processRoutes(mux, c)
 	dbRoutes(mux, st)
@@ -91,6 +92,10 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 		} else {
 			writeJSON(w, c.WatchStop(v.IP))
 		}
+	})
+	// /api/share — раздаёт ли Mac интернет и кто к нему подключён.
+	mux.HandleFunc("GET /api/share", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, c.Share())
 	})
 	mux.HandleFunc("GET /api/router", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.Router())

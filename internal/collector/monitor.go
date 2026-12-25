@@ -144,6 +144,10 @@ func (m *Monitor) emit(e *store.Event) {
 	go notify(e.Title, e.Text)
 }
 
+// Emit сохраняет событие и показывает уведомление: для частей агента вне этого
+// пакета, например для ежедневной сводки.
+func (m *Monitor) Emit(e store.Event) { m.emit(&e) }
+
 func (m *Monitor) sample(ctx context.Context) {
 	s, up, sus := newSampler(), newUploadWatch(), newSuspectWatch()
 	var guess guessWatch

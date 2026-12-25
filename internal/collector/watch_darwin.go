@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nkartem/PacketPulse/internal/brand"
 	"github.com/nkartem/PacketPulse/internal/store"
 
 	"github.com/gopacket/gopacket"
@@ -40,6 +41,7 @@ const (
 type WatchDest struct {
 	Addr    string    `json:"addr"`
 	Host    string    `json:"host,omitempty"`    // имя из SNI/DNS/обратного DNS
+	Brand   string    `json:"brand,omitempty"`   // известный сервис по этому имени
 	Service string    `json:"service,omitempty"` // HTTPS, DNS, QUIC…
 	Scope   string    `json:"scope"`             // internet | lan
 	Packets uint64    `json:"packets"`
@@ -123,7 +125,9 @@ func (c *Collector) WatchStatusFor(ip string) WatchStatus {
 	st.Since, st.StopsAt = &since, &stops
 	s.mu.Lock()
 	for _, d := range s.dests {
-		st.Dests = append(st.Dests, *d)
+		x := *d
+		x.Brand, _ = brand.Of(x.Host, "")
+		st.Dests = append(st.Dests, x)
 	}
 	s.mu.Unlock()
 	sort.Slice(st.Dests, func(i, j int) bool {

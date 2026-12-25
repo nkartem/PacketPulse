@@ -92,10 +92,12 @@ type Connection struct {
 	LocalPort  string  `json:"localPort"`
 	RemoteAddr string  `json:"remoteAddr"`
 	RemotePort string  `json:"remotePort"`
-	RemoteHost string  `json:"remoteHost"` // обратный DNS, если удалось
-	Site       string  `json:"site"`       // настоящее имя сайта, если видели (sudo)
-	SiteSource string  `json:"siteSource"` // sni: из этого соединения, dns: по адресу
-	Scope      string  `json:"scope"`      // internet, lan, local, multicast, any
+	RemoteHost string  `json:"remoteHost"`      // обратный DNS, если удалось
+	Site       string  `json:"site"`            // настоящее имя сайта, если видели (sudo)
+	SiteSource string  `json:"siteSource"`      // sni: из этого соединения, dns: по адресу
+	Brand      string  `json:"brand,omitempty"` // известный сервис: YouTube, Steam
+	BrandBy    string  `json:"brandBy,omitempty"`
+	Scope      string  `json:"scope"` // internet, lan, local, multicast, any
 	Service    string  `json:"service"`
 	Interface  string  `json:"interface"`
 	State      string  `json:"state"`

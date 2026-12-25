@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nkartem/PacketPulse/internal/brand"
 	"github.com/nkartem/PacketPulse/internal/collector"
 	"github.com/nkartem/PacketPulse/internal/store"
 	"github.com/nkartem/PacketPulse/internal/wire"
@@ -31,7 +32,8 @@ type findings struct {
 func addSigns(a *analysis, f findings) {
 	for _, b := range f.beacons { // маяк мал и мог не попасть в список крупнейших
 		if b.Odd && !slices.ContainsFunc(a.Flows, func(v flowView) bool { return sameBeacon(b, v) }) {
-			a.Flows = append(a.Flows, flowView{App: b.App, Host: b.Host, Addr: b.Addr, Port: b.Port, Proto: b.Proto, Scope: b.Scope,
+			name, by := brand.Of(b.Host, "")
+			a.Flows = append(a.Flows, flowView{Brand: name, BrandBy: by, App: b.App, Host: b.Host, Addr: b.Addr, Port: b.Port, Proto: b.Proto, Scope: b.Scope,
 				Rx: b.Rx, Tx: b.Tx, Count: b.Count, Last: b.Last.Unix(), Label: "normal"})
 			a.Counts["normal"]++
 			a.TotalRx += b.Rx
@@ -205,6 +207,7 @@ func (l *lazy[T]) get(ctx context.Context) T {
 }
 
 type findingSource struct {
+	wait      time.Duration // сколько ждать находок
 	st        *store.Store
 	attacks   lazy[[]wire.Attack]
 	autostart lazy[[]collector.AutostartItem]
@@ -214,7 +217,7 @@ type findingSource struct {
 const findingsWait = 2 * time.Second
 
 func newFindingSource(c *collector.Collector, st *store.Store, s *wire.Session) *findingSource {
-	return &findingSource{st: st,
+	return &findingSource{st: st, wait: findingsWait,
 		attacks: lazy[[]wire.Attack]{ttl: time.Minute, load: func(ctx context.Context) ([]wire.Attack, bool) {
 			// В открытом файле чужая сеть: её адреса могут случайно совпасть с нашими.
 			if s.Status().Source == "file" {
@@ -234,7 +237,7 @@ func newFindingSource(c *collector.Collector, st *store.Store, s *wire.Session) 
 
 // collect собирает находки. mac: смотрим сам Mac, тогда нужны и программы.
 func (s *findingSource) collect(ctx context.Context, since time.Time, mac bool) (findings, error) {
-	ctx, cancel := context.WithTimeout(ctx, findingsWait)
+	ctx, cancel := context.WithTimeout(ctx, s.wait)
 	defer cancel()
 	s.attacks.refresh()
 	s.fixes.refresh()

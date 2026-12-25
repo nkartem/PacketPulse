@@ -372,7 +372,7 @@ function drawWatch(d, st) {
     ${dests.length ? `<div class="table-wrap"><table class="lanpk">
       <thead><tr><th>Адресат</th><th>Сервис</th><th>Где</th><th class="num">Пакетов</th><th class="num">Объём</th></tr></thead>
       <tbody>${dests.map((e) => `<tr>
-        <td>${e.host ? `<div>${esc(e.host)}</div><div class="muted small mono">${esc(e.addr)}</div>` : `<span class="mono">${esc(e.addr)}</span>`}</td>
+        <td>${brandTag(e.brand)}${e.host ? `<div>${esc(e.host)}</div><div class="muted small mono">${esc(e.addr)}</div>` : `<span class="mono">${esc(e.addr)}</span>`}</td>
         <td>${esc(e.service || "")}</td>
         <td>${e.scope === "lan" ? "локальная сеть" : "интернет"}</td>
         <td class="num">${fmtNum(e.packets)}</td><td class="num">${fmtBytes(e.bytes)}</td></tr>`).join("")}</tbody>

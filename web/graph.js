@@ -1,20 +1,24 @@
 "use strict";
-// Граф связей (вкладка «Анализ»): программа → сайт → IP-адрес → владелец.
+// Граф связей (вкладка «Анализ»): программа → сервис → сайт (или
+// IP-адрес, если имени нет) → владелец адреса.
 // Рисуем по тем же данным, что и таблица, новых запросов в интернет нет.
 // Находки (маяки, признаки атак, автозапуск, уязвимости) в оценку добавляет
 // агент: internal/server/signs.go.
 
 const GR_MAX = 40; // больше линий уже не прочитать
-const GR_COLS = [["app", "Программа"], ["site", "Сайт"], ["addr", "IP-адрес"], ["owner", "Владелец"]];
+const GR_COLS = [["app", "Программа"], ["brand", "Сервис"], ["site", "Сайт или IP-адрес"], ["owner", "Владелец"]];
 const GR_ROW = 34;
 const gr = { flows: [], picked: "", q: "", pick: {}, loading: false };
 
 // Фильтры по данным: из чего строится список и как подписать то, чего нет.
 const GR_PICKS = {
   app: { all: "Все программы", label: "Программа", of: (f) => f.app, none: "Не определена" },
+  brand: { all: "Все сервисы", label: "Сервис", of: (f) => f.scope === "lan" ? GR_LAN : grBrand(f), none: "Не определён" },
   country: { all: "Все страны", label: "Страна", of: (f) => f.scope === "lan" ? GR_LAN : f.country || "", none: "Не определена", name: (c) => grCountry(c) },
   owner: { all: "Все владельцы", label: "Владелец", of: (f) => f.scope === "lan" ? GR_LAN : f.asName || "", none: "Не определён" },
 };
+// Название из обратного DNS не проверено: в узел сервиса его не складываем.
+const grBrand = (f) => f.brandBy === "ptr" ? "" : f.brand || "";
 const GR_LAN = "\nlan"; // перевода строки в настоящих названиях нет
 
 const grRegions = new Intl.DisplayNames([LOCALE], { type: "region", fallback: "code" });
@@ -25,7 +29,7 @@ function grCountry(code) {
 const grHit = (f) => {
   if (gr.pick.label && f.label !== gr.pick.label) return false;
   for (const k in GR_PICKS) if (gr.pick[k] !== undefined && GR_PICKS[k].of(f) !== gr.pick[k]) return false;
-  const text = [f.app, f.host, f.addr, f.asName, f.country, f.country && grCountry(f.country)].join(" ").toLowerCase();
+  const text = [f.app, f.brand, tr(f.brand), f.host, f.addr, f.asName, f.country, f.country && grCountry(f.country)].join(" ").toLowerCase();
   return gr.q.toLowerCase().split(/\s+/).every((w) => text.includes(w));
 };
 
@@ -49,15 +53,15 @@ function grFilters() {
   const label = { suspicious: "Подозрительные", standard: "Требуют внимания", normal: "Обычные" };
   return `<select data-gr-pick="device" aria-label="Чей трафик">${opt("", "Этот Mac", !an.device)}${an.devices.map((d) => opt(d.mac, d.name || d.ip || d.mac, d.mac === an.device, true)).join("")}</select>
     <select data-gr-pick="range" aria-label="Период">${Object.entries(range).map(([k, t]) => opt(k, t, k === an.range)).join("")}</select>
-    ${an.device ? "" : list("app")}${list("country")}${list("owner")}
+    ${an.device ? "" : list("app")}${list("brand")}${list("country")}${list("owner")}
     <select data-gr-pick="label" aria-label="Оценка">${opt("", "Любая оценка")}${Object.entries(label).map(([k, t]) => opt(k, t, k === gr.pick.label)).join("")}</select>
     <button class="btn2" data-gr-reset ${Object.keys(gr.pick).length || gr.q ? "" : "hidden"}>Сбросить фильтры</button>`;
 }
 
 // layoutGraph раскладывает связи по колонкам. Связь это путь из узлов
 // [колонка, имя, свой ли текст], её толщина weight и оценка label.
-// Нужна и окну «Анализ пакетов» устройства (lan-analyze.js).
-function layoutGraph(items) {
+// bad: в каких колонках узлы такой связи красные. Нужна и окну «Анализ пакетов» устройства (lan-analyze.js).
+function layoutGraph(items, bad = [1, 2]) {
   const nodes = new Map(), links = new Map();
   const node = ([col, name, own]) => {
     const id = col + ":" + name;
@@ -68,7 +72,7 @@ function layoutGraph(items) {
     const path = it.path.map(node);
     path.forEach((n) => { n.bytes += it.weight; n.flows.add(i); });
     // Крайние узлы обычно общие с безобидными связями: их не помечаем.
-    if (it.label === "suspicious") path.forEach((n) => { n.risk = true; n.bad ||= n.col === 1 || n.col === 2; });
+    if (it.label === "suspicious") path.forEach((n) => { n.risk = true; n.bad ||= bad.includes(n.col); });
     for (let k = 1; k < path.length; k++) {
       const id = path[k - 1].id + "\n" + path[k].id;
       if (!links.has(id)) links.set(id, { a: path[k - 1], b: path[k], bytes: 0, flows: new Set(), label: "" });
@@ -111,13 +115,15 @@ function drawGraph(g, heads, pickedId, tip) {
     <div class="gr" style="height:${h}px"><svg viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${boxes}</div></div>`;
 }
 
+const grSite = (f) => f.host || f.addr;
+
 function graphData(flows) {
   return layoutGraph(flows.map((f) => {
     const path = [[0, f.app || "Не определена", !f.app]];
-    if (f.host) path.push([1, f.host]);
-    path.push([2, f.addr], f.scope === "lan" ? [3, "Локальная сеть", true] : f.asName ? [3, f.asName] : [3, "Не определён", true]);
+    if (grBrand(f)) path.push([1, grBrand(f)]);
+    path.push([2, grSite(f)], f.scope === "lan" ? [3, "Локальная сеть", true] : f.asName ? [3, f.asName] : [3, "Не определён", true]);
     return { path, weight: f.rx + f.tx, label: f.label };
-  }));
+  }), [2]); // сервис общий с безобидными связями
 }
 
 function graphHTML() {
@@ -140,7 +146,7 @@ function alertsHTML(flows) {
   const bad = flows.filter((f) => f.label === "suspicious");
   if (!bad.length) return `<p class="small gr-calm">Среди этих связей подозрительных нет.</p>`;
   return `<div class="gr-alerts"><b>Подозрительные связи: ${fmtNum(bad.length)}</b><ul>${bad.map((f) => {
-    const id = "2:" + f.addr;
+    const id = "2:" + grSite(f);
     return `<li><button data-gr="${esc(id)}" aria-pressed="${gr.picked === id}" title="Показать на графе">${f.app ? `<span translate="no">${esc(f.app)}</span>` : "Не определена"} → <span translate="no">${esc(f.host || f.addr)}${f.port ? ":" + esc(f.port) : ""}</span></button><div>${grWhy(f.reasons)}</div></li>`;
   }).join("")}</ul></div>`;
 }
@@ -151,7 +157,8 @@ function pickedHTML(n, flows) {
   const count = (k) => new Set(mine.map((f) => f[k]).filter(Boolean)).size;
   // Причины подозрительных связей уже есть в списке над графом.
   const why = grWhy([...new Map(mine.filter((f) => f.label !== "suspicious").flatMap((f) => f.reasons).map((r) => [r.text, r])).values()].slice(0, 6));
-  const who = n.col === 2 ? ` · <a href="#" class="ip" data-ip="${esc(n.name)}">Кому принадлежит этот адрес</a>` : "";
+  const ips = n.col === 2 ? [...new Set(mine.map((f) => f.addr))] : [];
+  const who = ips.length ? `<br>Кому принадлежит адрес: ${ips.slice(0, 5).map((ip) => `<a href="#" class="ip mono" data-ip="${esc(ip)}">${esc(ip)}</a>`).join(", ")}${ips.length > 5 ? "…" : ""}` : "";
   return `<b class="gr-name">${esc(n.name)}</b> · получено ${fmtBytes(sum("rx"))}, отправлено ${fmtBytes(sum("tx"))} · программ: ${count("app")} · сайтов: ${count("host")} · адресов: ${count("addr")}${who}${why ? `<br>${why}` : ""}`;
 }
 

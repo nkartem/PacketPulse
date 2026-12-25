@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/nkartem/PacketPulse/internal/brand"
 )
 
 // Обзор пакетов: выводы простыми словами, статистика и связи для графа
@@ -19,6 +21,7 @@ const (
 	reviewTop      = 10
 	reviewSame     = 5 // выводов одного вида
 	reviewBars     = 60
+	brandAddrs     = 30 // адресов сервиса в фильтре
 
 	scanWindow  = 10.0 // секунд
 	scanPorts   = 10   // столько разных портов без ответа обычная программа не трогает
@@ -61,8 +64,9 @@ type Flow struct {
 	ClientSelf bool     `json:"clientSelf,omitempty"`
 	Server     string   `json:"server"`
 	ServerSelf bool     `json:"serverSelf,omitempty"`
-	Cast       bool     `json:"cast,omitempty"` // рассылка всем или группе
-	Host       string   `json:"host,omitempty"` // имя из TLS, HTTP или DNS
+	Cast       bool     `json:"cast,omitempty"`  // рассылка всем или группе
+	Host       string   `json:"host,omitempty"`  // имя из TLS, HTTP или DNS
+	Brand      string   `json:"brand,omitempty"` // известный сервис по этому имени
 	App        string   `json:"app"`
 	L4         string   `json:"l4,omitempty"`
 	Port       int      `json:"port,omitempty"`
@@ -91,6 +95,7 @@ type Review struct {
 	Protos    []Share   `json:"protos"`
 	Hosts     []Share   `json:"hosts"`
 	Procs     []Share   `json:"procs"`
+	Brands    []Share   `json:"brands"` // известные сервисы: YouTube, Steam
 	Flows     []Flow    `json:"flows"`
 	FlowCount int       `json:"flowCount"`
 }
@@ -360,7 +365,37 @@ func (s *Session) Review(ctx context.Context, expr string, own func(netip.Addr) 
 		}
 	})
 	res.Flows, res.FlowCount = rv.flows()
+	res.Brands = brandShares(res.Flows)
 	return res, nil
+}
+
+// brandShares складывает связи с одним сервисом. Фильтр перечисляет его адреса;
+// если их слишком много, фильтра нет: неполный скрыл бы часть пакетов.
+func brandShares(flows []Flow) []Share {
+	sum := shares{}
+	addrs := map[string][]string{}
+	for _, f := range flows {
+		if f.Brand == "" {
+			continue
+		}
+		s := sum[f.Brand]
+		if s == nil {
+			s = &Share{Name: f.Brand}
+			sum[f.Brand] = s
+		}
+		s.Packets += f.Packets
+		s.Bytes += f.Up + f.Down
+		if a, err := netip.ParseAddr(f.Server); err == nil {
+			if x := addrField(a) + " == " + a.WithZone("").String(); !slices.Contains(addrs[f.Brand], x) {
+				addrs[f.Brand] = append(addrs[f.Brand], x)
+			}
+		}
+	}
+	return sum.top(func(x *Share) {
+		if list := addrs[x.Name]; len(list) <= brandAddrs {
+			x.Filter = strings.Join(list, " || ")
+		}
+	})
 }
 
 // frame добавляет кадр в его разговор и собирает то, что нужно выводам.
@@ -830,6 +865,7 @@ func (rv *reviewer) flows() ([]Flow, int) {
 		if g == nil {
 			g = &group{seen: map[string]bool{}, Flow: Flow{Client: cn, ClientSelf: ca.IsValid() && rv.own(ca), Server: k.server,
 				ServerSelf: k.server != "" && sa.IsValid() && rv.own(sa), Cast: t.cast, Host: host, App: appName(t.app), Port: int(k.port), Proc: t.proc}}
+			g.Brand, _ = brand.Of(host, "")
 			g.L4 = map[uint8]string{6: "TCP", 17: "UDP"}[t.l4]
 			g.Filter = flowFilter(t, k.scan, k.sweep)
 			m[k] = g
