@@ -145,7 +145,7 @@ func (r *Recorder) folder(create bool) (*os.Root, error) {
 			// Папку между созданием и открытием могли подменить: отдаём
 			// пользователю только ту, что создали сами.
 			if d, err := base.OpenFile(sub, os.O_RDONLY|openSafe, 0); err == nil {
-				if fi, err := d.Stat(); err == nil && fi.IsDir() && ownedBy(fi, os.Geteuid()) {
+				if fi, err := d.Stat(); err == nil && fi.IsDir() && isMine(fi) {
 					giveToUser(d)
 				}
 				d.Close()
@@ -157,21 +157,13 @@ func (r *Recorder) folder(create bool) (*os.Root, error) {
 	return base.OpenRoot(sub)
 }
 
-// giveToUser отдаёт файл тому, кто запустил агента через sudo.
+// giveToUser отдаёт папку тому, кто запустил агента через sudo.
 func giveToUser(f *os.File) {
-	gid, err := strconv.Atoi(os.Getenv("SUDO_GID"))
-	if uid := sudoUID(); uid >= 0 && err == nil {
+	uid, err1 := strconv.Atoi(os.Getenv("SUDO_UID"))
+	gid, err2 := strconv.Atoi(os.Getenv("SUDO_GID"))
+	if os.Geteuid() == 0 && err1 == nil && err2 == nil {
 		f.Chown(uid, gid)
 	}
-}
-
-// sudoUID — кто запустил агента через sudo, или -1.
-func sudoUID() int {
-	uid, err := strconv.Atoi(os.Getenv("SUDO_UID"))
-	if os.Geteuid() != 0 || err != nil {
-		return -1
-	}
-	return uid
 }
 
 // Start начинает запись.
@@ -274,7 +266,16 @@ func (c *recording) next() error {
 	if err != nil {
 		return err
 	}
-	giveToUser(f)
+	// Хозяин файла всегда тот же, что у папки: по нему Open узнаёт свои записи.
+	dir, err := c.root.Stat(".")
+	if err == nil {
+		err = giveLike(f, dir)
+	}
+	if err != nil {
+		f.Close()
+		c.root.Remove(name)
+		return err
+	}
 	c.name, c.file, c.w = name, f, newNgWriter(f)
 	return nil
 }
@@ -517,14 +518,19 @@ func (r *Recorder) Open(name string) (*os.File, int64, error) {
 		return nil, 0, ErrRecNoFile
 	}
 	defer root.Close()
-	// Папка принадлежит пользователю, а агент может работать от root. Вместо
-	// записи могли подложить ссылку, канал или жёсткую ссылку на чужой файл.
+	// Папка может принадлежать пользователю, а агент работать от root. Вместо
+	// записи могли подложить ссылку, канал или жёсткую ссылку на чужой файл,
+	// поэтому отдаём только файлы хозяина папки.
+	dir, err := root.Stat(".")
+	if err != nil {
+		return nil, 0, ErrRecNoFile
+	}
 	f, err := root.OpenFile(name, os.O_RDONLY|openSafe, 0)
 	if err != nil {
 		return nil, 0, ErrRecNoFile
 	}
 	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() || !singleLink(fi) || !ownedBy(fi, os.Geteuid()) && !ownedBy(fi, sudoUID()) {
+	if err != nil || !fi.Mode().IsRegular() || !singleLink(fi) || !sameOwner(fi, dir) {
 		f.Close()
 		return nil, 0, ErrRecNoFile
 	}
