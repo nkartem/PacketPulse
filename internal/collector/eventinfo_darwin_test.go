@@ -86,7 +86,7 @@ func TestPathComesFromKernel(t *testing.T) {
 			t.Fatalf("после exec: %q", pidPath(pid))
 		}
 	}
-	if sameFile(first, pidPath(pid), pidPath(pid)) != "changed" || sameFile("", first, first) != "" {
+	if sameFile(first, pidPath(pid), pidPath(pid)) != "changed" || sameFile("", first, first) != "" || sameFile("", "/a", "/b") != "changed" {
 		t.Error("подмена программы не замечена")
 	}
 	if pidPath(0) != "" || pidPath(-1) != "" {

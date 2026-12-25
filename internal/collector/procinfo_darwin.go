@@ -106,6 +106,8 @@ func (c *Collector) Processes(ctx context.Context, pids []int) ([]ProcCard, erro
 			if p.Sign.exe != "" && !ownClone(p.Path, p.Sign) {
 				p.Path = p.Sign.exe
 				p.Name = filepath.Base(p.Path)
+			} else if path := pidPath(p.PIDs[0]); p.Sign.exe == "" && path != "" {
+				p.Path, p.Name = path, filepath.Base(path) // без подписи путь знает только ядро
 			}
 			if !filepath.IsAbs(p.Path) {
 				p.Path = ""

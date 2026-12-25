@@ -59,16 +59,15 @@ test("старое событие без подробностей", () => {
   assert.doesNotMatch(html, /undefined|null|NaN|data-evi/);
 });
 
-test("тест скорости macOS узнаётся по подписи, а не только по имени", () => {
-  const up = (p, over) => ru("evInfoHTML")(item({ kind: "upload", title: "Необычно большая отправка", details: { app: "networkQuality", pids: [5], path: "/usr/bin/networkQuality", checked: "same", bytes: 2e8, proc: p, ...over } }));
-  assert.match(up(proc({ path: "/usr/bin/networkQuality", sign: { kind: "apple" } })), /По подписи это тест скорости/);
-  assert.match(up(proc({ pids: [], path: "/usr/bin/networkQuality", sign: { kind: "apple" } })), /агент не смог[^]*могли подменить/);
-  const nq = proc({ path: "/usr/bin/networkQuality", sign: { kind: "apple" } });
-  for (const [p, over] of [[proc({ path: "/tmp/networkQuality" })], [nq, { checked: "changed" }], [nq, { checked: undefined }], [nq, { pids: [5, 6] }]]) {
-    assert.doesNotMatch(up(p, over), /По подписи это/);
-  }
-  assert.match(up(nq, { path: "/tmp/networkQuality", checked: "changed" }), /уже другой файл[^]*\/tmp\/networkQuality/);
-  assert.match(up(nq, { pids: [5, 6] }), /несколько процессов/);
+test("окно не ручается за программу, которую не проверило", () => {
+  const up = (over) => ru("evInfoHTML")(item({ kind: "upload", title: "Необычно большая отправка", details: { app: "networkQuality", pids: [5], path: "/usr/bin/networkQuality",
+    checked: "same", bytes: 2e8, proc: proc({ path: "/usr/bin/networkQuality", sign: { kind: "apple" } }), ...over } }));
+  assert.match(up(), /назваться так может и другая/);
+  assert.doesNotMatch(up(), /не смог подтвердить|уже другой файл|могли подменить|несколько процессов/);
+  assert.match(up({ checked: undefined }), /не смог подтвердить/);
+  assert.match(up({ checked: "changed", path: "/tmp/networkQuality" }), /уже другой файл[^]*\/tmp\/networkQuality/);
+  assert.match(up({ proc: proc({ pids: [] }) }), /могли подменить/);
+  assert.match(up({ pids: [5, 6] }), /несколько процессов/);
 });
 
 test("всё переведено на английский", () => {

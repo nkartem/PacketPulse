@@ -1,11 +1,13 @@
 package collector
 
 import (
+	"cmp"
 	"context"
 	"debug/buildinfo"
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -40,7 +42,7 @@ func (m *Monitor) describe(id int64, at time.Time, d store.EventDetails) {
 			// Процесс мог за это время запустить вместо себя другую программу
 			// (execve) или номер занял другой. Сравниваем только пути от ядра.
 			if len(card.PIDs) > 0 {
-				d.Checked = sameFile(d.Path, before, pidPath(d.PIDs[0]))
+				d.Checked = sameFile(d.Path, before, cmp.Or(card.Sign.exe, card.Path), pidPath(d.PIDs[0]))
 			}
 			b, err := json.Marshal(card)
 			logErr("программа из события", err)
@@ -57,15 +59,17 @@ func (m *Monitor) describe(id int64, at time.Time, d store.EventDetails) {
 	logErr("подробности события", m.st.SetEventDetails(id, d))
 }
 
-// sameFile сравнивает файл процесса во время события, до и после проверки.
-func sameFile(seen, before, after string) string {
+// sameFile сравнивает файл процесса во время события, до проверки, в карточке и
+// после проверки. Если какой-то путь неизвестен, подтвердить совпадение нельзя.
+func sameFile(paths ...string) string {
+	known := slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return p == "" })
 	switch {
-	case seen == "" || before == "" || after == "":
+	case len(slices.Compact(slices.Clone(known))) > 1:
+		return "changed"
+	case len(known) < len(paths):
 		return ""
-	case seen == before && seen == after:
-		return "same"
 	}
-	return "changed"
+	return "same"
 }
 
 // eventProc описывает программу. Если она уже закрылась, смотрит на её файл:
