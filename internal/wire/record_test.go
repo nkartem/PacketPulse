@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -155,6 +156,26 @@ func (tr *testRec) pass(d time.Duration) {
 	}
 }
 
+// Файл исчез посреди записи с двух карт: запись останавливается, агент жив.
+func TestRecordFolderLost(t *testing.T) {
+	tr := newTestRec(t)
+	if err := tr.Start(opts(RecordOptions{Ring: true})); err != nil {
+		t.Fatal(err)
+	}
+	os.RemoveAll(filepath.Join(tr.dir, "captures"))
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for tr.add(recFrame(200_000)) == nil {
+			}
+		})
+	}
+	wg.Wait()
+	if st := tr.Status(); st.Running || !st.Failed || st.Reason == "" {
+		t.Errorf("%+v", st)
+	}
+}
+
 func TestRecordHeadersOnly(t *testing.T) {
 	tr := newTestRec(t)
 	if err := tr.Start(opts(RecordOptions{Headers: true})); err != nil {
@@ -211,7 +232,11 @@ func TestRecordFilesStayInside(t *testing.T) {
 	if err := os.Symlink("../secret", filepath.Join(caps, link)); err != nil {
 		t.Skip(err)
 	}
-	for _, n := range []string{link, "../secret", "secret", "", "rec-20260101-000000-0001.pcapng/../../secret", "rec-20260101-000000-0002.pcapng"} {
+	const hard = "rec-20260101-000000-0003.pcapng"
+	if err := os.Link(secret, filepath.Join(caps, hard)); err != nil {
+		t.Skip(err)
+	}
+	for _, n := range []string{hard, link, "../secret", "secret", "", "rec-20260101-000000-0001.pcapng/../../secret", "rec-20260101-000000-0002.pcapng"} {
 		if _, _, err := tr.Open(n); !errors.Is(err, ErrRecNoFile) {
 			t.Errorf("%q открылся: %v", n, err)
 		}
@@ -219,6 +244,7 @@ func TestRecordFilesStayInside(t *testing.T) {
 	if tr.Delete("../secret") == nil {
 		t.Error("удалился файл снаружи")
 	}
+	os.Remove(filepath.Join(caps, hard))
 	if len(tr.Status().Files) != 0 {
 		t.Errorf("ссылка в списке: %+v", tr.Status().Files)
 	}

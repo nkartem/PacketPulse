@@ -142,8 +142,12 @@ func (r *Recorder) folder(create bool) (*os.Root, error) {
 	const sub = "captures"
 	if create {
 		if err := base.Mkdir(sub, 0o700); err == nil {
-			if d, err := base.Open(sub); err == nil {
-				giveToUser(d)
+			// Папку между созданием и открытием могли подменить: отдаём
+			// пользователю только ту, что создали сами.
+			if d, err := base.OpenFile(sub, os.O_RDONLY|openSafe, 0); err == nil {
+				if fi, err := d.Stat(); err == nil && fi.IsDir() && ownedBy(fi, os.Geteuid()) {
+					giveToUser(d)
+				}
 				d.Close()
 			}
 		} else if !errors.Is(err, fs.ErrExist) {
@@ -155,11 +159,19 @@ func (r *Recorder) folder(create bool) (*os.Root, error) {
 
 // giveToUser отдаёт файл тому, кто запустил агента через sudo.
 func giveToUser(f *os.File) {
-	uid, err1 := strconv.Atoi(os.Getenv("SUDO_UID"))
-	gid, err2 := strconv.Atoi(os.Getenv("SUDO_GID"))
-	if os.Geteuid() == 0 && err1 == nil && err2 == nil {
+	gid, err := strconv.Atoi(os.Getenv("SUDO_GID"))
+	if uid := sudoUID(); uid >= 0 && err == nil {
 		f.Chown(uid, gid)
 	}
+}
+
+// sudoUID — кто запустил агента через sudo, или -1.
+func sudoUID() int {
+	uid, err := strconv.Atoi(os.Getenv("SUDO_UID"))
+	if os.Geteuid() != 0 || err != nil {
+		return -1
+	}
+	return uid
 }
 
 // Start начинает запись.
@@ -312,16 +324,19 @@ func (c *recording) add(f *Frame) error {
 			c.packets++
 		}
 	}
-	c.mu.Unlock()
 	if err != nil {
-		c.finish("Запись остановлена: "+err.Error(), true)
-		return errRecStopped
+		reason = "Запись остановлена: " + err.Error()
 	}
-	if reason != "" {
-		c.finish(reason, true)
-		return errRecStopped
+	if reason == "" {
+		c.mu.Unlock()
+		return nil
 	}
-	return nil
+	// Останавливаем, не отпуская mu: файла может уже не быть, а пакеты с другой
+	// карты ждут своей очереди.
+	reason = c.finishLocked(reason, true)
+	c.mu.Unlock()
+	c.tell(reason, true)
+	return errRecStopped
 }
 
 // cutToHeaders оставляет начало пакета. У PKTAP перед ним стоит свой заголовок.
@@ -341,17 +356,26 @@ func (c *recording) finish(reason string, own bool) {
 		c.mu.Unlock()
 		return
 	}
+	reason = c.finishLocked(reason, own)
+	c.mu.Unlock()
+	c.tell(reason, own)
+}
+
+// finishLocked закрывает файл идущей записи. Вызывать под c.mu.
+func (c *recording) finishLocked(reason string, own bool) string {
 	c.stopped, c.reason = time.Now(), reason
 	if err := c.closeFile(); err != nil {
 		c.reason, c.failed = "Запись остановлена: "+err.Error(), true
 	}
 	c.failed = c.failed || own && reason != recByTime && reason != recByLimit
-	reason = c.reason
 	c.root.Close()
 	close(c.finished)
-	src := c.src
-	c.mu.Unlock()
-	go src.Stop()
+	go c.src.Stop()
+	return c.reason
+}
+
+// tell сообщает о записи, которая остановилась сама.
+func (c *recording) tell(reason string, own bool) {
 	c.r.mu.Lock()
 	notify := c.r.notify
 	c.r.mu.Unlock()
@@ -493,16 +517,14 @@ func (r *Recorder) Open(name string) (*os.File, int64, error) {
 		return nil, 0, ErrRecNoFile
 	}
 	defer root.Close()
-	// Lstat до открытия: вместо файла могли подложить канал, и чтение повисло бы.
-	if fi, err := root.Lstat(name); err != nil || !fi.Mode().IsRegular() {
-		return nil, 0, ErrRecNoFile
-	}
-	f, err := root.Open(name)
+	// Папка принадлежит пользователю, а агент может работать от root. Вместо
+	// записи могли подложить ссылку, канал или жёсткую ссылку на чужой файл.
+	f, err := root.OpenFile(name, os.O_RDONLY|openSafe, 0)
 	if err != nil {
 		return nil, 0, ErrRecNoFile
 	}
 	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() {
+	if err != nil || !fi.Mode().IsRegular() || !singleLink(fi) || !ownedBy(fi, os.Geteuid()) && !ownedBy(fi, sudoUID()) {
 		f.Close()
 		return nil, 0, ErrRecNoFile
 	}
