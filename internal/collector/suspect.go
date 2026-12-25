@@ -155,7 +155,7 @@ func (w *routerWatch) check(now time.Time, lan LANInfo) *store.Event {
 			}
 			w.muted = now.Add(suspectQuiet)
 			return &store.Event{Time: now, Kind: suspectKind, Title: "Возможна подмена роутера",
-				Text: fmt.Sprintf("Адрес роутера %s теперь отвечает с MAC устройства %s. Трафик может идти через него", w.ip, ip)}
+				Text: fmt.Sprintf("Адрес роутера %s теперь отвечает с MAC устройства %s. Трафик может идти через него", w.ip, ip), MAC: router.MAC}
 		}
 	}
 	if router.IP != w.ip || router.MAC != w.mac {

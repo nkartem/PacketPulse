@@ -28,6 +28,7 @@ const (
 	keepEvents  = 31 * 24 * time.Hour
 	keepQuality = 31 * 24 * time.Hour
 	keepDigest  = 31 * 24 * time.Hour
+	keepSpeed   = 366 * 24 * time.Hour // тестов мало, а сравнивать их интересно за год
 )
 
 const schema = `
@@ -46,7 +47,7 @@ CREATE TABLE IF NOT EXISTS devices (
 	PRIMARY KEY (net, mac)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS events (
 	id INTEGER PRIMARY KEY, time INTEGER NOT NULL, kind TEXT NOT NULL,
-	title TEXT NOT NULL, text TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0);
+	title TEXT NOT NULL, text TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, mac TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS wifiap (
 	ssid TEXT NOT NULL, bssid TEXT NOT NULL, security TEXT NOT NULL, first INTEGER NOT NULL, trusted INTEGER NOT NULL,
 	PRIMARY KEY (ssid, bssid)) WITHOUT ROWID;
@@ -73,6 +74,10 @@ CREATE TABLE IF NOT EXISTS vulncache (query TEXT PRIMARY KEY, at INTEGER NOT NUL
 CREATE TABLE IF NOT EXISTS autocheck (net TEXT PRIMARY KEY, enabled INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS digest (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS devmark (mac TEXT PRIMARY KEY, mark TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS speed (
+	at INTEGER PRIMARY KEY, down REAL NOT NULL, up REAL NOT NULL,
+	ping REAL NOT NULL, loaded REAL NOT NULL, auto INTEGER NOT NULL);
 UPDATE conns SET open = 0 WHERE open = 1;`
 
 type Store struct {
@@ -91,11 +96,25 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
+	_, err = db.Exec(schema)
+	if err == nil {
+		err = migrate(db)
+	}
+	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("база %s: %w", path, err)
 	}
 	return &Store{db: db, path: path}, nil
+}
+
+// migrate добавляет в таблицы старой базы колонки, которых тогда не было.
+func migrate(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('events') WHERE name = 'mac'`).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	_, err := db.Exec(`ALTER TABLE events ADD COLUMN mac TEXT NOT NULL DEFAULT ''`)
+	return err
 }
 
 // prepareFile создаёт файл с правами владельца. Под sudo отдаёт его
@@ -629,76 +648,10 @@ func (s *Store) QualityHistory(now time.Time, r Range) (QualityHistory, error) {
 	return h, rows.Err()
 }
 
-// ---------- события ----------
-
-// Event это уведомление. Kind: device, upload, suspicious, offline, online, vuln, camera, mic, stream, digest.
-type Event struct {
-	ID    int64     `json:"id"`
-	Time  time.Time `json:"time"`
-	Kind  string    `json:"kind"`
-	Title string    `json:"title"`
-	Text  string    `json:"text"`
-	Read  bool      `json:"read"`
-}
-
-func (s *Store) AddEvent(e Event) error {
-	_, err := s.db.Exec(`INSERT INTO events (time,kind,title,text) VALUES (?,?,?,?)`, e.Time.Unix(), e.Kind, e.Title, e.Text)
-	return err
-}
-
-// Events возвращает последние события и число непрочитанных.
-func (s *Store) Events(limit int) ([]Event, int, error) {
-	var unread int
-	if err := s.db.QueryRow(`SELECT count(*) FROM events WHERE read = 0`).Scan(&unread); err != nil {
-		return nil, 0, err
-	}
-	rows, err := s.db.Query(`SELECT id,time,kind,title,text,read FROM events ORDER BY id DESC LIMIT ?`, limit)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-	res := []Event{}
-	for rows.Next() {
-		var e Event
-		var at int64
-		if err := rows.Scan(&e.ID, &at, &e.Kind, &e.Title, &e.Text, &e.Read); err != nil {
-			return nil, 0, err
-		}
-		e.Time = time.Unix(at, 0)
-		res = append(res, e)
-	}
-	return res, unread, rows.Err()
-}
-
-// EventsBetween возвращает события за отрезок (from, to], старые сверху.
-func (s *Store) EventsBetween(from, to time.Time) ([]Event, error) {
-	rows, err := s.db.Query(`SELECT id,time,kind,title,text,read FROM events WHERE time > ? AND time <= ? ORDER BY id`, from.Unix(), to.Unix())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var res []Event
-	for rows.Next() {
-		var e Event
-		var at int64
-		if err := rows.Scan(&e.ID, &at, &e.Kind, &e.Title, &e.Text, &e.Read); err != nil {
-			return nil, err
-		}
-		e.Time = time.Unix(at, 0)
-		res = append(res, e)
-	}
-	return res, rows.Err()
-}
-
 // TrafficSum возвращает, сколько программы приняли и отправили за отрезок.
 func (s *Store) TrafficSum(from, to time.Time) (rx, tx uint64, err error) {
 	err = s.db.QueryRow(`SELECT COALESCE(SUM(rx),0), COALESCE(SUM(tx),0) FROM traffic WHERE minute > ? AND minute <= ?`, from.Unix(), to.Unix()).Scan(&rx, &tx)
 	return rx, tx, err
-}
-
-func (s *Store) MarkRead() error {
-	_, err := s.db.Exec(`UPDATE events SET read = 1 WHERE read = 0`)
-	return err
 }
 
 // Prune удаляет старые записи: сроки хранения у каждого типа данных свои (kinds).

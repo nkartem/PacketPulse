@@ -88,6 +88,10 @@ async function postJSON(url, body) {
   return data;
 }
 
+// agentError: текст ошибки. «Not Found» отвечает агент, который ещё не
+// перезапустили после обновления.
+const agentError = (e) => (e.message === "Not Found" ? "Агент запущен старой версии и этого не умеет. Перезапустите его: make agent-sudo" : e.message);
+
 // saveFile скачивает файл от агента. Через fetch, а не ссылкой, чтобы
 // показать ошибку (например, «пакетов пока нет»), а не сохранить её в файл.
 async function saveFile(url, btn, name) {

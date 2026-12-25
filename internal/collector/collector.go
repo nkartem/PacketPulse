@@ -29,6 +29,9 @@ type Collector struct {
 	names   map[string]string // MAC -> имя, которое дал пользователь
 	types   map[string]string // MAC -> тип, который задал пользователь
 	models  map[string]string // MAC -> модель, которую вписал пользователь
+	marks   map[string]string // MAC -> пометка: доверенное или нежелательное
+
+	speed speedState // тест скорости
 
 	checks checkState // порты и уязвимости устройств
 	guard  wifiGuard  // точки своей сети Wi-Fi и двойники

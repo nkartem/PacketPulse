@@ -446,7 +446,7 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 .hstats .value, .stats .value, .wifi-hero-title, .owner-name, h1, h2 { font-family: var(--round); }
 
 /* ---------- узкий экран и телефон ---------- */
-@media (max-width: 1180px) { .host, .find kbd { display: none; } }
+@media (max-width: 1340px) { .host, .find kbd { display: none; } }
 @media (max-width: 1000px) {
   .map { --node: 132px; padding: 24px 16px 18px; }
   .node-icon .ico { width: 110px; height: 77px; }
@@ -534,7 +534,7 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 
 /* выбор типа устройства в окне устройства */
 .dev-rename .dev-type-lbl { color: var(--muted); font-size: 13px; margin-left: 8px; }
-.dev-rename #dev-type { background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
+.dev-rename #dev-type, .dev-rename #dev-mark { background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
 
 /* порты и уязвимости устройства */
 .panel.pass h4 { font-size: 13px; margin: 18px 0 2px; }
@@ -884,3 +884,21 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 #setDigest p { margin: 12px 0 0; line-height: 1.5; }
 .event .btn2 { margin-top: 8px; }
 @media (max-width: 620px) { .dg-list li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+
+/* ---------- журнал событий, пометки, тест скорости ---------- */
+.mark-tag { font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 9px; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); white-space: nowrap; }
+.mark-tag.good { color: var(--rx); }
+.mark-tag.bad { color: var(--bad); }
+.ev-day { margin: 20px 0 8px; }
+.ev-day::first-letter { text-transform: uppercase; }
+.ev-text { overflow-wrap: anywhere; }
+.ev-ask { display: flex; flex-wrap: wrap; gap: 8px; }
+.event-ico.e-blocked { color: var(--bad); }
+#evPrint { position: fixed; left: -9999px; width: 800px; height: 600px; border: 0; }
+#speedTest { margin-top: 28px; }
+.spd-run { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.spd-run .value { font: 600 24px var(--round); font-variant-numeric: tabular-nums; }
+.spd-list summary { cursor: pointer; margin: 4px 0 10px; }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--tx); cursor: pointer; text-decoration: underline; }
+#setNotify p, #setSpeed p { margin: 10px 0 0; }
+#setNotify .btn2 { margin-top: 10px; }

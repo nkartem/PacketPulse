@@ -19,6 +19,7 @@
       <button data-tab="computer">Компьютер</button>
       <button data-tab="firewall">Фаервол</button>
       <button data-tab="history">История</button>
+      <button data-tab="events">События</button>
       <button data-tab="journal">Журнал</button>
       <button data-tab="analysis">Анализ</button>
       <button data-tab="packets">Пакеты</button>
@@ -77,6 +78,25 @@
         </div>
       </div>
       <div id="history"></div>
+    </section>
+
+    <!-- Журнал событий -->
+    <section class="tab" id="tab-events">
+      <div class="section-head">
+        <h2>Журнал событий <span class="muted small">· что менялось в сети, хранится 31 день</span></h2>
+        <div class="controls">
+          <input type="search" id="evSearch" placeholder="Устройство, адрес или событие" aria-label="Поиск по событиям">
+          <button class="btn2" id="evHTML" title="Скачать найденные события одной страницей" disabled>⤓ Отчёт HTML</button>
+          <button class="btn2" id="evPDF" title="Откроется окно печати: выберите в нём «Сохранить как PDF»" disabled>Отчёт PDF</button>
+        </div>
+      </div>
+      <div class="filters">
+        <div class="tabs seg" id="evDays"><button data-days="1">Сутки</button><button data-days="7">7 дней</button><button data-days="31">31 день</button></div>
+        <select id="evGroup" aria-label="Какие события"></select>
+        <label class="toggle"><input type="checkbox" id="evAlien"> без доверенных устройств</label>
+        <button class="btn2" id="evReset" hidden>Сбросить фильтры</button>
+      </div>
+      <div id="eventLog"></div>
     </section>
 
     <!-- Журнал соединений -->
@@ -206,6 +226,7 @@
         </div>
       </div>
       <div id="quality"></div>
+      <div id="speedTest"></div>
     </section>
 
     <!-- Компьютер: сетевые карты и программы -->
@@ -256,14 +277,17 @@
   <script src="fixes.js"></script>
   <script src="autostart.js"></script>
   <script src="history.js"></script>
+  <script src="events.js"></script>
   <script src="analyze.js"></script>
   <script src="graph.js"></script>
   <script src="lan-analyze.js"></script>
   <script src="quality.js"></script>
+  <script src="speed.js"></script>
   <script src="media.js"></script>
   <script src="search.js"></script>
   <script src="digest.js"></script>
   <script src="settings.js"></script>
+  <script src="rules.js"></script>
   <script src="db.js"></script>
   <script src="password.js"></script>
   <script src="domain.js"></script>

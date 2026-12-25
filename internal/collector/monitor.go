@@ -52,6 +52,9 @@ func (m *Monitor) Run(ctx context.Context) {
 	models, err := m.st.DeviceModels()
 	logErr("модели устройств", err)
 	m.c.SetDeviceModels(models)
+	marks, err := m.st.DeviceMarks()
+	logErr("пометки устройств", err)
+	m.c.SetDeviceMarks(marks)
 	m.c.initChecks(m.st, m.lanScan, func(e store.Event) { m.emit(&e) })
 	defer m.c.stopChecks()
 	m.c.initWiFi(m.st, func(e store.Event) { m.emit(&e) })
@@ -78,6 +81,7 @@ func (m *Monitor) Run(ctx context.Context) {
 		wg.Go(func() { m.watchLAN(ctx) })
 	}
 	wg.Go(func() { m.watchQuality(ctx) })
+	wg.Go(func() { m.c.runSpeed(ctx, m.st) })
 	if autostartSupported {
 		wg.Go(func() {
 			var w autostartWatch
@@ -135,13 +139,17 @@ func logErr(what string, err error) {
 	}
 }
 
-// emit сохраняет событие и показывает системное уведомление.
+// emit сохраняет событие и, если правила разрешают, показывает уведомление.
 func (m *Monitor) emit(e *store.Event) {
 	if e == nil {
 		return
 	}
 	logErr("событие", m.st.AddEvent(*e))
-	go notify(e.Title, e.Text)
+	mode, err := NotifyMode(m.st)
+	logErr("правила уведомлений", err)
+	if loud(*e, m.c.deviceMark(e.MAC), mode) {
+		go notify(e.Title, e.Text)
+	}
 }
 
 // Emit сохраняет событие и показывает уведомление: для частей агента вне этого
@@ -166,7 +174,7 @@ func (m *Monitor) sample(ctx context.Context) {
 		if len(conns) > 0 {
 			logErr("журнал соединений", m.st.SaveConns(conns))
 		}
-		up.add(traffic)
+		up.add(m.c.withoutSpeedTest(traffic, now))
 		for _, e := range up.check(now, func(app string) float64 {
 			v, err := m.st.TypicalUpload(app, now)
 			logErr("обычная отправка", err)
@@ -230,6 +238,7 @@ func online(ctx context.Context) bool {
 func (m *Monitor) watchLAN(ctx context.Context) {
 	w := deviceWatch{st: m.st}
 	var router routerWatch
+	blocked := newBlockedWatch(m.st, time.Now())
 	current := ""
 	every(ctx, lanEvery, func() {
 		lan := m.c.LAN()
@@ -241,10 +250,14 @@ func (m *Monitor) watchLAN(ctx context.Context) {
 		if current != "" && id != current {
 			m.c.stopChecks()
 			resetLAN() // другая сеть: прежние устройства к ней не относятся
-			current = id
+			current, blocked = id, blockedWatch{}
+			m.emit(networkEvent(time.Now(), lan))
 			return
 		}
 		current = id
+		for _, e := range blocked.check(time.Now(), lan) {
+			m.emit(&e)
+		}
 		// Большие сети (офис, отель) сами не опрашиваем.
 		p, err := netip.ParsePrefix(lan.Subnet)
 		if m.lanScan && err == nil && p.Bits() >= 24 {
@@ -262,4 +275,14 @@ func (m *Monitor) watchLAN(ctx context.Context) {
 		}
 		m.c.autoCheckNext(lan, time.Now())
 	})
+}
+
+// networkEvent записывает в журнал событий переход в другую сеть.
+func networkEvent(now time.Time, lan LANInfo) *store.Event {
+	for _, d := range lan.Devices {
+		if d.IsRouter {
+			return &store.Event{Time: now, Kind: "network", Title: "Mac подключился к другой сети", Text: "Роутер: " + deviceLabel(d), MAC: d.MAC, Read: true}
+		}
+	}
+	return nil
 }
