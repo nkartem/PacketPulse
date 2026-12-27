@@ -30,10 +30,22 @@ const (
 
 // WiFiItem это один пункт оценки. Level: ok, info, warn или bad.
 type WiFiItem struct {
-	Level string `json:"level"`
-	Title string `json:"title"`
-	Text  string `json:"text"`
+	Level   string `json:"level"`
+	Title   string `json:"title"`
+	Text    string `json:"text"`
+	Cost    int    `json:"cost,omitempty"`    // сколько баллов из 100 снимает
+	Unknown bool   `json:"unknown,omitempty"` // проверить не удалось
 }
+
+// Баллы. Одного warn хватает, чтобы риск стал средним (меньше 85 из 100),
+// а bad всегда даёт высокий риск и снимает больше 40. Границы и сумма считаются на
+// странице, в web/wifi-report.js: там к ним добавляется пароль, а он агенту не нужен.
+const (
+	costOpen, costWEP, costWPA = 70, 65, 60
+	costOWE, costMixed         = 25, 20
+	costWPS, costTKIP          = 20, 16
+	costWPA2, costMinor        = 5, 5
+)
 
 // WiFiTwin это точка, похожая на двойника вашей сети.
 type WiFiTwin struct {
@@ -56,6 +68,8 @@ type WiFiCheck struct {
 	NoNames  bool       `json:"noNames,omitempty"`  // имена скрыты, двойника не найти
 	Learning bool       `json:"learning,omitempty"` // сеть новая, запоминаем точки
 	Points   int        `json:"points"`             // сколько точек этой сети видно
+	Rated    bool       `json:"rated"`              // шифрование известно, оценку считать можно
+	Password bool       `json:"password,omitempty"` // у сети общий пароль: его стойкость тоже важна
 }
 
 // ---------- что точка сообщает о себе ----------
@@ -186,67 +200,80 @@ func wifiKin(a, b string) bool {
 
 var reFactorySSID = regexp.MustCompile(`(?i)^(tp-link|asus|netgear|d-?link|dlink|tenda|linksys|keenetic|huawei|zte|zyxel|fritz!box|xiaomi|redmi|mikrotik|ubnt|orange|livebox|vodafone|upc|sagemcom|totolink|mercusys|default)([-_ ]|\d|$)`)
 
-// wifiItems оценивает сеть, к которой подключён Mac.
-func wifiItems(info *WiFiInfo, own *WiFiNetwork) []WiFiItem {
+// wifiAssess оценивает сеть, к которой подключён Mac.
+func wifiAssess(info *WiFiInfo, own *WiFiNetwork) *WiFiCheck {
 	res := []WiFiItem{}
-	add := func(level, title, text string) { res = append(res, WiFiItem{level, title, text}) }
+	add := func(level string, cost int, title, text string) {
+		res = append(res, WiFiItem{Level: level, Title: title, Text: text, Cost: cost})
+	}
+	unknown := func(title, text string) {
+		res = append(res, WiFiItem{Level: "info", Title: title, Text: text, Unknown: true})
+	}
 	sec := info.Security
 	var ie wifiIE
 	if own != nil {
 		sec = cmp.Or(own.Security, sec)
 		ie = parseWiFiIE(own.ie)
 	}
-	rank, _ := wifiSecurity(sec)
+	rank, enterprise := wifiSecurity(sec)
 	if ie.RSN && ie.WPA && rank == secWPA2 {
 		rank = secMixed
 	}
 	const enc = "Шифрование"
 	switch rank {
 	case secOpen:
-		add("bad", enc, "Сеть открытая: всё, что не зашифровал сам сайт, видят соседи. Дома включите в роутере WPA2 или WPA3 с паролем.")
+		add("bad", costOpen, enc, "Сеть открытая: всё, что не зашифровал сам сайт, видят соседи. Дома включите в роутере WPA2 или WPA3 с паролем.")
 	case secWEP:
-		add("bad", enc, "WEP взламывают за минуты. Включите в роутере WPA2 или WPA3.")
+		add("bad", costWEP, enc, "WEP взламывают за минуты. Включите в роутере WPA2 или WPA3.")
 	case secWPA:
-		add("bad", enc, "Первая версия WPA устарела и взламывается. Включите в роутере WPA2 или WPA3.")
+		add("bad", costWPA, enc, "Первая версия WPA устарела и взламывается. Включите в роутере WPA2 или WPA3.")
 	case secMixed:
-		add("warn", enc, "Роутер принимает и старый WPA вместе с WPA2. Оставьте только WPA2 или WPA3.")
+		add("warn", costMixed, enc, "Роутер принимает и старый WPA вместе с WPA2. Оставьте только WPA2 или WPA3.")
 	case secOWE:
-		add("info", enc, "Передача зашифрована, но пароля нет: подключиться может любой.")
+		add("info", costOWE, enc, "Передача зашифрована, но пароля нет: подключиться может любой.")
 	case secWPA2:
-		add("ok", enc, "WPA2 надёжен, если пароль длинный: записанный вход подбирают без доступа к сети. Возьмите от 14 знаков.")
+		add("ok", costWPA2, enc, "WPA2 надёжен, если пароль длинный: записанный вход подбирают без доступа к сети. Возьмите от 14 знаков. Если роутер умеет WPA3, включите его.")
 	case secWPA3:
-		add("ok", enc, "WPA3: лучшая защита. Пароль нельзя подбирать по записанному входу.")
+		add("ok", 0, enc, "WPA3: лучшая защита. Пароль нельзя подбирать по записанному входу.")
 	default:
-		add("info", enc, "Не удалось узнать, как защищена сеть.")
+		unknown(enc, "Не удалось узнать, как защищена сеть.")
 	}
 	if own != nil && len(own.ie) > 0 {
 		if ie.TKIP && rank >= secMixed {
-			add("warn", "Старый шифр TKIP", "Роутер разрешает TKIP: он медленный и ненадёжный. Выберите в настройках только AES (CCMP).")
+			add("warn", costTKIP, "Старый шифр TKIP", "Роутер разрешает TKIP: он медленный и ненадёжный. Выберите в настройках только AES (CCMP).")
 		}
 		switch {
 		case ie.WPS && ie.WPSLocked:
-			add("info", "WPS", "WPS включён, но вход по PIN сейчас заблокирован. Если не пользуетесь, выключите WPS совсем.")
+			add("info", costMinor, "WPS", "WPS включён, но вход по PIN сейчас заблокирован. Если не пользуетесь, выключите WPS совсем.")
 		case ie.WPS:
-			add("warn", "WPS", "WPS включён. Если роутер принимает PIN из 8 цифр, его можно подобрать и узнать пароль сети. Выключите WPS в настройках роутера.")
+			add("warn", costWPS, "WPS", "WPS включён. Если роутер принимает PIN из 8 цифр, его можно подобрать и узнать пароль сети. Выключите WPS в настройках роутера.")
 		default:
-			add("ok", "WPS", "WPS выключен или роутер о нём не сообщает.")
+			add("ok", 0, "WPS", "WPS выключен или роутер о нём не сообщает.")
 		}
 		if ie.RSN {
 			switch {
 			case ie.PMFMust:
-				add("ok", "Защита от отключения", "Включена и обязательна: чужой не отключит ваши устройства поддельной командой.")
+				add("ok", 0, "Защита от отключения", "Включена и обязательна: чужой не отключит ваши устройства поддельной командой.")
 			case ie.PMFCan:
-				add("ok", "Защита от отключения", "Включена для устройств, которые её умеют.")
+				add("ok", 0, "Защита от отключения", "Включена для устройств, которые её умеют.")
 			default:
-				add("info", "Защита от отключения", "Выключена (802.11w, PMF): устройства можно отключать от сети поддельными командами. Если в роутере есть такая настройка, включите её.")
+				add("info", costMinor, "Защита от отключения", "Выключена (802.11w, PMF): устройства можно отключать от сети поддельными командами. Если в роутере есть такая настройка, включите её.")
 			}
 		}
 	}
-	if own != nil && len(own.ie) == 0 && info.Helper == "running" {
-		add("info", "WPS и защита от отключения", "Помощник PacketPulse Wi-Fi старой версии и не передаёт эти сведения. Обновите его командой make wifi-helper.")
+	if own == nil || len(own.ie) == 0 {
+		const title = "WPS и защита от отключения"
+		switch {
+		case info.Helper != "running":
+			unknown(title, "Эти сведения передаёт помощник PacketPulse Wi-Fi: запустите его командой make wifi-helper.")
+		case own != nil:
+			unknown(title, "Помощник PacketPulse Wi-Fi старой версии и не передаёт эти сведения. Обновите его командой make wifi-helper.")
+		default:
+			unknown(title, "Ваша точка не попала в последний список сетей. Обычно это проходит само за минуту.")
+		}
 	}
 	if reFactorySSID.MatchString(info.SSID) {
-		add("info", "Имя сети", "Похоже на заводское и выдаёт марку роутера. Смените имя, а заодно и заводской пароль.")
+		add("info", costMinor, "Имя сети", "Похоже на заводское и выдаёт марку роутера. Смените имя, а заодно и заводской пароль.")
 	}
 	n := 0
 	for _, o := range info.Nearby {
@@ -255,9 +282,10 @@ func wifiItems(info *WiFiInfo, own *WiFiNetwork) []WiFiItem {
 		}
 	}
 	if info.Channel != "" && n >= wifiCrowd {
-		add("info", "Канал", fmt.Sprintf("На вашем канале чужих сетей: %d. На скорость это влияет, на безопасность нет. Можно выбрать другой канал.", n))
+		add("info", 0, "Канал", fmt.Sprintf("На вашем канале чужих сетей: %d. На скорость это влияет, на безопасность нет. Можно выбрать другой канал.", n))
 	}
-	return res
+	password := rank != secUnknown && rank != secOpen && rank != secOWE && !enterprise
+	return &WiFiCheck{Items: res, Twins: []WiFiTwin{}, Rated: rank != secUnknown, Password: password}
 }
 
 func hiddenSSID(s string) bool { return s == "" || s == "<redacted>" }
@@ -328,7 +356,7 @@ func (g *wifiGuard) observe(now time.Time, info *WiFiInfo) {
 			own = n
 		}
 	}
-	check := &WiFiCheck{Items: wifiItems(info, own), Twins: []WiFiTwin{}}
+	check := wifiAssess(info, own)
 	info.Check = check
 	if hiddenSSID(info.SSID) || info.BSSID == "" || info.BSSID == "<redacted>" {
 		check.NoNames = true

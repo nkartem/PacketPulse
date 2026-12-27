@@ -157,6 +157,11 @@ There is also a fallback that works for the current network only (not nearby one
 
 On the **"Wi-Fi"** tab the agent assesses the network the Mac is connected to: encryption (an open network, WEP and the first WPA are dangerous), the old TKIP cipher, WPS, protection against forged disconnect commands (802.11w), a factory name and how busy the channel is. Every item says what to fix in the router. The agent does not learn or guess the network password.
 
+At the top is the overall **"Security score"**: 0 to 100 points and a low, medium or high risk. Every weakness takes points away, and the "What to fix" list starts with the most important one. Anything that could not be checked is named separately: the real score may then be lower. If even the encryption is unknown, there is no score.
+
+- **"Check the network password"**: enter the password of your own network and the page estimates how long it would take to guess. The password does not leave the page; the button that checks known leaks sends only the first 5 characters of its hash. "Use in the network score" adds the verdict, not the password itself, to the score. It is kept only until the page is reloaded.
+- **"⤓ HTML report"** and **"PDF report"**: the score, what to fix, all checks, access points with your network name and the connection details. The report has the network name and its weak spots, but not the password.
+
 Next to it is the **"Evil twin"** block: someone else's access point can take your network's name so that devices connect to it. The agent remembers the access points of your network and warns on the page and with a notification (every 5 minutes, even when the page is closed):
 
 - **dangerous**: an access point with the same name has weaker protection than your network;
@@ -643,6 +648,7 @@ web/                    pages (main and app window), embedded into the binary
   route.js              full map: route nodes to the internet by network
   search.js             quick search and keys
   password.js           checking your own password
+  wifi-report.js        Wi-Fi security score, network password and report
   domain.js             checking your own domain
   graph.js              relationship graph (a window on the Analysis tab)
   lan-analyze.js        "Packet analysis" window of a device: conclusions, graph, statistics

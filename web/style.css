@@ -233,6 +233,15 @@ kbd { font: inherit; font-size: 12px; color: var(--muted); border: 1px solid var
 .wc-point { overflow-wrap: anywhere; }
 .wc .btn2 { margin-top: 8px; }
 .grid2 + .grid2 { margin-top: 12px; }
+.wscore { display: grid; grid-template-columns: minmax(150px, auto) minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px 28px; }
+.wscore-num b { font: 700 44px/1.1 var(--round); font-variant-numeric: tabular-nums; }
+.wscore-num .tag { display: inline-block; margin-top: 6px; }
+.wscore-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin-top: 12px; }
+.wscore-bar span { display: block; height: 100%; background: var(--rx); }
+.wscore-bar.warn span { background: var(--warn); }
+.wscore-bar.bad span { background: var(--bad); }
+.wscore-fix, .wscore-manual { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 8px; }
+.wscore-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
 .wifi-hero .rates { display: flex; gap: 16px; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; }
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
@@ -507,6 +516,7 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
   #schemeView button { flex: 1; }
   .region::before { display: none; }
   .grid2, .stats { grid-template-columns: 1fr; }
+  .wscore { grid-template-columns: minmax(0, 1fr); }
   .stats { grid-template-columns: 1fr 1fr; }
   .kv { grid-template-columns: 130px 1fr; }
   .note { flex-direction: column; align-items: flex-start; }

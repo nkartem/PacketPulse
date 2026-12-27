@@ -157,9 +157,6 @@ document.addEventListener("click", async (e) => {
 
 // ---------- отчёт ----------
 
-// evReport собирает отдельную страницу: её можно открыть без PacketPulse,
-// отправить или напечатать. Скриптов и ссылок на интернет в ней нет, а цвета
-// свои: переменных style.css в отдельном файле нет.
 function evReport(rows, devices, meta) {
   const t = (s) => esc(tr(s));
   const counts = Object.entries(EV_GROUPS).map(([k, [name]]) => [name, rows.filter((e) => evGroup(e.kind) === k).length]).filter((x) => x[1]);
@@ -170,25 +167,13 @@ function evReport(rows, devices, meta) {
     const name = d.name && !e.text.includes(d.name) ? esc(d.name) + " · " : "";
     return `<tr><td class="t">${evTime(e.time)}</td><td><b>${t(e.title)}</b>${MARKS[d.mark] ? ` <i class="${MARKS[d.mark][1]}">${t(MARKS[d.mark][0])}</i>` : ""}<div>${name}${t(e.text)}</div></td></tr>`;
   };
-  return `<!DOCTYPE html>
-<html lang="${LANG}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>${t("PacketPulse: журнал событий")}</title>
-<style>
-body{font:14px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif;color:#14212c;background:#fff;max-width:820px;margin:32px auto;padding:0 20px}
-h1{font-size:22px;margin:0 0 6px}h2{font-size:15px;margin:24px 0 6px;break-after:avoid}p{margin:4px 0;color:#52677a}
-ul{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:16px 0}li{border:1px solid #cbd7e0;border-radius:8px;padding:6px 12px}li b{font-size:17px;margin-right:6px}
-table{width:100%;border-collapse:collapse}td{border-top:1px solid #cbd7e0;padding:7px 8px 7px 0;vertical-align:top;overflow-wrap:anywhere}td div{color:#52677a}tr{break-inside:avoid}.t{width:60px;color:#52677a;font-variant-numeric:tabular-nums}
-i{font-style:normal;font-size:12px;border:1px solid;border-radius:8px;padding:0 6px}.good{color:#1a7f37}.bad{color:#c62f28}
-@media print{body{margin:0;max-width:none;padding:0}}
-</style></head><body>
+  return reportPage(tr("PacketPulse: журнал событий"), `
 <h1>${t("Журнал событий сети")}</h1>
 <p>${t("Период")}: ${esc(when(meta.from))} – ${esc(when(meta.to))}</p>
 ${filters.length ? `<p>${t("Фильтры")}: ${filters.join(", ")}</p>` : ""}
 <p>${t("В отчёте есть имена и адреса ваших устройств: не отправляйте его незнакомым.")}</p>
 <ul>${counts.map(([name, n]) => `<li><b>${fmtNum(n)}</b>${t(name)}</li>`).join("")}</ul>
-${evDays(rows).map(([day, list]) => `<h2>${esc(day)}</h2><table>${list.map(row).join("")}</table>`).join("\n")}
-</body></html>`;
+${evDays(rows).map(([day, list]) => `<h2>${esc(day)}</h2><table>${list.map(row).join("")}</table>`).join("\n")}`);
 }
 
 function evReportNow() {
@@ -196,23 +181,5 @@ function evReportNow() {
   return evReport(evFilter(evt.rows, evt.f, evt.devices), evt.devices, { ...evt.f, from: new Date(to - evt.days * 86400000), to });
 }
 
-$("evHTML").addEventListener("click", () => {
-  const a = document.createElement("a"), d = new Date(), two = (n) => String(n).padStart(2, "0");
-  a.href = URL.createObjectURL(new Blob([evReportNow()], { type: "text/html" }));
-  a.download = `packetpulse-events-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.html`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-});
-
-// PDF делает сам браузер: в окне печати есть «Сохранить как PDF».
-$("evPDF").addEventListener("click", () => {
-  $("evPrint")?.remove();
-  const f = document.createElement("iframe");
-  f.id = "evPrint";
-  f.setAttribute("sandbox", "allow-same-origin allow-modals"); // скрипты в отчёте не выполнятся
-  f.setAttribute("aria-hidden", "true");
-  f.tabIndex = -1;
-  f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); };
-  f.srcdoc = evReportNow();
-  document.body.appendChild(f);
-});
+$("evHTML").addEventListener("click", () => saveReport("events", evReportNow()));
+$("evPDF").addEventListener("click", () => printReport(evReportNow()));

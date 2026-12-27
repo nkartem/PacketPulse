@@ -346,6 +346,7 @@ function renderWiFi() {
       </div>
     </div>
     ${wifiHelperBanner(w, nearby)}
+    ${wifiScorePanel(w)}
     ${wifiCheckPanel(w)}
     <div class="grid2">
       <div class="panel"><h3>Подключение</h3>${kv([
@@ -413,8 +414,6 @@ function renderWiFi() {
 }
 
 // Оценка своей сети и точки, похожие на двойника (internal/collector/wificheck.go).
-const WIFI_MARK = { ok: ["✓", "хорошо"], info: ["i", "к сведению"], warn: ["!", "внимание"], bad: ["✕", "опасно"] };
-
 function wifiCheckPanel(w) {
   const c = w.check;
   if (!c) return "";
