@@ -50,7 +50,9 @@ rebuild() {
     step "Обновляю помощника Wi-Fi"
     make wifi-helper
   fi
-  if [ -e "$menu" ] && newer "$menu" helper/menu scripts/agent-service.sh scripts/page-start.sh; then
+  local old="$HOME/Applications/PacketPulse.app" # до переноса в /Library значок лежал здесь
+  if { [ -e "$menu" ] && newer "$menu" helper/menu scripts/agent-service.sh scripts/page-start.sh; } ||
+    { [ -d "$old" ] && [ ! -L "$old" ]; }; then
     step "Обновляю значок в строке меню"
     make menu
   fi
