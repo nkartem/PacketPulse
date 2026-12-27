@@ -31,3 +31,6 @@ func (c *Collector) WatchStatusFor(ip string) WatchStatus {
 func unsupportedWatch() WatchStatus {
 	return WatchStatus{Supported: false, Error: "перехват трафика устройства доступен только на macOS", Dests: []WatchDest{}}
 }
+
+// CloseWatch: перехвата здесь нет, останавливать нечего.
+func CloseWatch() {}

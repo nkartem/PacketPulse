@@ -9,7 +9,6 @@ import (
 	"encoding/csv"
 	"fmt"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -37,16 +36,14 @@ func readProcessCounters() ([]processCounters, error) {
 		return nil, err
 	}
 
-	paths := readProcessPaths(ctx)
-	for i := range rows {
-		if p, ok := paths[rows[i].PID]; ok {
-			rows[i].Path = p
-			rows[i].Name = filepath.Base(p)
-			rows[i].App = appName(p)
-		}
-		if rows[i].App == "" {
-			rows[i].App = rows[i].Name
-		}
+	ids := make([]procID, len(rows))
+	for i, r := range rows {
+		ids[i] = procID{r.PID, r.Name}
+	}
+	names := countNames.of(ctx, ids)
+	for i, id := range ids {
+		n := names[id]
+		rows[i].Path, rows[i].Name, rows[i].App = n.comm, n.name, n.app
 	}
 	return rows, nil
 }
@@ -60,6 +57,7 @@ func readProcessCounters() ([]processCounters, error) {
 func parseNettop(raw []byte) ([]processCounters, error) {
 	r := csv.NewReader(bytes.NewReader(raw))
 	r.FieldsPerRecord = -1
+	r.LazyQuotes = true // кавычка в имени программы не должна сорвать весь замер
 	records, err := r.ReadAll()
 	if err != nil {
 		return nil, fmt.Errorf("разбор вывода nettop: %w", err)

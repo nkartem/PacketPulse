@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -30,7 +31,7 @@ func newAgent(t *testing.T, token string) http.Handler {
 	t.Cleanup(cancel)
 	c := collector.New(time.Minute)
 	go c.Run(ctx)
-	return NewAgent(c, nil, static, token)
+	return NewAgent(c, nil, nil, static, token)
 }
 
 func get(h http.Handler, target, host string, header map[string]string) *httptest.ResponseRecorder {
@@ -125,7 +126,7 @@ func TestHistoryAPI(t *testing.T) {
 	st.AddTraffic([]store.Traffic{{Minute: now.Truncate(time.Minute), App: "Chrome", Rx: 7, Tx: 3}})
 	st.SaveConns([]*store.Conn{{First: now, Last: now, App: "Chrome", RemoteAddr: "127.0.0.1", Site: "example.com"}})
 	st.AddEvent(store.Event{Time: now, Kind: "device", Title: "t"})
-	h := NewAgent(collector.New(time.Minute), st, static, "")
+	h := NewAgent(collector.New(time.Minute), st, nil, static, "")
 	call := func(method, path string, v any) int {
 		r := httptest.NewRequest(method, path, nil)
 		r.Host = "localhost"
@@ -187,7 +188,7 @@ func TestCSVExport(t *testing.T) {
 	now := time.Now()
 	st.AddTraffic([]store.Traffic{{Minute: now.Truncate(time.Minute), App: `Say "hi", app`, Rx: 7, Tx: 3}})
 	st.SaveConns([]*store.Conn{{First: now, Last: now, App: "Chrome", Site: "=HYPERLINK(1)", RemoteAddr: "1.2.3.4"}})
-	h := NewAgent(collector.New(time.Minute), st, static, "")
+	h := NewAgent(collector.New(time.Minute), st, nil, static, "")
 	read := func(path string) [][]string {
 		t.Helper()
 		w := get(h, path, "localhost", nil)
@@ -215,7 +216,7 @@ func TestRenameDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	h := NewAgent(collector.New(time.Minute), st, static, "")
+	h := NewAgent(collector.New(time.Minute), st, nil, static, "")
 	post := func(contentType, body string) int {
 		r := httptest.NewRequest("POST", "/api/lan/name", strings.NewReader(body))
 		r.Host = "localhost"
@@ -247,7 +248,7 @@ func TestSetDeviceModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	h := NewAgent(collector.New(time.Minute), st, static, "")
+	h := NewAgent(collector.New(time.Minute), st, nil, static, "")
 	for _, c := range []struct {
 		ct, model string
 		code      int
@@ -311,7 +312,7 @@ func TestDatabaseAPI(t *testing.T) {
 	old := time.Now().Add(-30 * 24 * time.Hour)
 	st.AddEvent(store.Event{Time: old, Kind: "device", Title: "t"})
 	st.AddEvent(store.Event{Time: time.Now(), Kind: "device", Title: "t"})
-	h := NewAgent(collector.New(time.Minute), st, static, "")
+	h := NewAgent(collector.New(time.Minute), st, nil, static, "")
 	call := func(method, path, ctype, body string, v any) int {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Host = "localhost"
@@ -458,5 +459,52 @@ func TestDomainRejects(t *testing.T) {
 		if h.ServeHTTP(w, r); w.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d %s", c.body, w.Code, w.Body)
 		}
+	}
+}
+
+// Чужой сайт не может ни прочитать данные, ни запустить что-то на агенте.
+func TestForeignSiteIsRejected(t *testing.T) {
+	u, _ := url.Parse("http://127.0.0.1:1")
+	for name, h := range map[string]http.Handler{"agent": newAgent(t, ""), "ui": NewUI(u, static, "")} {
+		for site, want := range map[string]bool{"": true, "none": true, "same-origin": true, "same-site": false, "cross-site": false} {
+			w := get(h, "/api/nothing", "localhost:8080", map[string]string{"Sec-Fetch-Site": site})
+			if (w.Code != http.StatusForbidden) != want {
+				t.Errorf("%s, Sec-Fetch-Site %q: код %d", name, site, w.Code)
+			}
+		}
+		w := get(h, "/", "localhost:8080", map[string]string{"Sec-Fetch-Site": "cross-site"})
+		if p := w.Header().Get("Content-Security-Policy"); w.Code != http.StatusOK || !strings.Contains(p, "frame-ancestors 'none'") {
+			t.Errorf("%s: страница: код %d, политика %q", name, w.Code, p)
+		}
+	}
+}
+
+func TestEventsDone(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	id, err := st.InsertEvent(store.Event{Time: time.Now(), Kind: "device", Title: "Новое устройство"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewAgent(collector.New(time.Minute), st, nil, static, "")
+	post := func(body string) int {
+		r := httptest.NewRequest("POST", "/api/events/done", strings.NewReader(body))
+		r.Host = "localhost"
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	for body, want := range map[string]int{`{}`: 400, `{"ids":[]}`: 400, `{"ids":["x"]}`: 400, fmt.Sprintf(`{"ids":[%d]}`, id): 200} {
+		if got := post(body); got != want {
+			t.Errorf("%s: код %d, нужен %d", body, got, want)
+		}
+	}
+	events, err := st.EventLog(time.Now().Add(-time.Hour), 0, 10)
+	if err != nil || len(events) != 1 || !events[0].Done || !events[0].Read {
+		t.Fatalf("%+v %v", events, err)
 	}
 }

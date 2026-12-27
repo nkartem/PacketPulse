@@ -1,12 +1,13 @@
 "use strict";
 // Быстрый поиск (⌘K или /): вкладки, программы, устройства и сетевые карты.
-// Цифры 1–9 и 0 переключают вкладки.
+// Цифры 1–5 переключают разделы.
 
 const finder = { items: [], at: 0 };
 
 function finderItems(q) {
   const items = [];
-  document.querySelectorAll("#tabs button").forEach((b) => items.push({ type: "Вкладка", name: b.textContent, run: () => setTab(b.dataset.tab) }));
+  items.push({ type: "Вкладка", name: "Главная", run: () => setTab("home") });
+  document.querySelectorAll("#subtabs button").forEach((b) => items.push({ type: "Вкладка", name: b.textContent, run: () => setTab(b.dataset.tab) }));
   for (const [app, a] of appRate) items.push({ type: "Программа", name: app, run: () => openProcess(app, a.pids) });
   for (const d of state.lan?.devices || []) items.push({ type: "Устройство", name: devTitle(d), note: d.ip, run: () => deviceModal(d) });
   for (const i of state.snap?.interfaces || []) items.push({ type: "Сетевая карта", name: i.name, note: i.hardwarePort, run: () => ifaceModal(i.name) });
@@ -61,6 +62,6 @@ document.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.code === "KeyK") { e.preventDefault(); openFinder(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select") || $("modal")) return;
   if (e.key === "/") { e.preventDefault(); openFinder(); }
-  const tab = document.querySelectorAll("#tabs button")[e.key === "0" ? 9 : +e.key - 1];
-  if (tab) setTab(tab.dataset.tab);
+  const sec = document.querySelectorAll("#tabs button")[+e.key - 1];
+  if (sec) openSection(sec.dataset.sec);
 });

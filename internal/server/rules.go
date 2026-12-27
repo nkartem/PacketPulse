@@ -16,11 +16,15 @@ import (
 
 // Журнал событий, пометки устройств, правила уведомлений и тест скорости.
 
-const eventLogMax = 5000 // столько последних событий отдаём странице
+const (
+	eventLogMax  = 5000 // столько последних событий отдаём странице
+	eventDoneMax = 200  // столько событий можно убрать с главного экрана за раз
+)
 
 var (
 	errBadDays  = errors.New("days: нужно число от 1 до 31")
 	errBadEvent = errors.New("id: нужен номер события")
+	errBadDone  = errors.New("нужен JSON вида {ids}: от 1 до 200 номеров событий")
 	errBadMark  = errors.New("нужен JSON вида {mac, mark}, mark: trusted, blocked или пусто")
 	errBadMode  = errors.New("нужен JSON вида {mode}, mode: all или unknown")
 	errBadEvery = errors.New("нужен JSON вида {every}: 0, 6, 12 или 24 часа")
@@ -49,7 +53,7 @@ func rulesRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store, la
 			}
 			v, err := f(r)
 			switch {
-			case slices.Contains([]error{errBadDays, errBadEvent, errBadMark, errBadMode, errBadEvery, errNeedJSON}, err):
+			case slices.Contains([]error{errBadDays, errBadEvent, errBadDone, errBadMark, errBadMode, errBadEvery, errNeedJSON}, err):
 				writeError(w, http.StatusBadRequest, err.Error())
 			case errors.Is(err, store.ErrNoEvent):
 				writeError(w, http.StatusNotFound, err.Error())
@@ -98,6 +102,15 @@ func rulesRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store, la
 			return nil, errBadEvent
 		}
 		return eventInfo(st, lan(), c.ReverseDNS, id)
+	})
+
+	// POST /api/events/done {ids} — с этими событиями разобрались, убрать с главного экрана.
+	handle("POST /api/events/done", func(r *http.Request) (any, error) {
+		var v struct{ IDs []int64 }
+		if !jsonBody(r, &v) || len(v.IDs) == 0 || len(v.IDs) > eventDoneMax {
+			return nil, errBadDone
+		}
+		return map[string]any{}, st.MarkDone(v.IDs)
 	})
 
 	reload := func() error {

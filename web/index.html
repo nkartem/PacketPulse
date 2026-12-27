@@ -13,17 +13,12 @@
       <span class="pulse" id="pulse"></span>
       <h1>PacketPulse</h1>
     </div>
-    <nav class="tabs" id="tabs">
-      <button data-tab="scheme">Схема</button>
-      <button data-tab="wifi">Wi-Fi</button>
-      <button data-tab="computer">Компьютер</button>
-      <button data-tab="firewall">Фаервол</button>
-      <button data-tab="history">История</button>
-      <button data-tab="events">События</button>
-      <button data-tab="journal">Журнал</button>
-      <button data-tab="analysis">Анализ</button>
-      <button data-tab="packets">Пакеты</button>
-      <button data-tab="quality">Связь</button>
+    <nav class="tabs" id="tabs" aria-label="Разделы">
+      <button data-sec="home">Главная</button>
+      <button data-sec="net">Сеть</button>
+      <button data-sec="mac">Компьютер</button>
+      <button data-sec="events">События</button>
+      <button data-sec="deep">Анализ</button>
     </nav>
     <div class="head-right">
       <div class="host" id="host">подключение…</div>
@@ -34,11 +29,28 @@
       </div>
     </div>
   </header>
+  <nav class="subtabs" id="subtabs" aria-label="Вкладки раздела" hidden>
+    <button data-tab="scheme" data-in="net">Схема</button>
+    <button data-tab="wifi" data-in="net">Wi-Fi</button>
+    <button data-tab="quality" data-in="net">Связь</button>
+    <button data-tab="computer" data-in="mac">Программы</button>
+    <button data-tab="history" data-in="mac">История</button>
+    <button data-tab="firewall" data-in="mac">Фаервол</button>
+    <button data-tab="events" data-in="events">События</button>
+    <button data-tab="journal" data-in="events">Журнал</button>
+    <button data-tab="analysis" data-in="deep">Анализ</button>
+    <button data-tab="packets" data-in="deep">Пакеты</button>
+  </nav>
 
   <div class="banner" id="banner" hidden></div>
   <div class="media-strip" id="media" hidden></div>
 
   <main>
+    <!-- Главный экран: всё ли в порядке и что сделать (home.js) -->
+    <section class="tab" id="tab-home">
+      <div id="home"></div>
+    </section>
+
     <!-- Схема подключения -->
     <section class="tab" id="tab-scheme">
       <div class="now" id="now"></div>
@@ -282,6 +294,7 @@
   <script src="check.js"></script>
   <script src="fixes.js"></script>
   <script src="autostart.js"></script>
+  <script src="home.js"></script>
   <script src="history.js"></script>
   <script src="events.js"></script>
   <script src="eventinfo.js"></script>
@@ -295,6 +308,7 @@
   <script src="digest.js"></script>
   <script src="settings.js"></script>
   <script src="rules.js"></script>
+  <script src="phone.js"></script>
   <script src="db.js"></script>
   <script src="password.js"></script>
   <script src="domain.js"></script>

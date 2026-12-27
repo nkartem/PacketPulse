@@ -12,19 +12,22 @@ import (
 	"net/url"
 
 	"github.com/nkartem/PacketPulse/internal/collector"
+	"github.com/nkartem/PacketPulse/internal/phone"
 	"github.com/nkartem/PacketPulse/internal/store"
 	"github.com/nkartem/PacketPulse/internal/wire"
 )
 
 // NewAgent собирает HTTP-обработчик агента: API с данными и веб-интерфейс.
-// API отвечает только тем, кто знает token. st может быть nil: без истории.
-func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token string) http.Handler {
+// API отвечает только тем, кто знает token. st и ph могут быть nil: без
+// истории и без уведомлений на телефон.
+func NewAgent(c *collector.Collector, st *store.Store, ph *phone.Service, static fs.FS, token string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/snapshot", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.Snapshot())
 	})
 	historyRoutes(mux, c, st)
 	rulesRoutes(mux, c, st, c.LAN)
+	phoneRoutes(mux, ph)
 	exportRoutes(mux, st)
 	analysisRoutes(mux, c, st, wire.Default)
 	digestRoutes(mux, NewDigests(c, st, wire.Default))
@@ -66,6 +69,10 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 	})
 	// POST /api/lan/scan — найти устройства прямо сейчас.
 	mux.HandleFunc("POST /api/lan/scan", func(w http.ResponseWriter, r *http.Request) {
+		if !jsonBody(r, &struct{}{}) {
+			writeError(w, http.StatusBadRequest, errNeedJSON.Error())
+			return
+		}
 		started := c.ScanLAN()
 		info := c.LAN()
 		writeJSON(w, map[string]any{"started": started, "lan": info})
@@ -129,7 +136,7 @@ func NewAgent(c *collector.Collector, st *store.Store, static fs.FS, token strin
 		w.Write([]byte("ok"))
 	})
 	mux.Handle("/", http.FileServerFS(static))
-	return guardHost(guardToken(mux, token))
+	return guardHost(guardSite(guardToken(mux, token)))
 }
 
 // NewUI собирает обработчик для Docker-контейнера: отдаёт веб-интерфейс,
@@ -144,6 +151,13 @@ func NewUI(agentURL *url.URL, static fs.FS, token string) http.Handler {
 				r.Out.Header.Set("Authorization", "Bearer "+token)
 			}
 		},
+		// Свои заголовки защиты уже стоят, вторые от агента не нужны.
+		ModifyResponse: func(r *http.Response) error {
+			for _, h := range []string{"Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy"} {
+				r.Header.Del(h)
+			}
+			return nil
+		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			writeError(w, http.StatusBadGateway, "агент недоступен по адресу "+agentURL.String()+": "+err.Error())
 		},
@@ -154,7 +168,7 @@ func NewUI(agentURL *url.URL, static fs.FS, token string) http.Handler {
 		w.Write([]byte("ok"))
 	})
 	mux.Handle("/", http.FileServerFS(static))
-	return guardHost(mux)
+	return guardHost(guardSite(mux))
 }
 
 func packetQuery(r *http.Request) collector.PacketQuery {

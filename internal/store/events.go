@@ -16,8 +16,9 @@ type Event struct {
 	Kind  string    `json:"kind"`
 	Title string    `json:"title"`
 	Text  string    `json:"text"`
-	Read  bool      `json:"read"`          // true сразу: только для журнала, колокольчик о нём не напоминает
-	MAC   string    `json:"mac,omitempty"` // о каком устройстве сети событие
+	Read  bool      `json:"read"`           // true сразу: только для журнала, колокольчик о нём не напоминает
+	Done  bool      `json:"done,omitempty"` // владелец разобрался: на главном экране не показываем
+	MAC   string    `json:"mac,omitempty"`  // о каком устройстве сети событие
 
 	// Подробности для окна события. В списках их нет: отдаёт только Event.
 	Details *EventDetails `json:"details,omitempty"`
@@ -57,7 +58,7 @@ type EventDetails struct {
 // ErrNoEvent: события с таким номером нет (например, его удалила очистка).
 var ErrNoEvent = errors.New("этого события уже нет в базе")
 
-const eventCols = `id,time,kind,title,text,read,mac`
+const eventCols = `id,time,kind,title,text,read,mac,done`
 
 func (s *Store) AddEvent(e Event) error {
 	_, err := s.InsertEvent(e)
@@ -162,7 +163,7 @@ func scanEvents(rows *sql.Rows, err error) ([]Event, error) {
 	for rows.Next() {
 		var e Event
 		var at int64
-		if err := rows.Scan(&e.ID, &at, &e.Kind, &e.Title, &e.Text, &e.Read, &e.MAC); err != nil {
+		if err := rows.Scan(&e.ID, &at, &e.Kind, &e.Title, &e.Text, &e.Read, &e.MAC, &e.Done); err != nil {
 			return nil, err
 		}
 		e.Time = time.Unix(at, 0)
@@ -196,4 +197,16 @@ func (s *Store) EventsBetween(from, to time.Time) ([]Event, error) {
 func (s *Store) MarkRead() error {
 	_, err := s.db.Exec(`UPDATE events SET read = 1 WHERE read = 0`)
 	return err
+}
+
+// MarkDone запоминает, что с этими событиями владелец разобрался.
+func (s *Store) MarkDone(ids []int64) error {
+	return s.tx(func(tx *sql.Tx) error {
+		for _, id := range ids {
+			if _, err := tx.Exec(`UPDATE events SET done = 1, read = 1 WHERE id = ?`, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
