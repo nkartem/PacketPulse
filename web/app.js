@@ -93,6 +93,7 @@ async function pollWiFi(now) {
     }
     render();
   }
+  if (state.tab === "wifi") pollWiFiRouter();
   wifiTimer = setTimeout(() => pollWiFi(false), WIFI_POLL_MS);
 }
 
@@ -436,6 +437,7 @@ function wifiCheckPanel(w) {
       ${c.noNames ? "" : `<p class="muted small"><span>Точек вашей сети видно:</span> ${c.points}</p>`}
       <p class="muted small">Двойник называется так же, как ваша сеть, чтобы устройства подключились к нему. Полную копию, где совпадают имя, адрес, канал и защита, так не отличить.</p>
     </div>
+    ${wifiRouterPanel(w)}
   </div>`;
 }
 

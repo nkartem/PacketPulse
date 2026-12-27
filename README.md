@@ -160,7 +160,8 @@ On the **"Wi-Fi"** tab the agent assesses the network the Mac is connected to: e
 At the top is the overall **"Security score"**: 0 to 100 points and a low, medium or high risk. Every weakness takes points away, and the "What to fix" list starts with the most important one. Anything that could not be checked is named separately: the real score may then be lower. If even the encryption is unknown, there is no score.
 
 - **"Check the network password"**: enter the password of your own network and the page estimates how long it would take to guess. The password does not leave the page; the button that checks known leaks sends only the first 5 characters of its hash. "Use in the network score" adds the verdict, not the password itself, to the score. It is kept only until the page is reloaded.
-- **"⤓ HTML report"** and **"PDF report"**: the score, what to fix, all checks, access points with your network name and the connection details. The report has the network name and its weak spots, but not the password.
+- **"Router"**: the manufacturer, model, firmware and dangerous known vulnerabilities from the last check of the router. The tab itself asks the router nothing: the check runs once a day or with a button in the router window, which "Open the router" opens. Routers rarely report their firmware and exact model; you can enter the model by hand. A dangerous vulnerability lowers the overall score.
+- **"⤓ HTML report"** and **"PDF report"**: the score, what to fix, all checks, access points with your network name, the router and the connection details. The report has the network name and its weak spots, but not the password.
 
 Next to it is the **"Evil twin"** block: someone else's access point can take your network's name so that devices connect to it. The agent remembers the access points of your network and warns on the page and with a notification (every 5 minutes, even when the page is closed):
 
@@ -530,6 +531,7 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 
 - `GET /api/snapshot`: the latest measurement, `interfaces[]`, `processes[]` and `network` (main interface and gateway).
 - `GET /api/wifi`: Wi-Fi details.
+- `GET /api/wifi/router`: the router model, firmware and known vulnerabilities.
 - `POST /api/wifi/trust` `{ssid, bssid}`: mark an access point as yours.
 - `GET /api/media`: the camera and microphone (on, since when, apps, devices) and the audio/video streams over the network.
 - `GET /api/history?range=hour|day|week`: traffic over time and apps by volume.
@@ -582,6 +584,7 @@ internal/collector/     data collection
   interfaces.go         network cards (shared code for all OSes)
   processes_darwin.go   per-process traffic on macOS (nettop)
   wificheck.go          assessment of your Wi-Fi network and the search for evil twins
+  wifirouter.go         the router on the Wi-Fi tab: model, firmware, vulnerabilities
   wifi_darwin.go        Wi-Fi on macOS (system_profiler, ipconfig, networksetup)
   wifihelper_darwin.go  Wi-Fi network names from the helper
   procinfo*.go          app card: path, signature, who started it
