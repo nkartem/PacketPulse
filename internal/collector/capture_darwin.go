@@ -45,6 +45,10 @@ type flow struct {
 	pkts         []PacketInfo
 	last         time.Time
 	seenIn, seen uint64
+
+	// чья это программа, см. apppackets_darwin.go
+	app              string
+	appSeen, appFrom time.Time
 }
 
 // packetHandle это открытый на чтение интерфейс (*pcap.Handle).

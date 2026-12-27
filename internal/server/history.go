@@ -79,13 +79,13 @@ func historyRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store) 
 		})
 	}
 
-	// /api/history?range=hour|day|week — трафик и программы по объёму.
+	// /api/history?range=hour|day|week — трафик и программы по объёму, с app= только эта программа.
 	handle("GET /api/history", func(r *http.Request) (any, error) {
 		rng, ok := store.Ranges[r.URL.Query().Get("range")]
 		if !ok {
 			return nil, errBadRange
 		}
-		return st.History(time.Now(), rng)
+		return st.History(time.Now(), rng, r.URL.Query().Get("app"))
 	})
 	// /api/journal?q=chrome&before=123 — соединения, новые сверху. Фильтры: journalQuery.
 	handle("GET /api/journal", func(r *http.Request) (any, error) {

@@ -46,7 +46,7 @@ func TestTrafficSumsMinutesAndRanksApps(t *testing.T) {
 	must(t, s.AddTraffic([]Traffic{{Minute: m, App: "Chrome", Rx: 50, Tx: 5}}))                          // та же минута складывается
 	must(t, s.AddTraffic([]Traffic{{Minute: m.Add(-2 * time.Hour), App: "Старое", Rx: 9999, Tx: 9999}})) // вне часа
 
-	h, err := s.History(now, Ranges["hour"])
+	h, err := s.History(now, Ranges["hour"], "")
 	must(t, err)
 	if len(h.Apps) != 2 || h.Apps[0].App != "Zoom" || h.Apps[1].Rx != 150 || h.Apps[1].Tx != 15 {
 		t.Fatalf("программы: %+v", h.Apps)
@@ -57,7 +57,7 @@ func TestTrafficSumsMinutesAndRanksApps(t *testing.T) {
 	if b := h.Buckets[59]; b.Rx != 155 || b.Tx != 515 || !b.Time.Equal(m) {
 		t.Errorf("последний столбик: %+v", b)
 	}
-	day, err := s.History(now, Ranges["day"])
+	day, err := s.History(now, Ranges["day"], "")
 	must(t, err)
 	if len(day.Apps) != 3 || len(day.Buckets) != 48 {
 		t.Errorf("за день: %d программ, %d столбиков", len(day.Apps), len(day.Buckets))
@@ -71,7 +71,7 @@ func TestHistoryBucketsMatchTotals(t *testing.T) {
 		must(t, s.AddTraffic([]Traffic{{Minute: now.Add(-time.Duration(i) * 10 * time.Minute).Truncate(time.Minute), App: "A", Rx: 1, Tx: 2}}))
 	}
 	for name, r := range Ranges {
-		h, err := s.History(now, r)
+		h, err := s.History(now, r, "")
 		must(t, err)
 		var rx, tx uint64
 		for _, b := range h.Buckets {
@@ -362,5 +362,30 @@ func TestJournalFilters(t *testing.T) {
 		if got := strings.Join(apps, ","); got != c.want {
 			t.Errorf("%+v: %q, нужно %q", c.q, got, c.want)
 		}
+	}
+}
+
+func TestOneAppOnly(t *testing.T) {
+	s, now := open(t), time.Now()
+	if err := s.AddTraffic([]Traffic{{Minute: now.Truncate(time.Minute), App: "claude", Rx: 1, Tx: 2}, {Minute: now.Truncate(time.Minute), App: "Claude", Rx: 10, Tx: 20}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveConns([]*Conn{{First: now, Last: now, App: "claude", RemoteAddr: "192.0.2.1"}, {First: now, Last: now, App: "Claude", RemoteAddr: "192.0.2.2"}}); err != nil {
+		t.Fatal(err)
+	}
+	h, err := s.History(now, Ranges["hour"], "claude")
+	if err != nil || len(h.Apps) != 1 || h.Apps[0].Rx != 1 {
+		t.Fatalf("история программы: %+v %v", h.Apps, err)
+	}
+	var rx uint64
+	for _, b := range h.Buckets {
+		rx += b.Rx
+	}
+	if rx != 1 {
+		t.Fatalf("в столбиках чужой трафик: %d", rx)
+	}
+	f, err := s.AnalyzeFlows(now, Ranges["hour"], "claude")
+	if err != nil || len(f) != 1 || f[0].Addr != "192.0.2.1" {
+		t.Fatalf("адресаты программы: %+v %v", f, err)
 	}
 }

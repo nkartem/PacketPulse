@@ -222,7 +222,7 @@ func (d *Digests) build(ctx context.Context, from, to time.Time) (digest, error)
 	// Подозрительные связи: та же оценка, что на вкладке «Анализ», но без
 	// запросов о владельцах адресов.
 	rng := store.Range{Step: time.Minute, N: int(to.Sub(from)/time.Minute) + 1}
-	flows, err := d.st.AnalyzeFlows(to, rng)
+	flows, err := d.st.AnalyzeFlows(to, rng, "")
 	if err != nil {
 		return dg, err
 	}
