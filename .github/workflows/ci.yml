@@ -93,8 +93,11 @@ jobs:
         run: |
           docker compose down
           make up
+          token=$(sed -n 's/^PP_TOKEN=//p' .env)
+          curl -s --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:9100/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9100/api/snapshot)" = 401
           for _ in $(seq 30); do
-            curl -fsS http://127.0.0.1:8080/api/snapshot -o snap.json &&
+            curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:9100/api/snapshot -o snap.json &&
               jq -e '(.network.defaultInterface != "") and any(.processes[]; .path != "")' snap.json && exit 0
             sleep 1
           done

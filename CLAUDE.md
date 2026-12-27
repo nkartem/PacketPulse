@@ -10,8 +10,8 @@ PacketPulse shows, in the browser, what is happening on the owner's home network
 
 One Go binary (`cmd/packetpulse`) with two modes:
 
-- **agent** (`-mode=agent`) runs on the Mac itself, `127.0.0.1:9100`. It collects data and owns the database. On macOS it cannot run in Docker: a container there sees neither the Mac's network cards nor its processes. On Linux it runs in Docker with the host network and PID namespace (`docker-compose.linux.yml`, chosen by the Makefile).
-- **ui** (`-mode=ui`) runs in Docker, `127.0.0.1:8080`. It serves the page and proxies `/api/*` to the agent.
+- **agent** (`-mode=agent`) runs on the Mac itself, `127.0.0.1:9100`. It collects data and owns the database. On macOS it cannot run in Docker: a container there sees neither the Mac's network cards nor its processes. On Linux it runs in Docker with the host network and PID namespace (`docker-compose.linux.yml`, chosen by the Makefile) and serves the page itself, behind the token link from `make link`. Do not add the ui container there: it attaches the token for anyone who can reach its port, and that agent sees the apps of every user.
+- **ui** (`-mode=ui`) runs in Docker on macOS, `127.0.0.1:8080`. It serves the page and proxies `/api/*` to the agent.
 
 Where things are:
 

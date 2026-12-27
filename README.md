@@ -404,7 +404,7 @@ The agent can also serve the interface itself, without Docker: open the `http://
 - API requests that the browser sent from another website get 403. The page forbids the browser to run foreign code and to embed the page in other sites (Content-Security-Policy).
 - Under `sudo` the agent opens the database only if its folder belongs to you and no links were planted in place of the files. The check runs at start and is not full protection against programs running under your account. `make install-agent-sudo` is safer: there the database is in a folder only the administrator can write to.
 - The agent's API requires a token. On the first run `make up`, `make agent` and `make agent-sudo` create it in the `.env` file (not in git), and Docker and the agent read it from there. To change the token, delete `.env` and restart both parts.
-- The page on `localhost:8080` is open without a password to programs on the same computer.
+- On macOS the page on `localhost:8080` is open without a password to programs on the same computer. On Linux there is no such page: the agent opens only through a link with the token.
 
 ## Requirements
 
@@ -524,6 +524,7 @@ You can run it as many times as you like. If the folder has uncommitted changes 
 | `make restart` | restarts the container | if the page hangs |
 | `make down` | stops and removes the container, the image stays | for a full cleanup |
 | `make logs` | shows the container log | when something fails |
+| `make link` | prints the link to the page of the agent itself (the only way in on Linux) | when you need the link |
 | `make status` | shows whether the container and the agent are running | to check |
 
 A container you stopped by hand (`make stop` or the "Stop" button in Docker Desktop) does not start by itself: run `make start`. If Docker Desktop should start when you log in, turn on **Settings → General → Start Docker Desktop when you sign in** in Docker Desktop.
@@ -546,7 +547,7 @@ Docker only serves the page; the agent on the Mac collects the network data (ste
 - **"address already in use":** the agent is already running in another window. Stop it there (`Ctrl+C`) or run `pkill -f "packetpulse -mode=agent"` (if the agent runs with sudo, `sudo pkill -f "packetpulse -mode=agent"`).
 - **Wi-Fi network names are hidden:** the Wi-Fi helper is not running or has no Location access. The Wi-Fi tab explains what to do.
 - **Without Docker:** the agent can serve the page itself, open the link with the token that it prints at startup.
-- **"the agent rejected the token":** the two parts were started with different tokens. Run `make up` and restart the agent.
+- **"the token did not match":** the two parts were started with different tokens. Run `make up` and restart the agent. If you opened the page of the agent itself (port 9100, always so on Linux), open it through the link from `make link`.
 
 ## Linux
 
@@ -558,7 +559,7 @@ You need Linux with kernel 4.2 or newer, `make`, and the regular Docker Engine w
 make up
 ```
 
-Then open http://localhost:8080. The agent and the page run in two containers (`docker-compose.linux.yml`); there is no need for `make agent-sudo`. They start together with Docker. The other commands are the same: `make start`, `make stop`, `make logs`, `make status`, `make down`. To update: `git pull`, then `make up`. The history is kept in the Docker volume `packetpulse_data`; `make down` does not delete it.
+The command prints a link like `http://localhost:9100/?token=…`; open it in the browser. The link works as a password: the agent sees the apps of every user of the computer, so it gives no data without it. The browser stays signed in until you close it; to see the link again, run `make link`. The agent serves the page itself and runs in one container (`docker-compose.linux.yml`); there is no need for `make agent-sudo`. It starts together with Docker. The other commands are the same: `make start`, `make stop`, `make logs`, `make status`, `make down`. To update: `git pull`, then `make up`. The history is kept in the Docker volume `packetpulse_data`; `make down` does not delete it.
 
 **What works**: network cards, their speed and description; TCP traffic per app, app connections, history and the log; the app card (file, SHA-256, who started it); the network map with device discovery, the router, port and vulnerability checks; connection quality and the speed test; analysis of connections; notifications in the bell and on the phone; opening `.pcap` files.
 

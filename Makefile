@@ -1,11 +1,19 @@
 # На Linux агент тоже работает в Docker, поэтому там свой файл compose.
 COMPOSE = docker compose$(if $(filter Linux,$(shell uname)), -f docker-compose.linux.yml)
 
-.PHONY: token agent agent-sudo build test test-web up start stop restart logs status down wifi-helper helper-start migrate install-agent install-agent-sudo uninstall-agent agent-status agent-start agent-stop agent-restart update menu uninstall-menu test-menu
+.PHONY: token link agent agent-sudo build test test-web up start stop restart logs status down wifi-helper helper-start migrate install-agent install-agent-sudo uninstall-agent agent-status agent-start agent-stop agent-restart update menu uninstall-menu test-menu
 
 # Общий секрет агента и Docker. Создаётся один раз, лежит в .env (не в git).
 token:
 	@grep -qs '^PP_TOKEN=.' .env || (umask 077; echo "PP_TOKEN=$$(openssl rand -hex 32)" >> .env)
+
+# Ссылка на страницу агента. Браузер помнит вход, пока его не закроют.
+# Ссылка заменяет пароль, поэтому никому её не показывайте.
+link: token
+	@sed -n 's|^PP_TOKEN=\(..*\)|http://localhost:9100/?token=\1|p' .env | head -1
+
+# На Linux страницу отдаёт сам агент, туда входят по ссылке.
+LINUX_LINK = $(if $(filter Linux,$(shell uname)),@$(MAKE) -s link)
 
 # Запустить агента (собирает данные о сети). На Linux он и так работает в Docker
 # после make up, эта команда там нужна только для запуска без Docker.
@@ -67,10 +75,12 @@ test-web:
 # Нужно в первый раз и после изменений в коде.
 up: token
 	$(COMPOSE) up -d --build
+	$(LINUX_LINK)
 
 # Запустить уже собранный образ без пересборки (быстро).
 start: token
 	$(COMPOSE) up -d --no-build
+	$(LINUX_LINK)
 
 # Остановить контейнер, не удаляя его. Запустить снова: make start
 stop:

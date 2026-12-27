@@ -1,12 +1,14 @@
-# PacketPulse на Linux: и агент, и страница работают в Docker.
+# PacketPulse на Linux: агент работает в Docker и сам отдаёт страницу.
+# Отдельного контейнера со страницей нет: он подставлял бы токен за любого, а
+# агент здесь видит программы всех пользователей. Вход по ссылке из make link.
 # Запуск: make up. Docker Desktop не подойдёт: там контейнеры живут в
 # виртуальной машине и видят только её.
 name: packetpulse
 services:
-  agent:
+  packetpulse:
     build: .
     image: packetpulse:latest
-    container_name: packetpulse-agent
+    container_name: packetpulse
     # Сеть и процессы самого компьютера, а не контейнера.
     network_mode: host
     pid: host
@@ -26,24 +28,6 @@ services:
       PP_TOKEN: ${PP_TOKEN:?запустите через make up}
     volumes:
       - data:/data
-    restart: unless-stopped
-
-  packetpulse:
-    build: .
-    image: packetpulse:latest
-    container_name: packetpulse
-    depends_on: [agent]
-    # Агент слушает только 127.0.0.1, поэтому страница тоже в сети компьютера.
-    network_mode: host
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-    read_only: true
-    environment:
-      PP_MODE: ui
-      PP_LISTEN: 127.0.0.1:8080
-      PP_AGENT_URL: http://127.0.0.1:9100
-      PP_TOKEN: ${PP_TOKEN:?запустите через make up}
     restart: unless-stopped
 
 volumes:
