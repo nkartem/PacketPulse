@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,9 +54,16 @@ func readProcessCounters() ([]processCounters, error) {
 // программа с кавычкой в имени спрятала бы от агента себя и соседей.
 func nettopRows(raw []byte) [][]string {
 	var rows [][]string
+	head := "" // начало имени, в котором есть перевод строки
 	for line := range strings.Lines(string(raw)) {
-		rec := strings.Split(strings.TrimRight(line, "\r\n"), ",")
+		line = head + strings.TrimRight(line, "\r\n")
+		head = ""
+		rec := strings.Split(line, ",")
 		if len(rows) > 0 {
+			if len(rec) < len(rows[0]) { // столбцов не хватает: имя продолжается на следующей строке
+				head = line + "\n"
+				continue
+			}
 			if extra := len(rec) - len(rows[0]); extra > 0 { // запятые в имени программы
 				rec = append([]string{strings.Join(rec[:extra+1], ",")}, rec[extra+1:]...)
 			}
@@ -91,6 +99,7 @@ func parseNettop(raw []byte) ([]processCounters, error) {
 	}
 
 	out := make([]processCounters, 0, len(records)-1)
+	seen := map[int]int{} // PID -> место в out
 	for _, rec := range records[1:] {
 		if len(rec) == 0 || rec[0] == "" {
 			continue
@@ -104,14 +113,28 @@ func parseNettop(raw []byte) ([]processCounters, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, processCounters{
+		if slices.Contains(rec[1:len(records[0])-1], "") {
+			continue // у настоящей строки заполнены все числа
+		}
+		row := processCounters{
 			PID:        pid,
 			Name:       rec[0][:dot],
 			BytesIn:    get(rec, "bytes_in"),
 			BytesOut:   get(rec, "bytes_out"),
 			PacketsIn:  get(rec, "packets_in"),
 			PacketsOut: get(rec, "packets_out"),
-		})
+		}
+		// Один PID дважды: программа вписала в своё имя чужую строку. Имя короче 16
+		// знаков, со всеми числами в него влезет не больше 999 байт трафика, поэтому
+		// настоящая строка та, где байт больше. Меньше этого подделка и не скроет.
+		if i, dup := seen[pid]; dup {
+			if row.BytesIn+row.BytesOut > out[i].BytesIn+out[i].BytesOut {
+				out[i] = row
+			}
+			continue
+		}
+		seen[pid] = len(out)
+		out = append(out, row)
 	}
 	return out, nil
 }

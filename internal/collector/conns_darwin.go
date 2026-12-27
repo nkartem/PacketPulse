@@ -209,28 +209,22 @@ func parseNettopConns(raw []byte) ([]Connection, error) {
 			continue
 		}
 		name := rec[0]
-		proto, tuple, ok := strings.Cut(name, " ")
-		if !ok || !strings.Contains(tuple, "<->") {
+		c, ok := parseTuple(name)
+		if !ok {
 			// Строка процесса: "Google Chrome H.1166"
-			if dot := strings.LastIndex(name, "."); dot > 0 {
-				proc = name[:dot]
-				pid, _ = strconv.Atoi(name[dot+1:])
+			// Не разобрали: соединения ниже не должны достаться прошлой программе.
+			proc, pid = "", 0
+			if dot := strings.LastIndex(name, "."); dot >= 0 {
+				if n, err := strconv.Atoi(name[dot+1:]); err == nil {
+					proc, pid = name[:dot], n
+				}
 			}
 			continue
 		}
-		local, remote, _ := strings.Cut(tuple, "<->")
-		c := Connection{
-			PID: pid, Process: proc, Proto: proto,
-			Interface:  str(rec, "interface"),
-			State:      str(rec, "state"),
-			BytesIn:    num(rec, "bytes_in"),
-			BytesOut:   num(rec, "bytes_out"),
-			PacketsIn:  num(rec, "packets_in"),
-			PacketsOut: num(rec, "packets_out"),
-		}
-		v6 := strings.HasSuffix(proto, "6")
-		c.LocalAddr, c.LocalPort = splitHostPort(local, v6)
-		c.RemoteAddr, c.RemotePort = splitHostPort(remote, v6)
+		c.PID, c.Process = pid, proc
+		c.Interface, c.State = str(rec, "interface"), str(rec, "state")
+		c.BytesIn, c.BytesOut = num(rec, "bytes_in"), num(rec, "bytes_out")
+		c.PacketsIn, c.PacketsOut = num(rec, "packets_in"), num(rec, "packets_out")
 		if rtt := strings.TrimSuffix(str(rec, "rtt_avg"), " ms"); rtt != "" {
 			c.RTTms, _ = strconv.ParseFloat(rtt, 64)
 		}
@@ -254,4 +248,38 @@ func splitHostPort(s string, v6 bool) (host, port string) {
 		return s, ""
 	}
 	return s[:i], s[i+1:]
+}
+
+// parseTuple разбирает «tcp4 адрес:порт<->адрес:порт». Проверяет строго:
+// программа может назваться похоже, и её строка не должна сойти за соединение.
+func parseTuple(s string) (c Connection, ok bool) {
+	proto, tuple, _ := strings.Cut(s, " ")
+	local, remote, found := strings.Cut(tuple, "<->")
+	if !found || !slices.Contains([]string{"tcp4", "tcp6", "udp4", "udp6", "quic4", "quic6"}, proto) {
+		return c, false
+	}
+	v6 := strings.HasSuffix(proto, "6")
+	c.Proto = proto
+	c.LocalAddr, c.LocalPort = splitHostPort(local, v6)
+	c.RemoteAddr, c.RemotePort = splitHostPort(remote, v6)
+	// В IPv6 порт стоит после точки, как и PID после имени: «udp6 *.*<->*.123»
+	// это программа с таким именем. У настоящих строк адрес есть с обеих сторон
+	// или справа «*.*». Имя подлиннее nettop обрезает, полный адрес в него не влезет.
+	if v6 && (c.RemoteAddr == "*") != (c.RemotePort == "*") || v6 && c.RemoteAddr != "*" && (unset(c.LocalAddr) || unset(c.RemoteAddr)) {
+		return c, false
+	}
+	return c, validEnd(c.LocalAddr, c.LocalPort) && validEnd(c.RemoteAddr, c.RemotePort)
+}
+
+func unset(addr string) bool {
+	a, err := netip.ParseAddr(addr)
+	return err != nil || a.IsUnspecified()
+}
+
+func validEnd(addr, port string) bool {
+	if _, err := strconv.ParseUint(port, 10, 16); err != nil && port != "*" {
+		return false
+	}
+	_, err := netip.ParseAddr(addr)
+	return err == nil || addr == "*"
 }
