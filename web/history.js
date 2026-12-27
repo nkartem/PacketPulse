@@ -173,7 +173,7 @@ function renderJournal() {
   const root = $("journal");
   if (jour.error) { setHTML(root, `<div class="banner inline err">${esc(jour.error)}</div>`); return; }
   if (!jour.loaded) { setHTML(root, `<div class="empty">Загружаю журнал…</div>`); return; }
-  const note = state.snap && !state.snap.agentRoot
+  const note = state.snap && !state.snap.agentRoot && !onLinux(state.snap)
     ? `<div class="banner inline">Агент запущен без прав администратора: вместо имён сайтов видны технические имена серверов, а очень короткие соединения могут не попасть в журнал. Чтобы видеть всё, запустите <code>make agent-sudo</code>.</div>` : "";
   const today = new Date().toDateString();
   const when = (s) => { const t = new Date(s); return (t.toDateString() === today ? "" : t.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }) + " ") + t.toLocaleTimeString(LOCALE); };

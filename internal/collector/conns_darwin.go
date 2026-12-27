@@ -6,7 +6,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"net"
 	"net/netip"
 	"path/filepath"
 	"slices"
@@ -111,21 +110,6 @@ func (m *ifaceMemo) fill(conns []Connection) {
 			c.Interface = m.addrs[local.Unmap()]
 		}
 	}
-}
-
-// ownAddrs: адреса этого Mac и карты, на которых они стоят.
-func ownAddrs() map[netip.Addr]string {
-	res := map[netip.Addr]string{}
-	ifaces, _ := net.Interfaces()
-	for _, it := range ifaces {
-		addrs, _ := it.Addrs()
-		for _, a := range addrs {
-			if p, err := netip.ParsePrefix(a.String()); err == nil && !p.Addr().IsLinkLocalUnicast() {
-				res[p.Addr().Unmap()] = it.Name
-			}
-		}
-	}
-	return res
 }
 
 // nameCache помнит полные имена процессов, чтобы не запускать ps на каждый замер.

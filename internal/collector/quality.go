@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/netip"
+	"runtime"
 	"sync"
 	"time"
 
@@ -25,10 +26,24 @@ const (
 	pingInternet = "1.1.1.1"
 )
 
-// ping шлёт один ICMP-запрос. macOS разрешает это без прав администратора.
+// listenPing открывает сокет для ICMP. macOS и большинство систем Linux
+// разрешают это без прав администратора; где нельзя (net.ipv4.ping_group_range),
+// пробуем обычный сырой сокет: ему нужен root или CAP_NET_RAW.
+func listenPing() (conn *icmp.PacketConn, raw bool, err error) {
+	conn, err = icmp.ListenPacket("udp4", "0.0.0.0")
+	if err == nil || runtime.GOOS != "linux" {
+		return conn, false, err
+	}
+	if c, rawErr := icmp.ListenPacket("ip4:icmp", "0.0.0.0"); rawErr == nil {
+		return c, true, nil
+	}
+	return nil, false, err
+}
+
+// ping шлёт один ICMP-запрос.
 // ok = false: ответа не было. err: запрос не удалось отправить.
 func ping(ctx context.Context, addr string, timeout time.Duration) (rtt time.Duration, ok bool, err error) {
-	conn, err := icmp.ListenPacket("udp4", "0.0.0.0")
+	conn, raw, err := listenPing()
 	if err != nil {
 		return 0, false, err
 	}
@@ -36,13 +51,19 @@ func ping(ctx context.Context, addr string, timeout time.Duration) (rtt time.Dur
 	defer context.AfterFunc(ctx, func() { conn.Close() })()
 
 	id, seq := rand.IntN(1<<16), rand.IntN(1<<16)
+	var to net.Addr = &net.UDPAddr{IP: net.ParseIP(addr)}
+	if raw {
+		to = &net.IPAddr{IP: net.ParseIP(addr)}
+	} else if a, isUDP := conn.LocalAddr().(*net.UDPAddr); isUDP && runtime.GOOS == "linux" {
+		id = a.Port // ядро Linux само ставит в запрос номер сокета вместо нашего
+	}
 	msg, err := (&icmp.Message{Type: ipv4.ICMPTypeEcho, Body: &icmp.Echo{ID: id, Seq: seq, Data: []byte("PacketPulse")}}).Marshal(nil)
 	if err != nil {
 		return 0, false, err
 	}
 	start := time.Now()
 	conn.SetDeadline(start.Add(timeout))
-	if _, err := conn.WriteTo(msg, &net.UDPAddr{IP: net.ParseIP(addr)}); err != nil {
+	if _, err := conn.WriteTo(msg, to); err != nil {
 		return 0, false, err
 	}
 	buf := make([]byte, 1500)
@@ -60,10 +81,20 @@ func ping(ctx context.Context, addr string, timeout time.Duration) (rtt time.Dur
 			continue
 		}
 		// Сюда приходят и ответы на чужие запросы, например команды ping.
-		if e, isEcho := m.Body.(*icmp.Echo); isEcho && e.ID == id && e.Seq == seq && from.(*net.UDPAddr).IP.String() == addr {
+		if e, isEcho := m.Body.(*icmp.Echo); isEcho && e.ID == id && e.Seq == seq && addrIP(from) == addr {
 			return rtt, true, nil
 		}
 	}
+}
+
+func addrIP(a net.Addr) string {
+	switch a := a.(type) {
+	case *net.UDPAddr:
+		return a.IP.String()
+	case *net.IPAddr:
+		return a.IP.String()
+	}
+	return ""
 }
 
 // qualityMeter складывает проверки по минутам.

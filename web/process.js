@@ -3,7 +3,7 @@
 
 const POLL_MS = 2000;
 const params = new URLSearchParams(location.search);
-const pids = (params.get("pid") || "").split(",").map(Number).filter((n) => n > 0);
+const pids = (params.get("pid") || "").split(",").filter(Boolean).map(Number).filter((n) => n >= 0); // 0: хозяин соединений неизвестен
 const name = params.get("name") || "Программа";
 
 const st = { conns: [], shown: [], capture: null, packetView: null, openPacket: new Set() };
@@ -132,7 +132,7 @@ async function loadCard() {
     return;
   }
   $("card").innerHTML = "<h3>Что это за программа</h3>" + (cards.length ? cards.map(procCardHTML).join("")
-    : `<div class="muted small">Программа уже закрылась.</div>`);
+    : `<div class="muted small">${pids[0] === 0 ? "Соединения, чью программу агент не успел узнать: они закрылись слишком быстро." : "Программа уже закрылась."}</div>`);
 }
 
 // ---------- пакеты соединения ----------

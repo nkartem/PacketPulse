@@ -28,10 +28,10 @@ func processRoutes(mux *http.ServeMux, c *collector.Collector) {
 	})
 }
 
-// pidList читает pid=123,456, не больше 64.
+// pidList читает pid=123,456, не больше 64. 0: соединения без известного хозяина.
 func pidList(r *http.Request) (pids []int) {
 	for _, s := range strings.Split(r.URL.Query().Get("pid"), ",") {
-		if pid, err := strconv.Atoi(strings.TrimSpace(s)); err == nil && pid > 0 && len(pids) < 64 {
+		if pid, err := strconv.Atoi(strings.TrimSpace(s)); err == nil && pid >= 0 && len(pids) < 64 {
 			pids = append(pids, pid)
 		}
 	}

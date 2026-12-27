@@ -1,0 +1,50 @@
+# PacketPulse на Linux: и агент, и страница работают в Docker.
+# Запуск: make up. Docker Desktop не подойдёт: там контейнеры живут в
+# виртуальной машине и видят только её.
+name: packetpulse
+services:
+  agent:
+    build: .
+    image: packetpulse:latest
+    container_name: packetpulse-agent
+    # Сеть и процессы самого компьютера, а не контейнера.
+    network_mode: host
+    pid: host
+    # root и три права нужны, чтобы узнать, чей это сокет, и отправить ping.
+    # Остальные права отобраны, файлы компьютера в контейнер не подключены.
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [SYS_PTRACE, DAC_READ_SEARCH, NET_RAW]
+    security_opt:
+      - no-new-privileges:true
+      - apparmor:unconfined # профиль Docker запрещает смотреть чужие процессы
+    read_only: true
+    environment:
+      PP_MODE: agent
+      PP_LISTEN: 127.0.0.1:9100
+      PP_DB: /data/packetpulse.db
+      PP_TOKEN: ${PP_TOKEN:?запустите через make up}
+    volumes:
+      - data:/data
+    restart: unless-stopped
+
+  packetpulse:
+    build: .
+    image: packetpulse:latest
+    container_name: packetpulse
+    depends_on: [agent]
+    # Агент слушает только 127.0.0.1, поэтому страница тоже в сети компьютера.
+    network_mode: host
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    environment:
+      PP_MODE: ui
+      PP_LISTEN: 127.0.0.1:8080
+      PP_AGENT_URL: http://127.0.0.1:9100
+      PP_TOKEN: ${PP_TOKEN:?запустите через make up}
+    restart: unless-stopped
+
+volumes:
+  data:

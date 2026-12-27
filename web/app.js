@@ -669,6 +669,7 @@ function renderProcesses() {
   }
   setHTML(tbody, html);
 
+  $("procsNote").hidden = !onLinux(state.snap);
   empty.hidden = rows.length > 0;
   empty.textContent = state.snap.processesSupported ? "Нет процессов под выбранные фильтры" : "Нет данных о процессах для этой ОС";
 

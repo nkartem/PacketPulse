@@ -323,7 +323,7 @@ func (s *streamWatch) add(now time.Time, conns []Connection, rtp func(c Connecti
 
 // mediaCandidate отсеивает соединения, которые не могут быть звонком.
 func mediaCandidate(c Connection) bool {
-	if c.Interface == "lo0" || c.Scope == "local" {
+	if loopIface(c.Interface) || c.Scope == "local" {
 		return false
 	}
 	udp := strings.HasPrefix(c.Proto, "udp")
