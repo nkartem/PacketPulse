@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-> **Quick start:** `make up` (`make start` next time), then `make agent-sudo`, then open http://localhost:8080. Details in [How to run it](#how-to-run-it).
+> **Quick start:** `make up` (`make start` next time), then `make agent-sudo`, then open http://localhost:8080. To do without the Terminal after that, install the [menu bar icon](#menu-bar-icon): `make menu`. Details in [How to run it](#how-to-run-it).
 
 A web app that shows in the browser what is happening on your network. Five sections:
 
@@ -411,7 +411,7 @@ The agent can also serve the interface itself, without Docker: open the `http://
 - macOS (tested on macOS 27, Apple Silicon)
 - Go 1.26+
 - Docker Desktop
-- Xcode or the Command Line Tools, only for the Wi-Fi helper
+- Xcode or the Command Line Tools, only for the Wi-Fi helper and the menu bar icon
 
 ## How to run it
 
@@ -481,6 +481,39 @@ runs as root, starts when the Mac boots, sees packets and site names. It asks fo
 
 If the agent crashes, it starts again by itself. To update it after code changes, run the same command again. `make agent-status` shows its state, `make uninstall-agent` removes autostart and keeps the history. Logs: `~/Library/Logs/PacketPulse.log` or `/Library/Logs/PacketPulse.log`. macOS may ask to give `packetpulse` access to the local network: allow it, otherwise it will not see any devices. launchd does not start the Wi-Fi helper: add `bin/PacketPulseWiFi.app` to Login Items if you need network names.
 
+### Menu bar icon
+
+To do without the Terminal every day, run this once:
+
+```bash
+make menu
+```
+
+It builds a small app, asks for the administrator password, installs the app in `/Library/Application Support/PacketPulse` and starts it. Only root can write to that folder: the icon asks for the password, so another program must not be able to replace it. A shortcut appears in the Applications folder in your home folder. An icon appears in the menu bar: bright when the agent is running, dimmed when it is stopped. The menu has:
+
+- **Open PacketPulse**: opens the page. If the container is stopped, it is started first, and so is Docker Desktop if needed.
+- **Start, Stop, Restart agent.** If autostart is not installed yet, "Start agent…" offers to install it: with packets (`make install-agent-sudo`) or without (`make install-agent`). You do this once, in a Terminal window. After that the Terminal is not needed. For the agent with packets, macOS asks for the administrator password in its own window each time; the app never sees the password.
+- **Update PacketPulse…**: opens a Terminal window with `make update`.
+- The menu language and quitting. The agent keeps running after you quit the icon.
+
+An agent stopped from the menu starts again after the Mac restarts (the one without packets, the next time you log in), because autostart stays installed. "Stop" also works on an agent started with `make agent` or `make agent-sudo`, but such an agent cannot be restarted from the menu: it lives in its Terminal window.
+
+To show the icon when you log in, open **System Settings → General → Login Items**, click "+", press Cmd+Shift+G, paste `/Library/Application Support/PacketPulse` and choose `PacketPulse`. If you move the project folder, run `make menu` again. To remove the icon: `make uninstall-menu`.
+
+The same actions exist in the Terminal: `make agent-start`, `make agent-stop`, `make agent-restart`.
+
+### Updating
+
+After merging a pull request, or when there is a new version:
+
+```bash
+make update
+```
+
+It switches to the `main` branch, downloads the changes, builds the agent, rebuilds the page in Docker and restarts the agent the way it was running. An agent with autostart is updated in place. An agent from a Terminal window is stopped and started again in the window where `make update` runs: do not close it. The Wi-Fi helper and the menu bar icon are rebuilt only if their code has changed. If the agent runs as administrator or the icon is updated, you need to enter the password.
+
+You can run it as many times as you like. If the folder has uncommitted changes or Docker is not running, it changes nothing and tells you what to do. If the build fails, the old agent keeps running.
+
 ### Docker commands
 
 | Command | What it does | When you need it |
@@ -499,7 +532,7 @@ Docker only serves the page; the agent on the Mac collects the network data (ste
 
 ### How to stop
 
-1. In the Terminal window with the agent, press `Ctrl+C` (or `make uninstall-agent` if autostart is set up).
+1. In the Terminal window with the agent, press `Ctrl+C` (or choose "Stop agent" in the menu bar; `make uninstall-agent` removes autostart completely).
 2. Stop the web interface:
 
    ```bash
@@ -682,9 +715,13 @@ web/                    pages (main and app window), embedded into the binary
   file.js               file analysis (a window on the Packets tab)
   i18n.js, i18n-en.js   language switch and the English dictionary
 test/                   tests of the page's calculations (node --test)
-scripts/agent-service.sh  autostart through launchd
+scripts/agent-service.sh  autostart through launchd, starting and stopping the agent
+scripts/update.sh       make update: updates the code, the page and the agent
+scripts/menu-install.sh  installs the menu bar icon
+scripts/page-start.sh   starts the page container from the menu
 .github/workflows/ci.yml  automatic checks on GitHub
 helper/wifi/            PacketPulse Wi-Fi helper (Swift): Wi-Fi network names
+helper/menu/            menu bar icon (Swift)
 ```
 
 ## Automatic checks on GitHub
@@ -692,7 +729,7 @@ helper/wifi/            PacketPulse Wi-Fi helper (Swift): Wi-Fi network names
 After every push to any branch GitHub Actions checks the code. The result is on the **Actions** tab and in the pull request:
 
 - **Linux**: formatting, `go vet`, tests with the race detector, builds for Linux and Windows, JavaScript syntax;
-- **macOS**: `go vet`, tests including the macOS code, the agent build, a check of the Wi-Fi helper;
+- **macOS**: `go vet`, tests including the macOS code, the agent build, a check of the Wi-Fi helper and the menu bar icon;
 - **Docker**: builds the image, starts the container and checks that the page opens.
 
 Live packet capture and the look of the page cannot be checked this way; that is done on a Mac.
