@@ -1,4 +1,4 @@
-.PHONY: token agent agent-sudo build test test-web up start stop restart logs status down wifi-helper helper-start migrate install-agent install-agent-sudo uninstall-agent agent-status
+.PHONY: token agent agent-sudo build test test-web up start stop restart logs status down wifi-helper helper-start migrate install-agent install-agent-sudo uninstall-agent agent-status agent-start agent-stop agent-restart update menu uninstall-menu test-menu
 
 # Общий секрет агента и Docker. Создаётся один раз, лежит в .env (не в git).
 token:
@@ -28,6 +28,21 @@ uninstall-agent:
 
 agent-status:
 	@scripts/agent-service.sh status
+
+# Управление установленным автозапуском. agent-stop останавливает и агента,
+# запущенного в окне Терминала.
+agent-start:
+	@scripts/agent-service.sh start
+
+agent-stop:
+	@scripts/agent-service.sh stop
+
+agent-restart:
+	@scripts/agent-service.sh restart
+
+# Обновить всё после слияния pull request: код, страницу, агента и помощников.
+update:
+	@scripts/update.sh
 
 # История из старых версий лежала в data/: переносим один раз.
 migrate:
@@ -87,3 +102,34 @@ wifi-helper:
 # Если помощник собран, запускаем его (от вашего пользователя, не от root).
 helper-start:
 	@if [ -d $(HELPER) ] && ! pgrep -qf PacketPulseWiFi; then open -g $(HELPER); fi
+
+# Значок в строке меню: запуск и остановка агента, открыть страницу, обновить.
+# Повторный запуск обновляет установленный.
+MENU_BUILD = bin/menu/PacketPulse.app
+MENU_APP = $(HOME)/Applications/PacketPulse.app
+menu:
+	rm -rf $(MENU_BUILD)
+	mkdir -p $(MENU_BUILD)/Contents/MacOS $(MENU_BUILD)/Contents/Resources
+	cp helper/menu/Info.plist $(MENU_BUILD)/Contents/
+	plutil -replace PPProject -string "$(CURDIR)" $(MENU_BUILD)/Contents/Info.plist
+	cp scripts/agent-service.sh scripts/page-start.sh $(MENU_BUILD)/Contents/Resources/
+	xcrun swiftc -O -o $(MENU_BUILD)/Contents/MacOS/PacketPulseMenu helper/menu/main.swift helper/menu/model.swift \
+		-framework AppKit
+	codesign --force -s - $(MENU_BUILD)
+	@pkill -x PacketPulseMenu; for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -qx PacketPulseMenu || break; sleep 0.3; done
+	mkdir -p "$(HOME)/Applications"
+	rm -rf "$(MENU_APP)"
+	ditto $(MENU_BUILD) "$(MENU_APP)"
+	rm -rf $(MENU_BUILD)
+	open "$(MENU_APP)"
+	@echo "Готово: значок PacketPulse в строке меню, программа в $(MENU_APP)"
+
+uninstall-menu:
+	@pkill -x PacketPulseMenu || true
+	rm -rf "$(MENU_APP)"
+
+# Тесты текста и пунктов меню (нужны Command Line Tools)
+test-menu:
+	mkdir -p bin
+	xcrun swiftc -o bin/menu-test helper/menu/model.swift helper/menu/test/main.swift
+	./bin/menu-test

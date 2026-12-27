@@ -67,6 +67,12 @@ jobs:
         run: make build
       - name: Помощник Wi-Fi компилируется
         run: xcrun swiftc -typecheck helper/wifi/main.swift
+      - name: Значок в строке меню компилируется, тесты меню
+        run: |
+          xcrun swiftc -typecheck helper/menu/main.swift helper/menu/model.swift
+          make test-menu
+      - name: Синтаксис скриптов
+        run: for f in scripts/*.sh; do bash -n "$f" || exit 1; done
 
   docker:
     name: Docker

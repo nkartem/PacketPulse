@@ -6,6 +6,12 @@
 #   agent-service.sh uninstall      убрать любой из них, история остаётся
 #   agent-service.sh status
 #   agent-service.sh migrate        перенести историю из data/ (делает make agent)
+#   agent-service.sh start|stop|restart   установленный автозапуск; stop
+#                                   останавливает и агента из окна Терминала
+#   agent-service.sh mode           как запущен: root, user, manual, manual-root, none
+#
+# С PP_GUI=1 (значок в строке меню) пароль спрашивает системное окно, а не sudo.
+# Коды выхода start и restart: 10 — автозапуск не установлен; 11 — пароль не ввели.
 #
 # Запускайте без sudo: пароль спросят только те команды, которым он нужен.
 set -euo pipefail
@@ -175,6 +181,90 @@ uninstall() {
   echo "Автозапуск убран. История осталась в $USER_DIR"
 }
 
+# Команды ниже выполняет и пользователь, и root. В них попадают только
+# постоянные значения из начала файла, root не запускает ничего из папки проекта.
+# Слушает порт агента и называется packetpulse: чужую программу не трогаем.
+STOP_LISTENER="for p in \$(/usr/sbin/lsof -nP -iTCP@127.0.0.1:$PORT -sTCP:LISTEN -t); do
+  case \$(/bin/ps -o comm= -p \$p) in packetpulse|*/packetpulse) /bin/kill -TERM \$p;; esac
+done"
+# Агенту нужно время, чтобы дописать базу и вернуть сеть в прежнее состояние.
+WAIT_FREE="i=0; while /usr/bin/nc -z 127.0.0.1 $PORT >/dev/null 2>&1; do
+  i=\$((i+1)); [ \$i -gt 100 ] && exit 1; /bin/sleep 0.2
+done"
+
+# stop_cmd <домен launchd>
+stop_cmd() { printf '%s\n' "/bin/launchctl bootout $1/$LABEL 2>/dev/null" "$STOP_LISTENER" "$WAIT_FREE"; }
+# start_cmd <домен launchd> <plist>: сразу после остановки launchd ещё занят, поэтому повторяем.
+start_cmd() {
+  cat <<CMD
+i=0
+until /bin/launchctl bootstrap $1 '$2' 2>/dev/null; do
+  if /bin/launchctl print $1/$LABEL >/dev/null 2>&1; then /bin/launchctl kickstart $1/$LABEL && break; fi
+  i=\$((i+1)); [ \$i -gt 20 ] && exit 1; /bin/sleep 0.5
+done
+CMD
+}
+
+as_root() { # as_root <команды sh>
+  if [ "${PP_GUI:-}" != 1 ]; then sudo /bin/sh -c "$1"; return; fi
+  local err
+  err=$(/usr/bin/osascript -e 'on run argv' \
+    -e 'do shell script (item 1 of argv) with prompt (item 2 of argv) with administrator privileges' \
+    -e 'end run' "$1" "${PP_PROMPT:-PacketPulse}" 2>&1 >/dev/null) && return 0
+  case "$err" in *-128*) exit 11 ;; esac # нажали «Отменить»
+  echo "$err" >&2
+  return 1
+}
+
+own_listener() { /usr/sbin/lsof -nP -iTCP@127.0.0.1:"$PORT" -sTCP:LISTEN -t >/dev/null 2>&1; }
+
+mode() {
+  if [ -e "$ROOT_PLIST" ]; then echo root
+  elif [ -e "$USER_PLIST" ]; then echo user
+  elif ! port_busy; then echo none
+  elif own_listener; then echo manual
+  else echo manual-root # чужие процессы lsof без root не показывает
+  fi
+}
+
+stop() {
+  case "$(mode)" in
+    root|manual-root) as_root "$(stop_cmd system)" || die "агент не остановился" ;;
+    user|manual)
+      if port_busy && ! own_listener; then
+        stop_user # автозапуск обычный, но сейчас работает агент из окна с sudo
+        as_root "$(stop_cmd system)" || die "агент не остановился"
+      else
+        /bin/sh -c "$(stop_cmd "gui/$UID")" || die "агент не остановился"
+      fi ;;
+  esac
+  echo "Агент остановлен."
+}
+
+not_installed() { echo "Автозапуск не установлен: make install-agent-sudo или make install-agent" >&2; exit 10; }
+
+start() {
+  if port_busy; then echo "Агент уже работает."; return; fi
+  case "$(mode)" in
+    root) as_root "$(start_cmd system "$ROOT_PLIST")" ;;
+    user) /bin/sh -c "$(start_cmd "gui/$UID" "$USER_PLIST")" ;;
+    *) not_installed ;;
+  esac || die "launchd не запустил агента"
+  wait_port busy || die "агент не запустился, смотрите журнал"
+  echo "Агент запущен."
+}
+
+restart() {
+  case "$(mode)" in
+    # Одной командой, чтобы пароль спросили один раз.
+    root) as_root "$(stop_cmd system; start_cmd system "$ROOT_PLIST")" || die "агент не перезапустился"
+      wait_port busy || die "агент не запустился, смотрите журнал"
+      echo "Агент перезапущен." ;;
+    user) stop; start ;;
+    *) not_installed ;;
+  esac
+}
+
 status() {
   if [ -e "$USER_PLIST" ]; then
     echo "Автозапуск: от вашего пользователя, журнал $USER_LOG"
@@ -196,5 +286,9 @@ case "${1:-}" in
   uninstall) uninstall ;;
   status) status ;;
   migrate) migrate ;;
-  *) die "нужно install, install-sudo, uninstall, status или migrate" ;;
+  mode) mode ;;
+  start) start ;;
+  stop) stop ;;
+  restart) restart ;;
+  *) die "нужно install, install-sudo, uninstall, status, mode, start, stop, restart или migrate" ;;
 esac
