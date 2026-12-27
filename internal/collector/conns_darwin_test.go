@@ -3,6 +3,7 @@
 package collector
 
 import (
+	"fmt"
 	"net/netip"
 	"testing"
 	"time"
@@ -37,10 +38,29 @@ func TestIfaceMemo(t *testing.T) {
 	}
 }
 
-func TestNettopQuoteInName(t *testing.T) {
-	rows, err := parseNettop([]byte(",packets_in,bytes_in,packets_out,bytes_out,\nMy \"App\".12,1,2,3,4,\nOther.13,1,2,3,4,\n"))
-	if err != nil || len(rows) != 2 || rows[0].PID != 12 {
+// Кавычки и запятые в имени программы не должны спрятать ни её, ни соседей.
+func TestNettopOddNames(t *testing.T) {
+	names := []string{`"evil`, `My "App"`, `a,b`, `"x,1`, "Other"}
+	raw, conns := ",packets_in,bytes_in,packets_out,bytes_out,\n", ",state,bytes_in,bytes_out,\n"
+	for i, n := range names {
+		raw += fmt.Sprintf("%s.%d,1,2,3,4,\n", n, i+10)
+		conns += fmt.Sprintf("%s.%d,,5,6,\ntcp4 192.0.2.5:1<->198.51.100.1:443,Established,5,6,\n", n, i+10)
+	}
+	rows, err := parseNettop([]byte(raw))
+	if err != nil || len(rows) != len(names) {
 		t.Fatalf("%+v %v", rows, err)
+	}
+	cs, err := parseNettopConns([]byte(conns))
+	if err != nil || len(cs) != len(names) {
+		t.Fatalf("%+v %v", cs, err)
+	}
+	for i, n := range names {
+		if r := rows[i]; r.Name != n || r.PID != i+10 || r.PacketsIn != 1 || r.BytesOut != 4 {
+			t.Errorf("%q: %+v", n, r)
+		}
+		if c := cs[i]; c.Process != n || c.PID != i+10 || c.State != "Established" || c.BytesOut != 6 {
+			t.Errorf("%q: %+v", n, c)
+		}
 	}
 }
 

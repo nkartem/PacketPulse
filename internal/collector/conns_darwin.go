@@ -3,10 +3,8 @@
 package collector
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"encoding/csv"
 	"fmt"
 	"net"
 	"net/netip"
@@ -184,13 +182,7 @@ func nameProcesses(ctx context.Context, conns []Connection) {
 }
 
 func parseNettopConns(raw []byte) ([]Connection, error) {
-	r := csv.NewReader(bytes.NewReader(raw))
-	r.FieldsPerRecord = -1
-	r.LazyQuotes = true // кавычка в имени программы не должна сорвать весь замер
-	records, err := r.ReadAll()
-	if err != nil {
-		return nil, err
-	}
+	records := nettopRows(raw)
 	if len(records) == 0 {
 		return nil, nil
 	}

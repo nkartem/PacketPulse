@@ -394,7 +394,7 @@ The agent can also serve the interface itself, without Docker: open the `http://
 
 - The agent and the UI answer only requests addressed to `localhost`, `host.docker.internal` or an IP address. A request with any other host name gets 403, so a website in your browser cannot read the data through DNS rebinding.
 - API requests that the browser sent from another website get 403. The page forbids the browser to run foreign code and to embed the page in other sites (Content-Security-Policy).
-- Under `sudo` the agent opens the database only if its folder belongs to you and no links were planted in place of the files. Otherwise any program could gain administrator rights through it.
+- Under `sudo` the agent opens the database only if its folder belongs to you and no links were planted in place of the files. The check runs at start and is not full protection against programs running under your account. `make install-agent-sudo` is safer: there the database is in a folder only the administrator can write to.
 - The agent's API requires a token. On the first run `make up`, `make agent` and `make agent-sudo` create it in the `.env` file (not in git), and Docker and the agent read it from there. To change the token, delete `.env` and restart both parts.
 - The page on `localhost:8080` is open without a password to programs on the same computer.
 
