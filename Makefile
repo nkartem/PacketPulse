@@ -80,6 +80,8 @@ wifi-helper:
 	xcrun swiftc -O -o $(HELPER)/Contents/MacOS/PacketPulseWiFi helper/wifi/main.swift \
 		-framework CoreWLAN -framework CoreLocation -framework AppKit
 	codesign --force -s - $(HELPER)
+	@# open не перезапускает работающее приложение: без этого остался бы старый помощник
+	@pkill -x PacketPulseWiFi; for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -qx PacketPulseWiFi || break; sleep 0.3; done
 	open -g $(HELPER)
 
 # Если помощник собран, запускаем его (от вашего пользователя, не от root).
