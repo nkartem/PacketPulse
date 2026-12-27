@@ -25,6 +25,7 @@ import (
 
 	packetpulse "github.com/nkartem/PacketPulse"
 	"github.com/nkartem/PacketPulse/internal/collector"
+	"github.com/nkartem/PacketPulse/internal/phone"
 	"github.com/nkartem/PacketPulse/internal/server"
 	"github.com/nkartem/PacketPulse/internal/store"
 	"github.com/nkartem/PacketPulse/internal/wire"
@@ -63,6 +64,7 @@ func main() {
 
 	static := packetpulse.WebFS()
 	var handler http.Handler
+	var ph *phone.Service
 	finish := func() {} // дождаться записи истории перед выходом
 
 	switch *mode {
@@ -77,9 +79,14 @@ func main() {
 		} else {
 			done := make(chan struct{})
 			m := collector.NewMonitor(c, st, *lanScan)
+			if ph, err = phone.New(st, phone.English(static)); err != nil {
+				log.Printf("уведомления на телефон: %v", err)
+			}
+			m.Phone = ph.Push
 			go func() {
 				var wg sync.WaitGroup
 				wg.Go(func() { server.NewDigests(c, st, wire.Default).Run(ctx, m.Emit) })
+				wg.Go(func() { ph.Run(ctx) })
 				m.Run(ctx)
 				wg.Wait()
 				close(done)
@@ -90,7 +97,7 @@ func main() {
 				st.Close()
 			}
 		}
-		handler = server.NewAgent(c, st, static, token)
+		handler = server.NewAgent(c, st, ph, static, token)
 		if token == "" {
 			log.Print("внимание: PP_TOKEN не задан, API доступен любой программе на этом компьютере")
 		} else if isTerminal(os.Stderr) { // в файл журнала токен не пишем
@@ -107,7 +114,7 @@ func main() {
 		log.Fatalf("неизвестный режим %q, нужен agent или ui", *mode)
 	}
 
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -117,7 +124,8 @@ func main() {
 
 	log.Printf("PacketPulse (%s) слушает http://%s", *mode, *listen)
 	err = srv.Serve(ln)
-	wire.Rec.Stop() // дописать и закрыть файл записи
+	collector.CloseWatch() // вернуть связь устройству, трафик которого смотрели
+	wire.Rec.Stop()        // дописать и закрыть файл записи
 	finish()
 	if err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)

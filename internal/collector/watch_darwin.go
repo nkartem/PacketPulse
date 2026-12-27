@@ -6,14 +6,11 @@ import (
 	"context"
 	"net"
 	"net/netip"
-	"os"
 	"os/exec"
-	"os/signal"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/nkartem/PacketPulse/internal/brand"
@@ -34,6 +31,7 @@ import (
 const (
 	watchTTL    = 10 * time.Minute // сам выключится, если забыли остановить
 	watchDestN  = 200              // сколько адресатов помним
+	watchNamesN = 2000             // имён из DNS: их присылает чужое устройство
 	arpInterval = 2 * time.Second  // как часто подтверждаем подмену ARP
 )
 
@@ -73,6 +71,7 @@ type watchSession struct {
 	cancel    context.CancelFunc
 	started   time.Time
 	fwdPrev   string
+	spoofing  sync.WaitGroup // пока spoofLoop ещё может послать подмену
 
 	mu    sync.Mutex
 	dests map[string]*WatchDest
@@ -81,33 +80,36 @@ type watchSession struct {
 }
 
 var watch = struct {
+	op     sync.Mutex // запуск и остановка идут по одному, берётся раньше mu
+	closed bool       // агент завершается, под op
+
 	mu   sync.Mutex
 	sess *watchSession // не больше одного активного перехвата
 }{}
 
-var watchSigOnce sync.Once
+// CloseWatch останавливает перехват перед выходом агента и дожидается, пока
+// связи ARP восстановятся: иначе чужое устройство осталось бы без интернета, а
+// Mac с включённой пересылкой пакетов. От SIGKILL и обесточивания это не
+// спасёт, но таблица ARP устройства сама восстановится за несколько минут.
+func CloseWatch() {
+	watch.op.Lock()
+	defer watch.op.Unlock()
+	watch.closed = true
+	stopSession("")
+}
 
-// armWatchCleanup один раз вешает восстановление ARP на сигналы завершения.
-// Если агента выключают (Ctrl-C, закрытие терминала, выключение системы),
-// чужое устройство не должно остаться с испорченной таблицей ARP и без связи.
-// От SIGKILL и обесточивания это не спасёт, но там подмена всё равно
-// прекращается, и таблица ARP устройства сама восстановится за несколько минут.
-func armWatchCleanup() {
-	watchSigOnce.Do(func() {
-		ch := make(chan os.Signal, 1)
-		signal.Notify(ch, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-		go func() {
-			<-ch
-			watch.mu.Lock()
-			s := watch.sess
-			watch.sess = nil
-			watch.mu.Unlock()
-			if s != nil {
-				s.stop() // снимаем подмену ARP и выключаем переадресацию
-			}
-			signal.Stop(ch) // дальше обычное завершение: main слушает те же сигналы
-		}()
-	})
+// stopSession останавливает перехват устройства ip, пустой ip: любой.
+// Вызывать под watch.op.
+func stopSession(ip string) {
+	watch.mu.Lock()
+	s := watch.sess
+	if s == nil || ip != "" && s.ip != ip {
+		watch.mu.Unlock()
+		return
+	}
+	watch.sess = nil
+	watch.mu.Unlock()
+	s.stop()
 }
 
 // WatchStatusFor отдаёт состояние перехвата для устройства ip.
@@ -142,6 +144,12 @@ func (c *Collector) WatchStart(ip string) WatchStatus {
 	st := WatchStatus{Supported: true, Root: isRoot(), Dests: []WatchDest{}}
 	if !isRoot() {
 		st.Error = "нужны права администратора: запустите агента через make agent-sudo"
+		return st
+	}
+	watch.op.Lock()
+	defer watch.op.Unlock()
+	if watch.closed {
+		st.Error = "агент завершает работу"
 		return st
 	}
 	snap := c.Snapshot()
@@ -190,13 +198,7 @@ func (c *Collector) WatchStart(ip string) WatchStatus {
 	}
 	_ = h.SetBPFFilter("ether host " + tMAC) // только кадры устройства
 
-	watch.mu.Lock()
-	if watch.sess != nil {
-		old := watch.sess
-		watch.mu.Unlock()
-		old.stop()
-		watch.mu.Lock()
-	}
+	stopSession("")
 	wctx, wcancel := context.WithCancel(context.Background())
 	s := &watchSession{
 		ip: ip, mac: tMAC, gwIP: gw, iface: self.Name,
@@ -205,18 +207,22 @@ func (c *Collector) WatchStart(ip string) WatchStatus {
 		dests: map[string]*WatchDest{}, names: map[string]string{},
 	}
 	s.fwdPrev = enableForwarding()
+	watch.mu.Lock()
 	watch.sess = s
 	watch.mu.Unlock()
-	armWatchCleanup()
 
-	go s.spoofLoop(wctx)
+	s.spoofing.Go(func() { s.spoofLoop(wctx) })
 	go s.captureLoop(wctx)
 	go s.storeLoop(wctx)
 	go func() { // сам остановится по таймеру
 		select {
 		case <-wctx.Done():
 		case <-time.After(watchTTL):
-			c.WatchStop(ip)
+			watch.op.Lock()
+			defer watch.op.Unlock()
+			if wctx.Err() == nil { // за это время могли начать новый перехват
+				stopSession(ip)
+			}
 		}
 	}()
 
@@ -229,23 +235,16 @@ func (c *Collector) WatchStart(ip string) WatchStatus {
 
 // WatchStop останавливает перехват и восстанавливает ARP.
 func (c *Collector) WatchStop(ip string) WatchStatus {
-	watch.mu.Lock()
-	s := watch.sess
-	if s != nil && (ip == "" || s.ip == ip) {
-		watch.sess = nil
-	} else {
-		s = nil
-	}
-	watch.mu.Unlock()
-	if s != nil {
-		s.stop()
-	}
+	watch.op.Lock()
+	defer watch.op.Unlock()
+	stopSession(ip)
 	return WatchStatus{Supported: true, Root: isRoot(), Dests: []WatchDest{}}
 }
 
 func (s *watchSession) stop() {
 	s.cancel()
-	s.flushToStore() // дописываем перехваченное в базу
+	s.spoofing.Wait() // последняя подмена не должна уйти после восстановления
+	s.flushToStore()  // дописываем перехваченное в базу
 	s.restoreARP()
 	restoreForwarding(s.fwdPrev)
 	s.handle.Close()
@@ -390,7 +389,7 @@ func (s *watchSession) note(pkt gopacket.Packet) {
 
 func (s *watchSession) learnName(ip, name string) {
 	s.mu.Lock()
-	if s.names[ip] == "" {
+	if s.names[ip] == "" && len(s.names) < watchNamesN {
 		s.names[ip] = name
 	}
 	if d := s.dests[ip]; d != nil && d.Host == "" {

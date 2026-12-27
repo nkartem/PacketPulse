@@ -4,11 +4,15 @@ package collector
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"os/user"
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // Помощник PacketPulse Wi-Fi (helper/wifi) получает от macOS разрешение на
@@ -54,6 +58,22 @@ func helperDir() string {
 	return filepath.Join(home, "Library", "Application Support", "PacketPulse")
 }
 
+const helperMax = 4 << 20
+
+// readHelperFile читает файл помощника. Папка принадлежит пользователю, поэтому
+// вместо файла там может лежать ссылка, канал или что-то огромное.
+func readHelperFile(path string) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() || fi.Size() > helperMax {
+		return nil, errors.New("файл помощника Wi-Fi не похож на настоящий")
+	}
+	return io.ReadAll(io.LimitReader(f, helperMax))
+}
+
 // applyHelper подставляет имена сетей от помощника и пишет его состояние
 // в info.Helper: running, denied, notDetermined или пусто (не запущен).
 func applyHelper(info *WiFiInfo) {
@@ -63,13 +83,14 @@ func applyHelper(info *WiFiInfo) {
 	}
 	// Просим помощника отсканировать эфир (он смотрит на время изменения файла).
 	now := time.Now()
-	if err := os.Chtimes(filepath.Join(dir, "wifi-request"), now, now); err != nil {
-		// O_EXCL не идёт по ссылкам: агент может работать от root, а папка принадлежит пользователю.
+	ts := unix.NsecToTimeval(now.UnixNano())
+	if err := unix.Lutimes(filepath.Join(dir, "wifi-request"), []unix.Timeval{ts, ts}); err != nil {
+		// Lutimes и O_EXCL не идут по ссылкам: агент может работать от root, а папка принадлежит пользователю.
 		if f, err := os.OpenFile(filepath.Join(dir, "wifi-request"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644); err == nil {
 			f.Close()
 		}
 	}
-	b, err := os.ReadFile(filepath.Join(dir, "wifi.json"))
+	b, err := readHelperFile(filepath.Join(dir, "wifi.json"))
 	if err != nil {
 		return
 	}

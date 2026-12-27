@@ -29,6 +29,8 @@ type Monitor struct {
 	lanScan bool
 	ctx     context.Context // пока работает Run
 	bg      sync.WaitGroup  // дописывает подробности событий
+
+	Phone func(store.Event) // отправить событие и на телефон; ставится до Run, может быть nil
 }
 
 // NewMonitor. lanScan разрешает самому искать устройства в сети.
@@ -158,6 +160,9 @@ func (m *Monitor) emit(e *store.Event) {
 	logErr("правила уведомлений", err)
 	if loud(*e, m.c.deviceMark(e.MAC), mode) {
 		go notify(e.Title, e.Text)
+		if m.Phone != nil {
+			m.Phone(*e)
+		}
 	}
 }
 

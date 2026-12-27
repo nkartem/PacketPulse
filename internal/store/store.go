@@ -12,8 +12,6 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,7 +46,7 @@ CREATE TABLE IF NOT EXISTS devices (
 CREATE TABLE IF NOT EXISTS events (
 	id INTEGER PRIMARY KEY, time INTEGER NOT NULL, kind TEXT NOT NULL,
 	title TEXT NOT NULL, text TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, mac TEXT NOT NULL DEFAULT '',
-	details TEXT NOT NULL DEFAULT '');
+	details TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS wifiap (
 	ssid TEXT NOT NULL, bssid TEXT NOT NULL, security TEXT NOT NULL, first INTEGER NOT NULL, trusted INTEGER NOT NULL,
 	PRIMARY KEY (ssid, bssid)) WITHOUT ROWID;
@@ -122,28 +120,14 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	return nil
-}
-
-// prepareFile создаёт файл с правами владельца. Под sudo отдаёт его
-// обычному пользователю, иначе потом «make agent» не смог бы в него писать.
-// Файлам -wal и -shm SQLite сам ставит того же владельца.
-func prepareFile(path string) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	// done появился позже. Уведомления, которые владелец уже видел, на
+	// главном экране снова не всплывают.
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('events') WHERE name = 'done'`).Scan(&n); err != nil || n > 0 {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return err
-	}
-	f.Close()
-	uid, err1 := strconv.Atoi(os.Getenv("SUDO_UID"))
-	gid, err2 := strconv.Atoi(os.Getenv("SUDO_GID"))
-	if os.Geteuid() == 0 && err1 == nil && err2 == nil {
-		return errors.Join(os.Chown(dir, uid, gid), os.Chown(path, uid, gid))
-	}
-	return nil
+	_, err := db.Exec(`ALTER TABLE events ADD COLUMN done INTEGER NOT NULL DEFAULT 0; UPDATE events SET done = read`)
+	return err
 }
 
 func (s *Store) Close() error { return s.db.Close() }

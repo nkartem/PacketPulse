@@ -4,22 +4,27 @@
 
 > **Quick start:** `make up` (`make start` next time), then `make agent-sudo`, then open http://localhost:8080. Details in [How to run it](#how-to-run-it).
 
-A web app that shows in the browser what is happening on your network. The tabs:
+A web app that shows in the browser what is happening on your network. Five sections:
 
-- **Map**: the MacBook, the router, the ISP and the internet, with the other devices on the local network under the router. One line at the top says whether the internet is working well. The dashes on the links run faster when there is more traffic, and a yellow link shows where the problem is. Below are a 2-minute speed chart and the apps that use the network the most right now. Clicking the MacBook opens the "Computer" tab, clicking the Wi-Fi name opens the "Wi-Fi" tab. Clicking the router shows its MAC, manufacturer, ping, DHCP and DNS, open ports and a link to its web interface. Clicking the ISP shows the public IP, who owns it (registry, ASN, contacts) and the route to the internet (traceroute). The "Full map" button above the map shows every node on the way to the internet, see [Full map](#full-map). Clicking a device shows its IP, MAC, manufacturer, name, when it was first and last seen, how many packets it sent to this Mac, and the packets themselves.
-- **Firewall**: how macOS protection works, the application firewall settings (on or off, block all incoming, signed apps, stealth mode, MDM management), per-app rules, the pf packet filter, and which apps are waiting for incoming connections and who can reach them.
-- **Wi-Fi**: everything macOS reports about the adapter and the network: standard, band, channel and width, security, signal and noise, SNR, link speed, MCS, IP settings and DHCP, hardware and private MAC, chip and firmware, supported channels and nearby networks.
-- **Computer**:
-  - the computer's **network cards**: name, MAC, IP addresses, MTU, state, download and upload speed, byte and packet counters, a 2-minute mini chart. Clicking a card explains what it is: physical or virtual, who created it and why, and which apps use it right now;
-  - **which apps send and receive packets**: process, PID, download/upload speed, total bytes and packets, grouped by app (for example, every "Google Chrome Helper" is grouped under "Google Chrome");
-  - **where packets go**: clicking an app opens its window in a new tab with all its connections: server address and name (reverse DNS), port and service (HTTPS, QUIC, DNS…), internet or local network, which card, state, speed, bytes, packets and latency (RTT);
-  - **camera, microphone and calls**: whether the camera and microphone are on and which app uses them, and the audio and video streams over the network (calls, AirPlay, RTP), see [Camera, microphone and calls](#camera-microphone-and-calls).
-- **Cameras on the network**: devices that look like IP cameras are marked, with the reasons, see [Cameras on the network](#cameras-on-the-network).
-- **History**: traffic for the last hour, day or week and the apps that used the most.
-- **Events**: a log of what changed on the network, with search, filters and an HTML or PDF report.
-- **Log**: every connection, including closed ones, with search by app, site or address.
-- **Packets**: a Wireshark-style packet analyzer: capture on chosen network cards with a BPF filter, a colored packet list, a protocol tree, hex, display filters, Follow Stream, analysis with conclusions, a "who talks to whom" graph, statistics, opening and saving `.pcap`/`.pcapng`, see [Packets tab](#packets-tab-like-wireshark).
-- **Connection**: latency and loss to the router and to the internet on a chart, a verdict on where the problem is, and an internet speed test.
+- **Home**: whether everything is fine and what to do, see [Home screen](#home-screen).
+- **Network**: what is around this Mac.
+  - **Map**: the MacBook, the router, the ISP and the internet, with the other devices on the local network under the router. One line at the top says whether the internet is working well. The dashes on the links run faster when there is more traffic, and a yellow link shows where the problem is. Below are a 2-minute speed chart and the apps that use the network the most right now. Clicking the MacBook opens the "Apps" tab, clicking the Wi-Fi name opens the "Wi-Fi" tab. Clicking the router shows its MAC, manufacturer, ping, DHCP and DNS, open ports and a link to its web interface. Clicking the ISP shows the public IP, who owns it (registry, ASN, contacts) and the route to the internet (traceroute). The "Full map" button above the map shows every node on the way to the internet, see [Full map](#full-map). Clicking a device shows its IP, MAC, manufacturer, name, when it was first and last seen, how many packets it sent to this Mac, and the packets themselves.
+  - **Wi-Fi**: everything macOS reports about the adapter and the network: standard, band, channel and width, security, signal and noise, SNR, link speed, MCS, IP settings and DHCP, hardware and private MAC, chip and firmware, supported channels and nearby networks.
+  - **Connection**: latency and loss to the router and to the internet on a chart, a verdict on where the problem is, and an internet speed test.
+  - **Cameras on the network**: devices that look like IP cameras are marked, with the reasons, see [Cameras on the network](#cameras-on-the-network).
+- **Computer**: what the Mac itself is doing.
+  - **Apps**:
+    - the computer's **network cards**: name, MAC, IP addresses, MTU, state, download and upload speed, byte and packet counters, a 2-minute mini chart. Clicking a card explains what it is: physical or virtual, who created it and why, and which apps use it right now;
+    - **which apps send and receive packets**: process, PID, download/upload speed, total bytes and packets, grouped by app (for example, every "Google Chrome Helper" is grouped under "Google Chrome");
+    - **where packets go**: clicking an app opens its window in a new tab with all its connections: server address and name (reverse DNS), port and service (HTTPS, QUIC, DNS…), internet or local network, which card, state, speed, bytes, packets and latency (RTT);
+    - **camera, microphone and calls**: whether the camera and microphone are on and which app uses them, and the audio and video streams over the network (calls, AirPlay, RTP), see [Camera, microphone and calls](#camera-microphone-and-calls).
+  - **History**: traffic for the last hour, day or week and the apps that used the most.
+  - **Firewall**: how macOS protection works, the application firewall settings (on or off, block all incoming, signed apps, stealth mode, MDM management), per-app rules, the pf packet filter, and which apps are waiting for incoming connections and who can reach them.
+- **Events**: what changed and who connected to whom.
+  - **Events**: a log of what changed on the network, with search, filters and an HTML or PDF report.
+  - **Log**: every connection, including closed ones, with search by app, site or address.
+- **Analysis**: a breakdown of traffic: the Mac's connections, beacons and signs of attacks, see [Traffic analysis](#traffic-analysis).
+  - **Packets**: a Wireshark-style packet analyzer: capture on chosen network cards with a BPF filter, a colored packet list, a protocol tree, hex, display filters, Follow Stream, analysis with conclusions, a "who talks to whom" graph, statistics, opening and saving `.pcap`/`.pcapng`, see [Packets tab](#packets-tab-like-wireshark).
 
 The bell in the header shows notifications: a new device on the network, suspicious activity, an unusually large upload, the internet going down, a dangerous device vulnerability, a newly opened port and, if you turn it on, a daily digest. You can mark your own devices as trusted, and then they cause no pop-up notifications, see [Trusted and unwanted devices](#trusted-and-unwanted-devices).
 
@@ -29,10 +34,16 @@ Data refreshes every 2 seconds (Wi-Fi every 5–8 seconds). The interface langua
 
 Handy things:
 
-- **⌘K** (or `/`) opens quick search across apps, devices, network cards and tabs; the digits **1–9** and **0** switch tabs, **Esc** closes windows.
+- **⌘K** (or `/`) opens quick search across apps, devices, network cards and tabs; the digits **1–5** switch sections, **Esc** closes windows.
 - The theme is chosen in the same **Settings** window: same as system, light, dark.
-- The "Computer" tab shows only the cards that carry traffic. The "show unused" checkbox reveals the rest.
+- The "Apps" tab shows only the cards that carry traffic. The "show unused" checkbox reveals the rest.
 - The page adapts to a narrow window and to a phone.
+
+### Home screen
+
+The page opens with the answer to two questions: is everything fine, and what to do. The verdict is one line at the top. Below is the **What to do** list, most urgent first: a poor connection, dangerous device vulnerabilities and ports, weak Wi-Fi protection, a firewall that is off, and events you have not dealt with yet. Every item says what exactly to do. You can mark a new device as trusted or unwanted right there, and the **Done with it** button removes an item. If the problem changes, the item comes back.
+
+The **What was checked** block shows what the verdict is based on. The page says "Everything is fine" only when everything could be checked. If something could not, for example not all devices, it says "No problems seen" and what is missing.
 
 ### Full map
 
@@ -191,6 +202,22 @@ While the agent is running, it writes to a SQLite database at `~/Library/Applica
 - **Site names** in connections and in the log are read from the start of the TLS connection (SNI) and from DNS answers. This needs `make agent-sudo`; without it only reverse DNS is available. Names appear for connections opened after the agent started. If an app encrypts DNS and SNI, there is no name.
 
 The database shows which sites your apps opened, so the file is readable only by you (mode 0600) and never goes into git. The log is kept for 7 days, history and events for 31 days, speed tests for a year. To erase everything, stop the agent and delete the `packetpulse.db*` files in `~/Library/Application Support/PacketPulse` (after `make install-agent-sudo` they are in `/Library/Application Support/PacketPulse`). Your custom device names and marks are erased along with the history. To delete only part of the data, use the Database management window (see below).
+
+### Phone notifications
+
+In the **Settings** window you can turn on sending notifications to Telegram, Slack or WhatsApp. You get the same alerts that pop up on the Mac, and only while you are away from it: the screen is locked or the Mac has not been touched for 5 minutes. You can also choose "always". Everything is off at first.
+
+- **Telegram**: the easiest, and free. Create a bot with [@BotFather](https://t.me/BotFather), paste its token, press Start in the chat with the bot and then "Find chat".
+- **Slack**: free. Create an app at [api.slack.com/apps](https://api.slack.com/apps), turn on Incoming Webhooks and paste the webhook address. You need permission to add apps to your Slack.
+- **WhatsApp**: the hardest. There is no official way for a personal WhatsApp, so it needs a Meta business account: a Phone number ID, a permanent token and an approved Utility template with one variable `{{1}}`. Messages may cost money, see [Meta's prices](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing).
+
+Good to know:
+
+- A sleeping or switched-off Mac sends nothing. Events arrive when it wakes up, but not older than a day. If you are already back at the Mac, they are not sent: you will see them there.
+- Several events come in one message, at most one message a minute.
+- If the internet goes down, the message about it arrives after it comes back.
+- The text of notifications passes through the servers of the service you choose, and it can contain names of devices, apps and sites. The "titles only" checkbox removes them.
+- Tokens are kept in the agent's database (mode 0600), are never sent back to the page and are not logged. The "Delete settings" button erases them.
 
 ### Checking your own password (gear)
 
@@ -366,6 +393,8 @@ The agent can also serve the interface itself, without Docker: open the `http://
 ### API protection
 
 - The agent and the UI answer only requests addressed to `localhost`, `host.docker.internal` or an IP address. A request with any other host name gets 403, so a website in your browser cannot read the data through DNS rebinding.
+- API requests that the browser sent from another website get 403. The page forbids the browser to run foreign code and to embed the page in other sites (Content-Security-Policy).
+- Under `sudo` the agent opens the database only if its folder belongs to you and no links were planted in place of the files. The check runs at start and is not full protection against programs running under your account. `make install-agent-sudo` is safer: there the database is in a folder only the administrator can write to.
 - The agent's API requires a token. On the first run `make up`, `make agent` and `make agent-sudo` create it in the `.env` file (not in git), and Docker and the agent read it from there. To change the token, delete `.env` and restart both parts.
 - The page on `localhost:8080` is open without a password to programs on the same computer.
 
@@ -501,6 +530,8 @@ Direct requests to the agent need the header `Authorization: Bearer <PP_TOKEN>`.
 - `GET /api/history?range=hour|day|week`: traffic over time and apps by volume.
 - `GET /api/journal?q=chrome&before=123`: connection log, newest first. Filters: `proto=tcp|udp`, `scope=internet|lan`, `range=hour|day|week`, `open=1`, `min=` (bytes). They also work in `journal.csv`.
 - `GET /api/events`, `POST /api/events/read`: notifications, mark them as read.
+- `POST /api/events/done` with JSON `{"ids":[123]}`: these events are dealt with, do not show them on the home screen, at most 200 at a time.
+- `GET /api/phone`, `POST /api/phone`: the phone notification settings. Tokens are never returned. `POST /api/phone/test` with JSON `{"channel":"telegram"}`: send a test message. `POST /api/phone/chats`: who wrote to the Telegram bot.
 - `GET /api/events/log?days=7&after=123`: the event log for 1–31 days, newest first, at most 5000. `after=`: only newer than this record.
 - `GET /api/events/item?id=123`: details of one event: the app, device, ports and connections from the log.
 - `POST /api/lan/mark` with JSON `{"mac":"…","mark":"trusted"}`: a device mark, `trusted`, `blocked` or empty. `POST /api/lan/mark/online` with JSON `{}`: trust everyone online now without a mark.
@@ -596,13 +627,18 @@ internal/carve/         file analysis: format signatures, embedded files, entrop
   live_darwin.go        live capture (libpcap, BPF, PKTAP)
   record*.go            long recording to disk
   *_test.go             tests, fuzz tests and the English translation check
+internal/phone/         phone notifications: Telegram, Slack, WhatsApp
 internal/store/         SQLite database
+  file*.go              the database file: permissions and protection from planted links
   admin.go              database size, structure and cleanup (Database management window)
 internal/server/        HTTP: API, proxy, serving the page, host and token checks (guard.go)
   digest.go             daily digest
   eventitem.go          details of one event
+  phone.go              phone notification settings
   rules.go              event log, device marks, notification rules, speed test
 web/                    pages (main and app window), embedded into the binary
+  home.js               home screen: is everything fine and what to do
+  phone.js              phone notification settings
   scheme.js             network map, speed chart, most active apps
   route.js              full map: route nodes to the internet by network
   search.js             quick search and keys
@@ -671,6 +707,7 @@ Everything is computed locally, except:
 - connection quality: one ping to `1.1.1.1` every 3 seconds;
 - the connectivity check: every 10 seconds the agent opens and immediately closes a connection to `1.1.1.1:443` and `8.8.8.8:443`, with no data;
 - the speed test: `speed.cloudflare.com`, only on the "Measure speed" button or on a schedule if you turned it on. Empty data goes both ways, up to 350 MB per test. Cloudflare sees your public IP, as any site does;
+- phone notifications, only if you turned them on: `api.telegram.org`, `hooks.slack.com` or `graph.facebook.com` (WhatsApp). They receive the text of the notification;
 - the public IP: `api.ipify.org` and `api64.ipify.org`, while the map is open, at most once every 2 minutes. Along with it the agent looks up the ISP (`rdap.org` and the Team Cymru DNS service) and the route (traceroute to `1.1.1.1`);
 - the owner of any other IP address: `rdap.org` and the Team Cymru DNS service, only when you click an address;
 - server names: reverse DNS queries to your DNS server;

@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -116,6 +117,7 @@ var (
 	vendorMu      sync.Mutex
 	vendorCache   = map[string]string{} // OUI -> производитель ("" = не найден)
 	vendorPending = map[string]bool{}
+	vendorRetry   = map[string]time.Time{} // сервис не ответил: когда спросить ещё раз
 	vendorQueue   = make(chan string, 256)
 	vendorOnce    sync.Once
 )
@@ -154,25 +156,24 @@ func vendorOf(mac string) string {
 			if v2, ok := vendorCache[mac[:11]]; ok {
 				return v2
 			}
-			if !vendorPending[mac[:11]] {
-				vendorPending[mac[:11]] = true
-				enqueueVendor(mac[:11])
-			}
+			enqueueVendor(mac[:11])
 			return ""
 		}
 		return v
 	}
-	if !vendorPending[oui] {
-		vendorPending[oui] = true
-		enqueueVendor(oui)
-	}
+	enqueueVendor(oui)
 	return ""
 }
 
+// enqueueVendor ставит запрос в очередь. Вызывать под vendorMu.
 func enqueueVendor(prefix string) {
+	if vendorPending[prefix] || time.Now().Before(vendorRetry[prefix]) {
+		return
+	}
 	vendorOnce.Do(func() { go vendorWorker() })
 	select {
 	case vendorQueue <- prefix:
+		vendorPending[prefix] = true
 	default:
 	}
 }
@@ -181,16 +182,21 @@ func enqueueVendor(prefix string) {
 func vendorWorker() {
 	client := &http.Client{Timeout: 6 * time.Second}
 	for prefix := range vendorQueue {
-		name := ""
+		name, known := "", false
 		if resp, err := client.Get("https://api.macvendors.com/" + prefix); err == nil {
 			b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 			resp.Body.Close()
 			if resp.StatusCode == 200 {
 				name = strings.TrimSpace(string(b))
 			}
+			known = resp.StatusCode == 200 || resp.StatusCode == 404 // 404: такого производителя нет
 		}
 		vendorMu.Lock()
-		vendorCache[prefix] = name
+		if known {
+			vendorCache[prefix] = name
+		} else {
+			vendorRetry[prefix] = time.Now().Add(10 * time.Minute)
+		}
 		delete(vendorPending, prefix)
 		vendorMu.Unlock()
 		time.Sleep(1100 * time.Millisecond)
@@ -212,7 +218,11 @@ func publicIP(ctx context.Context, url string) string {
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64))
-	return strings.TrimSpace(string(b))
+	a, err := netip.ParseAddr(strings.TrimSpace(string(b)))
+	if err != nil {
+		return "" // вместо адреса ответила, например, страница входа в чужую сеть Wi-Fi
+	}
+	return a.String()
 }
 
 // ISP узнаёт внешний IP, кому он принадлежит, и маршрут до интернета.

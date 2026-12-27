@@ -6,10 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/csv"
 	"fmt"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -37,18 +35,34 @@ func readProcessCounters() ([]processCounters, error) {
 		return nil, err
 	}
 
-	paths := readProcessPaths(ctx)
-	for i := range rows {
-		if p, ok := paths[rows[i].PID]; ok {
-			rows[i].Path = p
-			rows[i].Name = filepath.Base(p)
-			rows[i].App = appName(p)
-		}
-		if rows[i].App == "" {
-			rows[i].App = rows[i].Name
-		}
+	ids := make([]procID, len(rows))
+	for i, r := range rows {
+		ids[i] = procID{r.PID, r.Name}
+	}
+	names := countNames.of(ctx, ids)
+	for i, id := range ids {
+		n := names[id]
+		rows[i].Path, rows[i].Name, rows[i].App = n.comm, n.name, n.app
 	}
 	return rows, nil
+}
+
+// nettopRows делит вывод nettop на строки и столбцы. Это похоже на CSV, но
+// кавычек nettop не ставит, а имя программы может содержать и кавычку, и
+// запятую. Поэтому числа считаем справа, а всё остальное это имя: иначе
+// программа с кавычкой в имени спрятала бы от агента себя и соседей.
+func nettopRows(raw []byte) [][]string {
+	var rows [][]string
+	for line := range strings.Lines(string(raw)) {
+		rec := strings.Split(strings.TrimRight(line, "\r\n"), ",")
+		if len(rows) > 0 {
+			if extra := len(rec) - len(rows[0]); extra > 0 { // запятые в имени программы
+				rec = append([]string{strings.Join(rec[:extra+1], ",")}, rec[extra+1:]...)
+			}
+		}
+		rows = append(rows, rec)
+	}
+	return rows
 }
 
 // parseNettop разбирает CSV вида:
@@ -58,12 +72,7 @@ func readProcessCounters() ([]processCounters, error) {
 //
 // Порядок колонок nettop выбирает сам, поэтому читаем его из заголовка.
 func parseNettop(raw []byte) ([]processCounters, error) {
-	r := csv.NewReader(bytes.NewReader(raw))
-	r.FieldsPerRecord = -1
-	records, err := r.ReadAll()
-	if err != nil {
-		return nil, fmt.Errorf("разбор вывода nettop: %w", err)
-	}
+	records := nettopRows(raw)
 	if len(records) == 0 {
 		return nil, nil
 	}

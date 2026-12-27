@@ -25,8 +25,10 @@ import (
 // последний раз, поэтому список показывает и новые, и пропавшие устройства.
 
 const (
-	devOnlineWindow = 3 * time.Minute  // видели пакет от устройства недавно: «в сети»
-	devForget       = 24 * time.Hour   // через сутки без вестей забываем
+	devOnlineWindow = 3 * time.Minute // видели пакет от устройства недавно: «в сети»
+	devForget       = 24 * time.Hour  // через сутки без вестей забываем
+	devMax          = 4096
+	dhcpSave        = time.Hour        // то же имя чаще в базу не пишем
 	devNewWindow    = 10 * time.Minute // «новое» устройство
 	scanEvery       = 5 * time.Minute  // автоматический поиск, пока страницу смотрят
 	scanMaxHosts    = 1024             // больше /22 не опрашиваем
@@ -73,6 +75,9 @@ func noteDevice(ip, mac, iface, name, source string) {
 	defer lanMem.mu.Unlock()
 	d := lanMem.devs[ip]
 	if d == nil {
+		if len(lanMem.devs) >= devMax {
+			return // так много устройств дома не бывает: кто-то шлёт поддельные адреса
+		}
 		d = &devRec{ip: ip, first: now, sources: map[string]bool{}}
 		lanMem.devs[ip] = d
 	}
@@ -454,17 +459,25 @@ func noteDHCP(mac, host, vendor string) {
 		return
 	}
 	dhcpMem.mu.Lock()
-	r := dhcpMem.byID[mac]
+	r, known := dhcpMem.byID[mac]
+	if !known && len(dhcpMem.byID) >= devMax {
+		dhcpMem.mu.Unlock()
+		return
+	}
+	was := r
 	if host != "" {
 		r.host = host
 	}
 	if vendor != "" {
 		r.vendor = vendor
 	}
-	r.at = time.Now()
+	save := r != was || time.Since(r.at) > dhcpSave
+	if save {
+		r.at = time.Now()
+	}
 	dhcpMem.byID[mac] = r
 	dhcpMem.mu.Unlock()
-	if watchStore != nil {
+	if save && watchStore != nil {
 		watchStore.SaveAutoName(mac, host, vendor, time.Now())
 	}
 }

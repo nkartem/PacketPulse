@@ -137,7 +137,9 @@ $("eventLog").addEventListener("click", (e) => {
 
 async function setMark(mac, mark) {
   await postJSON("api/lan/mark", { mac, mark });
-  if (state.tab === "events") await pollEventLog(); else if (state.tab === "scheme") await pollLAN();
+  if (state.tab === "events") await pollEventLog();
+  else if (state.tab === "home") { home.at.events = 0; await pollHome(); }
+  else if (state.tab === "scheme") await pollLAN();
 }
 
 document.addEventListener("click", async (e) => {

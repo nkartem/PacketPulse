@@ -114,7 +114,7 @@ func TestAnalysisAPIUsesFindings(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	go c.Run(ctx)
-	w := get(NewAgent(c, st, static, ""), "/api/analysis?range=hour", "localhost", nil)
+	w := get(NewAgent(c, st, nil, static, ""), "/api/analysis?range=hour", "localhost", nil)
 	var a analysis
 	if err := json.Unmarshal(w.Body.Bytes(), &a); err != nil || w.Code != http.StatusOK {
 		t.Fatal(w.Code, err)

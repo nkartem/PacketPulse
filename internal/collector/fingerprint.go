@@ -127,6 +127,11 @@ func (c *Collector) FingerprintLAN(devices []Device) {
 	now := time.Now()
 	var todo []Device
 	fpCache.mu.Lock()
+	for mac, e := range fpCache.m {
+		if !e.busy && now.Sub(e.probed) > devForget {
+			delete(fpCache.m, mac) // телефоны меняют MAC, старые паспорта копились бы
+		}
+	}
 	for _, d := range devices {
 		if d.MAC == "" || d.IsSelf || !d.Online {
 			continue

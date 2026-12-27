@@ -25,7 +25,7 @@ async function pollLAN() {
 
 async function startScan() {
   try {
-    const r = await fetch("api/lan/scan", { method: "POST" }).then((r) => r.json());
+    const r = await postJSON("api/lan/scan", {});
     if (r.lan) state.lan = r.lan;
   } catch (e) { /* покажем при следующем опросе */ }
   renderLAN();

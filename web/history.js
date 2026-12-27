@@ -264,7 +264,7 @@ async function openBell() {
         <div><div class="event-title">${evOpen(e)}</div><div class="muted">${esc(e.text)}</div>${e.kind === "digest" ? `<button class="btn2" data-digest-at="${Date.parse(e.time) / 1000}">Открыть сводку</button>` : ""}</div>
         <span class="muted small">${esc(new Date(e.time).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span></div>`).join("")}</div>`
       : `<div class="empty">Пока ничего не случилось. Здесь появятся новые устройства в сети, подозрительные соединения, необычно большая отправка данных, пропажа интернета, опасные уязвимости устройств, открывшиеся порты, включение камеры и микрофона и звонки.</div>`;
-    await fetch("api/events/read", { method: "POST" });
+    await postJSON("api/events/read", {});
     $("bellCount").hidden = true;
   } catch (e) {
     body.innerHTML = `<div class="banner inline err">${esc(e.message)}</div>`;

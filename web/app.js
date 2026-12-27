@@ -5,7 +5,7 @@ const WIFI_POLL_MS = 5000;
 const HISTORY = 60; // точек на графике у каждой карты
 
 const state = {
-  tab: "scheme",
+  tab: "home",
   snap: null,
   wifi: null,
   history: {},            // имя карты -> [{rx, tx}]
@@ -17,19 +17,39 @@ const hidden = (v) => !v || v === "<redacted>";
 
 // ---------- вкладки ----------
 
+// Пять разделов, внутри них вкладки. Адреса вкладок (#scheme, #wifi…) прежние:
+// старые закладки работают.
+const SECTIONS = {
+  home: ["home"],
+  net: ["scheme", "wifi", "quality"],
+  mac: ["computer", "history", "firewall"],
+  events: ["events", "journal"],
+  deep: ["analysis", "packets"],
+};
+const sectionOf = (tab) => Object.keys(SECTIONS).find((s) => SECTIONS[s].includes(tab));
+const lastTab = {}; // раздел -> вкладка, которую в нём открывали последней
+
 function setTab(tab) {
-  if (!["scheme", "wifi", "computer", "firewall", "history", "events", "journal", "analysis", "packets", "quality"].includes(tab)) tab = "scheme";
-  state.tab = tab;
+  if (!sectionOf(tab)) tab = "home";
+  const sec = sectionOf(tab);
+  state.tab = lastTab[sec] = tab;
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
-  document.querySelectorAll("#tabs button").forEach((b) => {
-    b.classList.toggle("active", b.dataset.tab === tab);
-    b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false");
-    if (b.dataset.tab === tab) b.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const mark = (b, on) => {
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-current", on ? "page" : "false");
+    if (on) b.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+  document.querySelectorAll("#tabs button").forEach((b) => mark(b, b.dataset.sec === sec));
+  $("subtabs").hidden = SECTIONS[sec].length < 2;
+  document.querySelectorAll("#subtabs button").forEach((b) => {
+    b.hidden = b.dataset.in !== sec;
+    mark(b, b.dataset.tab === tab);
   });
   document.querySelectorAll(".tab").forEach((s) => (s.hidden = s.id !== "tab-" + tab));
   render();
   if (tab === "scheme" || tab === "wifi") pollWiFi(true);
   if (tab === "scheme") { pollExtras(); pollLAN(); pollSchemeQuality(); }
+  if (tab === "home") { renderHome(); pollHome(); }
   if (tab === "firewall") loadFirewall();
   if (tab === "history") { renderHistory(); pollHistory(); }
   if (tab === "events") { renderEventLog(); pollEventLog(); }
@@ -55,6 +75,7 @@ async function poll() {
     render();
   } catch (e) {
     setStatus(false, null, e.message);
+    if (state.tab === "home") renderHome();
   } finally {
     setTimeout(poll, POLL_MS);
   }
@@ -76,6 +97,7 @@ async function pollWiFi(now) {
 }
 
 function setStatus(ok, snap, err) {
+  state.online = ok;
   $("pulse").className = "pulse " + (ok ? "ok" : "err");
   const banner = $("banner");
   if (ok) {
@@ -667,6 +689,7 @@ function openProcess(label, pids) {
 function render() {
   if (state.tab === "wifi") renderWiFi();
   if (!state.snap) return;
+  if (state.tab === "home") renderHome();
   if (state.tab === "scheme") renderScheme();
   if (state.tab === "computer") {
     renderInterfaces();
@@ -676,7 +699,9 @@ function render() {
 
 // ---------- события ----------
 
-document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+const openSection = (sec) => setTab(lastTab[sec] || SECTIONS[sec][0]);
+document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => openSection(b.dataset.sec)));
+document.querySelectorAll("#subtabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
 window.addEventListener("hashchange", () => setTab(location.hash.slice(1)));
 
 function schemeAction(target) {
@@ -728,13 +753,13 @@ window.addEventListener("themechange", render);
 window.addEventListener("textfree", () => {
   render();
   if (state.tab === "scheme") { renderLAN(); refreshDeviceModal(); }
-  ({ firewall: renderFirewall, history: renderHistory, events: renderEventLog, journal: renderJournal, analysis: renderAnalysis, quality: () => { renderQuality(); renderSpeedTest(); } })[state.tab]?.();
+  ({ home: renderHome, firewall: renderFirewall, history: renderHistory, events: renderEventLog, journal: renderJournal, analysis: renderAnalysis, quality: () => { renderQuality(); renderSpeedTest(); } })[state.tab]?.();
 });
 $("filter").addEventListener("input", render);
 window.addEventListener("resize", () => { render(); if (state.tab === "history") renderHistory(); if (state.tab === "quality") { renderQuality(); renderSpeedTest(); } });
 
 // lan.js подключается после app.js: стартуем, когда загружены все скрипты.
 document.addEventListener("DOMContentLoaded", () => {
-  setTab(location.hash.slice(1) || "scheme");
+  setTab(location.hash.slice(1) || "home");
   poll();
 });
