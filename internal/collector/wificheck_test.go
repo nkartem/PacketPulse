@@ -251,6 +251,34 @@ func TestWiFiItems(t *testing.T) {
 	}
 }
 
+// Баллы согласованы с уровнями: warn делает риск средним, bad снимает больше 40 (границы в web/wifi-report.js).
+func TestWiFiCosts(t *testing.T) {
+	for sec, want := range map[string]struct{ rated, password bool }{
+		"Open": {true, false}, "OWE": {true, false}, "WEP": {true, true}, "WPA Personal": {true, true}, "WPA2 Personal (mixed)": {true, true},
+		"WPA2 Personal": {true, true}, "WPA3 Personal": {true, true}, "WPA2 Enterprise": {true, false}, "": {false, false},
+	} {
+		for _, body := range []string{"", rsnHead + "\x80\x00", rsnTKIP + "\x00\x00"} {
+			info := home()
+			info.Security, info.Nearby[0].Security = sec, sec
+			if body != "" {
+				info.Nearby[0].ie = append(ie(48, body), ie(221, wpsHead)...)
+			}
+			c := wifiAssess(info, &info.Nearby[0])
+			if c.Rated != want.rated || c.Password != want.password {
+				t.Errorf("%q: %+v", sec, c)
+			}
+			for _, i := range c.Items {
+				if i.Level == "bad" && i.Cost <= 40 || i.Level == "warn" && i.Cost <= 15 || i.Unknown && i.Cost > 0 || i.Cost < 0 || i.Cost > 100 {
+					t.Errorf("%q: %+v", sec, i)
+				}
+			}
+			if body == "" && !c.Items[len(c.Items)-1].Unknown {
+				t.Errorf("%q: без сведений точки WPS не проверен: %+v", sec, c.Items)
+			}
+		}
+	}
+}
+
 // У каждого текста оценки есть перевод.
 func TestWiFiTextsTranslated(t *testing.T) {
 	src, _ := os.ReadFile("wificheck.go")

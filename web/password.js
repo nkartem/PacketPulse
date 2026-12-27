@@ -73,31 +73,42 @@ const PW_TIPS = {
   date: "В нём есть год или дата: их перебирают быстро.",
 };
 
+const pwLevel = (bits) => PW_LEVELS.find(([max]) => bits < max);
+
 // Если украли базу с быстрыми хешами, подбирают около 10 миллиардов в секунду.
+const PW_RATE = 1e10;
 function pwTime(bits) {
-  const s = 2 ** (bits - 1) / 1e10;
+  const s = 2 ** (bits - 1) / PW_RATE;
   for (const [limit, div, unit] of [[1, 0, "меньше секунды"], [60, 1, "сек"], [3600, 60, "мин"], [86400, 3600, "ч"], [86400 * 365, 86400, "дн."], [86400 * 365 * 1000, 86400 * 365, "г."]]) {
     if (s < limit) return div ? `${fmtNum(Math.max(1, Math.round(s / div)))} ${unit}` : unit;
   }
   return "больше тысячи лет";
 }
 
-function openPassword() {
-  const body = openModal("Проверка пароля", `<p class="muted small">Пароль не покидает эту страницу: его не получают ни агент, ни интернет, и он нигде не сохраняется.
+// forWiFi: проверяем пароль сети. Функция получает оценку и число утечек
+// (null, если их не проверяли), когда владелец нажмёт «Учесть в оценке сети».
+function openPassword(forWiFi) {
+  const body = openModal(forWiFi ? "Пароль сети Wi-Fi" : "Проверка пароля", `<p class="muted small">Пароль не покидает эту страницу: его не получают ни агент, ни интернет, и он нигде не сохраняется.
       В базу утечек уходят только первые 5 знаков его хеша, по ним пароль не узнать.</p>
     <div class="pw-row"><input type="password" id="pwInput" class="ws-input" maxlength="${PW_MAX}" placeholder="Введите пароль" aria-label="Введите пароль" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true">
       <button class="btn2" id="pwShow" aria-pressed="false">Показать пароль</button></div>
     <div id="pwStrength" aria-live="polite"></div>
     <button class="btn2" id="pwCheck" disabled>Проверить по базе утечек</button>
+    ${forWiFi ? `<button class="btn2" id="pwUse" disabled>Учесть в оценке сети</button>` : ""}
     <div id="pwLeak" aria-live="polite"></div>`);
   const input = body.querySelector("#pwInput"), check = body.querySelector("#pwCheck"), leak = body.querySelector("#pwLeak"), show = body.querySelector("#pwShow");
   let asked = 0; // ответ на прежний пароль не показываем под новым
+  const use = body.querySelector("#pwUse");
+  let leaks = null;
+  use?.addEventListener("click", () => forWiFi(passwordGuess(input.value), leaks));
   input.focus();
   input.addEventListener("input", () => {
     asked++;
     leak.innerHTML = "";
+    leaks = null;
+    if (use) use.disabled = [...input.value].length < WIFI_PW_MIN;
     check.disabled = !input.value;
-    body.querySelector("#pwStrength").innerHTML = input.value ? strengthHTML(passwordGuess(input.value)) : "";
+    body.querySelector("#pwStrength").innerHTML = input.value ? strengthHTML(passwordGuess(input.value), !!forWiFi) : "";
   });
   input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !check.disabled) check.click(); });
   show.addEventListener("click", () => {
@@ -110,13 +121,15 @@ function openPassword() {
     const my = ++asked;
     check.disabled = true;
     leak.innerHTML = `<p class="muted small">Проверяю…</p>`;
-    let html;
+    let html, n = null;
     try {
-      html = leakHTML(await pwLeaks(input.value));
+      n = await pwLeaks(input.value);
+      html = leakHTML(n);
     } catch (e) {
       html = `<div class="banner inline err">${esc(e.message)}</div>`;
     }
     if (my !== asked || !body.isConnected) return;
+    leaks = n;
     leak.innerHTML = html;
     check.disabled = false;
   });
@@ -137,13 +150,16 @@ function leakHTML(n) {
     : `<div class="banner inline good"><b>В известных утечках этого пароля нет.</b> Это ещё не значит, что он стойкий: смотрите оценку выше.</div>`;
 }
 
-function strengthHTML(g) {
-  const [, cls, label, fill] = PW_LEVELS.find(([max]) => g.bits < max);
+function strengthHTML(g, wifi) {
+  const bits = wifi ? wifiPwBits(g.bits) : g.bits;
+  const [, cls, label, fill] = pwLevel(bits);
   const tips = [...g.kinds].map((k) => PW_TIPS[k]).filter(Boolean);
+  if (wifi && g.length < WIFI_PW_MIN) tips.push("Пароль Wi-Fi не бывает короче 8 знаков: введите его целиком.");
   if (g.length < 12) tips.push("Он короткий. Лучше от 14 знаков: длина важнее редких символов.");
   if (fill < 4) tips.push("Проще всего взять 5 случайных слов, не связанных между собой, или пароль из менеджера паролей.");
   return `<div class="pw-meter" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= fill ? cls : ""}"></i>`).join("")}</div>
-    <p><span class="tag ${cls}">${label}</span> <span class="small">Подбор по украденной базе: ${pwTime(g.bits)}</span></p>
+    <p><span class="tag ${cls}">${label}</span> <span class="small">${wifi ? "Подбор по записанному входу" : "Подбор по украденной базе"}: ${pwTime(bits)}</span></p>
     ${tips.length ? `<ul class="small pw-tips">${tips.map((t) => `<li>${t}</li>`).join("")}</ul>` : ""}
-    <p class="muted small">Это примерная оценка: 10 миллиардов попыток в секунду. Сайты с хорошей защитой хранят пароли так, что подбор идёт намного дольше.</p>`;
+    <p class="muted small">${wifi ? "Это примерная оценка для WPA2: 100 миллионов попыток в секунду, столько дают 30–40 мощных видеокарт. В WPA3 подбирать пароль по записанному входу нельзя."
+      : "Это примерная оценка: 10 миллиардов попыток в секунду. Сайты с хорошей защитой хранят пароли так, что подбор идёт намного дольше."}</p>`;
 }
