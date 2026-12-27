@@ -43,6 +43,8 @@ func checkRoutes(mux *http.ServeMux, c *collector.Collector) {
 		st, err := c.CheckDevice(v.IP, v.What)
 		reply(w, st, err)
 	})
+	// GET /api/wifi/router — модель, прошивка и известные уязвимости роутера.
+	mux.HandleFunc("GET /api/wifi/router", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, c.WiFiRouter()) })
 	// POST /api/wifi/trust {ssid, bssid} — эта точка доступа своя.
 	mux.HandleFunc("POST /api/wifi/trust", func(w http.ResponseWriter, r *http.Request) {
 		var v struct{ SSID, BSSID string }

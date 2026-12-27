@@ -37,14 +37,65 @@ function wifiPwItem(guess, leaks) {
     leaks === null && "По базе утечек не проверен."].filter(Boolean).join(" "));
 }
 
+// ---------- роутер ----------
+
+const WIFI_ROUTER_MS = 30000;
+let wifiRouterAt = 0;
+
+async function pollWiFiRouter() {
+  if (Date.now() - wifiRouterAt < WIFI_ROUTER_MS) return;
+  wifiRouterAt = Date.now();
+  try { state.wifiRouter = await getJSON("api/wifi/router"); } catch { state.wifiRouter = null; }
+  if (state.tab === "wifi") renderWiFi();
+}
+
+// Сведения только о том роутере, через который Mac сидит в этой сети: он может
+// быть подключён ещё и кабелем к другому.
+const wifiRouterOf = (w) => (state.wifiRouter?.ip && state.wifiRouter.ip === w.router ? state.wifiRouter : null);
+const wifiScoreOf = (w) => wifiScore(w.check, wifiPwOf(w), wifiRouterOf(w)?.item);
+
+const wifiRouterFacts = (r) => [
+  ["Производитель", r.vendor],
+  ["Модель", r.model && r.model + (r.manual ? " (вручную)" : "")],
+  ["Прошивка", [r.firmware, r.firmwareDate].filter(Boolean).join(" · ")],
+  ["Операционная система", r.os],
+  ["Сверили с базой", (r.programs || []).join(", ")],
+  ["Проверяли", r.vulnsAt && new Date(r.vulnsAt).toLocaleString(LOCALE, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })],
+].filter((x) => x[1]);
+
+function wifiRouterPanel(w) {
+  const r = wifiRouterOf(w);
+  if (!r) return "";
+  const [mark, word] = WIFI_MARK[r.item.level] || WIFI_MARK.info;
+  const fixes = r.fixes.map((f) => `<div class="small"><b translate="no">${esc(f.name)}</b> <span class="muted">опасных уязвимостей: ${f.count}</span>
+    ${f.exploited ? `<span class="tag bad">уже используют в атаках</span>` : ""}<div>${f.ids.map((id) => `<a href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(id)}" target="_blank" rel="noopener noreferrer">${esc(id)}</a>`).join(", ")}</div></div>`).join("");
+  return `<div class="panel"><h3>Роутер</h3>${kv(wifiRouterFacts(r))}
+    ${r.firmware ? "" : `<p class="muted small">Версию прошивки роутер соседям не сообщает. Посмотрите её в его настройках.</p>`}
+    <ul class="wc"><li class="wc-${esc(r.item.level)}"><span class="wc-mark" title="${word}">${mark}</span><div><b>${esc(r.item.title)}</b><div class="small">${esc(r.item.text)}</div>${fixes}
+      <button class="btn2" data-wifi-act="router">Открыть роутер</button></div></li></ul></div>`;
+}
+
+async function openWiFiRouter(ip) {
+  if (!devByIP(ip)) state.lan = await getJSON("api/lan");
+  const d = devByIP(ip);
+  if (!d) throw new Error("Роутер в списке устройств сети пока не найден.");
+  deviceModal(d);
+  state.checkTab = "vulns";
+  renderCheck(d);
+  wifiRouterAt = 0; // после проверки в окне показать новый итог
+}
+
+// ---------- оценка ----------
+
 // wifiScore: null, если проверки нет или агент старый. score пустой, если не
 // известно даже шифрование: тогда ставить оценку нечестно.
-function wifiScore(check, pw) {
+function wifiScore(check, pw, router) {
   if (!check || check.rated === undefined) return null;
   const items = (check.items || []).slice();
   if (check.password) {
     items.push(pw || { level: "info", title: "Пароль сети", text: "Не проверен. Агент его не знает: введите пароль сами, он не покинет эту страницу.", unknown: true });
   }
+  items.push(router || { level: "info", title: "Уязвимости роутера", text: "Сведений о роутере пока нет.", unknown: true });
   // Поддельных точек можно создать сколько угодно, поэтому считаем только худшую.
   const twin = (check.twins || []).filter((t) => WIFI_TWIN_COST[t.level]).sort((a, b) => WIFI_TWIN_COST[b.level] - WIFI_TWIN_COST[a.level])[0];
   if (twin) items.push({ level: twin.level, title: "Сеть-двойник", text: twin.reason, cost: WIFI_TWIN_COST[twin.level] });
@@ -62,7 +113,7 @@ function wifiScore(check, pw) {
 
 function wifiScorePanel(w) {
   if (!w.check) return "";
-  const s = wifiScore(w.check, wifiPwOf(w));
+  const s = wifiScoreOf(w);
   if (!s) return `<div class="banner inline">Агент старой версии и не считает общую оценку сети. Перезапустите его.</div>`;
   return `<div class="panel wscore">
     <div class="wscore-num"><h3>Оценка безопасности</h3>
@@ -82,9 +133,9 @@ function wifiScorePanel(w) {
 
 // ---------- отчёт ----------
 
-function wifiReport(w, pw, now) {
+function wifiReport(w, pw, router, now) {
   const t = (s) => esc(tr(String(s ?? "")));
-  const s = wifiScore(w.check, pw);
+  const s = wifiScore(w.check, pw, router?.item);
   const rows = (list) => `<table>${list.map(([a, b]) => `<tr><td class="k">${a}</td><td>${b}</td></tr>`).join("")}</table>`;
   const twins = w.check.twins || [];
   const facts = [["Защита", w.security], ["Стандарт", w.phyMode], ["Диапазон", w.band], ["Канал", w.channel], ["Ширина канала", w.width],
@@ -102,6 +153,8 @@ ${s.lost.length ? rows(s.lost.map((i) => [`−${i.cost}`, `<b>${t(i.title)}</b><
 ${rows(s.items.map((i) => [`<i class="${i.unknown ? "" : i.level}">${t(i.unknown ? "не проверено" : (WIFI_MARK[i.level] || WIFI_MARK.info)[1])}</i>`, `<b>${t(i.title)}</b><div>${t(i.text)}</div>`]))}
 ${twins.length ? `<h2>${t("Точки с именем вашей сети")}</h2>${rows(twins.map((p) => [`<i class="${esc(p.level)}">${t((WIFI_MARK[p.level] || WIFI_MARK.info)[1])}</i>`,
     `<b>${esc(p.bssid)}</b> ${esc([p.band, p.channel && tr("канал " + p.channel), tr(p.security || ""), p.rssi != null && p.rssi + " dBm"].filter(Boolean).join(" · "))}<div>${t(p.reason)}</div>`]))}` : ""}
+${router ? `<h2>${t("Роутер")}</h2>${rows(wifiRouterFacts(router).map(([k, v]) => [t(k), k === "Модель" || k === "Производитель" ? esc(v).replace(" (вручную)", t(" (вручную)")) : esc(v)])
+    .concat(router.fixes.map((f) => [t("Известные уязвимости"), `<b>${esc(f.name)}</b><div>${t("опасных уязвимостей:")} ${f.count}${f.exploited ? ", " + t("уже используют в атаках") : ""} · ${esc(f.ids.join(", "))}</div>`])))}` : ""}
 <h2>${t("Подключение")}</h2>
 ${rows(facts.map(([k, v]) => [t(k), t(v)]))}
 <h2>${t("Чего с Mac не видно")}</h2>
@@ -120,6 +173,10 @@ document.addEventListener("click", (e) => {
     });
     return;
   }
-  const html = wifiReport(w, wifiPwOf(w), new Date());
+  if (act === "router") {
+    openWiFiRouter(w.router).catch((err) => alert(tr(agentError(err))));
+    return;
+  }
+  const html = wifiReport(w, wifiPwOf(w), wifiRouterOf(w), new Date());
   if (act === "html") saveReport("wifi", html); else printReport(html);
 });

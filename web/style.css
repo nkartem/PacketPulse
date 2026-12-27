@@ -232,6 +232,7 @@ kbd { font: inherit; font-size: 12px; color: var(--muted); border: 1px solid var
 .wc-now { color: var(--bad); }
 .wc-point { overflow-wrap: anywhere; }
 .wc .btn2 { margin-top: 8px; }
+.wc .tag { display: inline-block; margin: 3px 0; }
 .grid2 + .grid2 { margin-top: 12px; }
 .wscore { display: grid; grid-template-columns: minmax(150px, auto) minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px 28px; }
 .wscore-num b { font: 700 44px/1.1 var(--round); font-variant-numeric: tabular-nums; }
