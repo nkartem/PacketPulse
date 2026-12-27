@@ -2,6 +2,7 @@ package collector
 
 import (
 	"net"
+	"net/netip"
 	"strings"
 
 	psnet "github.com/shirou/gopsutil/v4/net"
@@ -50,3 +51,21 @@ func readInterfaces() ([]Interface, error) {
 	}
 	return out, nil
 }
+
+// ownAddrs: адреса этого компьютера и карты, на которых они стоят.
+func ownAddrs() map[netip.Addr]string {
+	res := map[netip.Addr]string{}
+	ifaces, _ := net.Interfaces()
+	for _, it := range ifaces {
+		addrs, _ := it.Addrs()
+		for _, a := range addrs {
+			if p, err := netip.ParsePrefix(a.String()); err == nil && !p.Addr().IsLinkLocalUnicast() {
+				res[p.Addr().Unmap()] = it.Name
+			}
+		}
+	}
+	return res
+}
+
+// loopIface: внутренняя карта, пакеты через неё не выходят из компьютера.
+func loopIface(name string) bool { return name == "lo0" || name == "lo" }

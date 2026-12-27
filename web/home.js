@@ -115,7 +115,7 @@ function homeReport(d, hiddenKeys = []) {
   const hiddenTodo = todo.filter((t) => t.key && hiddenKeys.includes(t.key));
 
   let state = "good", title = "Всё в порядке", text = "Делать ничего не нужно.";
-  if (d.offline) [state, title, text] = ["bad", "Нет связи с агентом", "Запустите агента на Mac: make agent-sudo. Пока он не работает, сеть никто не проверяет."];
+  if (d.offline) [state, title, text] = ["bad", "Нет связи с агентом", "Запустите агента: на Mac make agent-sudo, на Linux make up и откройте ссылку, которую он напечатает. Пока он не работает, сеть никто не проверяет."];
   else if (shown.some((t) => t.level === "bad")) [state, title, text] = ["bad", "Нужно ваше внимание", "Начните с верхнего пункта."];
   else if (shown.length) [state, title, text] = ["warn", "Есть что проверить", "Ничего срочного, но взгляните на список."];
   else if (checks.some((c) => c.level === "wait")) [state, title, text] = ["wait", "Проверяю…", "Собираю результаты проверок."];

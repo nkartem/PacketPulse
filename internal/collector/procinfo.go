@@ -50,7 +50,7 @@ type ProcCard struct {
 }
 
 // Signature это подпись программы. Kind: apple, store, developer, adhoc, other,
-// none или пусто (узнать не удалось).
+// none, unsupported (система не подписывает программы) или пусто (узнать не удалось).
 type Signature struct {
 	Kind      string `json:"kind"`
 	ID        string `json:"id,omitempty"`
@@ -68,6 +68,7 @@ const (
 	signAdhoc = "adhoc"
 	signOther = "other"
 	signNone  = "none"
+	signNA    = "unsupported"
 	devIDPref = "Developer ID Application: "
 	storeAuth = "Apple Mac OS Application Signing"
 )
@@ -209,11 +210,11 @@ func ownClone(path string, s Signature) bool {
 	return s.Kind == signDev && filepath.IsAbs(path) && strings.Contains(s.exe, ".code_sign_clone/") && filepath.Base(path) == filepath.Base(s.exe)
 }
 
-var tempDirs = []string{"/tmp/", "/private/tmp/", "/var/tmp/", "/private/var/tmp/", "/var/folders/", "/private/var/folders/", "/Users/Shared/"}
+var tempDirs = []string{"/tmp/", "/dev/shm/", "/private/tmp/", "/var/tmp/", "/private/var/tmp/", "/var/folders/", "/private/var/folders/", "/Users/Shared/"}
 
 // placeNotes: в необычной ли папке лежит программа.
 func placeNotes(path string, s Signature) []Note {
-	own := s.Kind == signNone || s.Kind == signAdhoc || s.Kind == ""
+	own := s.Kind == signNone || s.Kind == signAdhoc || s.Kind == signNA || s.Kind == ""
 	switch {
 	case strings.Contains(path, "/AppTranslocation/"):
 		return []Note{{"info", "macOS запустила программу из временной копии: её открыли прямо из загрузок. Перенесите программу в папку «Программы»."}}

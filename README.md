@@ -404,11 +404,11 @@ The agent can also serve the interface itself, without Docker: open the `http://
 - API requests that the browser sent from another website get 403. The page forbids the browser to run foreign code and to embed the page in other sites (Content-Security-Policy).
 - Under `sudo` the agent opens the database only if its folder belongs to you and no links were planted in place of the files. The check runs at start and is not full protection against programs running under your account. `make install-agent-sudo` is safer: there the database is in a folder only the administrator can write to.
 - The agent's API requires a token. On the first run `make up`, `make agent` and `make agent-sudo` create it in the `.env` file (not in git), and Docker and the agent read it from there. To change the token, delete `.env` and restart both parts.
-- The page on `localhost:8080` is open without a password to programs on the same computer.
+- On macOS the page on `localhost:8080` is open without a password to programs on the same computer. On Linux there is no such page: the agent opens only through a link with the token.
 
 ## Requirements
 
-- macOS (tested on macOS 27, Apple Silicon)
+- macOS (tested on macOS 27, Apple Silicon). Linux has its own requirements and way to run, see [Linux](#linux)
 - Go 1.26+
 - Docker Desktop
 - Xcode or the Command Line Tools, only for the Wi-Fi helper and the menu bar icon
@@ -524,6 +524,7 @@ You can run it as many times as you like. If the folder has uncommitted changes 
 | `make restart` | restarts the container | if the page hangs |
 | `make down` | stops and removes the container, the image stays | for a full cleanup |
 | `make logs` | shows the container log | when something fails |
+| `make link` | prints the link to the page of the agent itself (the only way in on Linux) | when you need the link |
 | `make status` | shows whether the container and the agent are running | to check |
 
 A container you stopped by hand (`make stop` or the "Stop" button in Docker Desktop) does not start by itself: run `make start`. If Docker Desktop should start when you log in, turn on **Settings → General → Start Docker Desktop when you sign in** in Docker Desktop.
@@ -546,7 +547,35 @@ Docker only serves the page; the agent on the Mac collects the network data (ste
 - **"address already in use":** the agent is already running in another window. Stop it there (`Ctrl+C`) or run `pkill -f "packetpulse -mode=agent"` (if the agent runs with sudo, `sudo pkill -f "packetpulse -mode=agent"`).
 - **Wi-Fi network names are hidden:** the Wi-Fi helper is not running or has no Location access. The Wi-Fi tab explains what to do.
 - **Without Docker:** the agent can serve the page itself, open the link with the token that it prints at startup.
-- **"the agent rejected the token":** the two parts were started with different tokens. Run `make up` and restart the agent.
+- **"the token did not match":** the two parts were started with different tokens. Run `make up` and restart the agent. If you opened the page of the agent itself (port 9100, always so on Linux), open it through the link from `make link`.
+
+## Linux
+
+The first version for Linux: the core features work, the rest is macOS only for now. It was tested in a Linux virtual machine (Docker Desktop, ARM) and has not been run on a regular Linux computer yet.
+
+You need Linux with kernel 4.2 or newer, `make`, and the regular Docker Engine with the Compose plugin. Docker Desktop and rootless Docker will not do: the computer's own network and programs are not visible from them. Go is not needed.
+
+```bash
+make up
+```
+
+The command prints a link like `http://localhost:9100/?token=…`; open it in the browser. The link works as a password: the agent sees the apps of every user of the computer, so it gives no data without it. The browser stays signed in until you close it; to see the link again, run `make link`. The agent serves the page itself and runs in one container (`docker-compose.linux.yml`); there is no need for `make agent-sudo`. It starts together with Docker. The other commands are the same: `make start`, `make stop`, `make logs`, `make status`, `make down`. To update: `git pull`, then `make up`. The history is kept in the Docker volume `packetpulse_data`; `make down` does not delete it.
+
+**What works**: network cards, their speed and description; TCP traffic per app, app connections, history and the log; the app card (file, SHA-256, who started it); the network map with device discovery, the router, port and vulnerability checks; connection quality and the speed test; analysis of connections; notifications in the bell and on the phone; opening `.pcap` files.
+
+**What is missing for now**:
+
+- UDP traffic per app: the kernel does not count UDP bytes per socket. QUIC (HTTP/3) in the browser, calls and DNS show up only in the network card counters. For the same reason the agent does not notice calls over UDP;
+- per-app traffic of containers with their own network: it is visible on the `docker0`, `br-…` and `veth…` cards;
+- packet capture: the Packets tab only opens files, and technical server names are shown instead of site names;
+- the Wi-Fi and Firewall tabs, Internet Sharing, watching another device's traffic, program autostart, the camera and microphone;
+- the route to the internet (traceroute) and the DHCP server address;
+- system pop-up notifications, the menu bar icon and `make update`;
+- some texts on the page say "Mac" instead of "computer".
+
+**What rights the agent has.** The agent's container sees the computer's network and processes (`network_mode: host`, `pid: host`) and runs as root with three capabilities: `SYS_PTRACE` and `DAC_READ_SEARCH`, to find out which app a connection belongs to, and `NET_RAW` for ping. The AppArmor profile is off for it, because the standard one forbids looking at other processes. With these rights the agent can read the data of any program on the computer, so build the image only from code you trust. The computer's disks are not mounted into the container, and the agent and the page listen only on `127.0.0.1`.
+
+Without Docker you can run the agent with `make agent` (needs Go). As a regular user it sees only your own programs and shows the rest as "Unknown app"; with `make agent-sudo` it sees all of them. The database is then in the project's `data/` folder.
 
 ## Settings
 
@@ -556,7 +585,7 @@ Docker only serves the page; the agent on the Mac collects the network data (ste
 | `-listen` | `PP_LISTEN` | agent: `127.0.0.1:9100`, ui: `:8080` | HTTP server address |
 | `-agent` | `PP_AGENT_URL` | `http://host.docker.internal:9100` | where the UI finds the agent |
 | `-env-file` | `PP_TOKEN` | | file with `PP_TOKEN`, the secret shared by the agent and the UI (without the flag the variable is used) |
-| `-db` | `PP_DB` | `~/Library/Application Support/PacketPulse/packetpulse.db` | history file |
+| `-db` | `PP_DB` | `~/Library/Application Support/PacketPulse/packetpulse.db`, on Linux `data/packetpulse.db` | history file |
 | `-lan-scan` | | `true` | look for new devices in the background every 5 minutes and allow automatic port and vulnerability checks (only on networks of /24 or smaller) |
 | `-interval` | | `2s` | how often the agent measures |
 
@@ -631,7 +660,7 @@ internal/collector/     data collection
   ipinfo.go             IP owner: RDAP, ASN (Team Cymru), DNS
   pwned.go              database of leaked passwords (Have I Been Pwned)
   domain.go             checking your own domain (DNS, certificates, mail)
-  lan.go, lan_darwin.go network devices (ARP), router, ISP, traceroute
+  lan*.go               network devices (ARP), router, ISP, traceroute
   lanstore.go           device memory, subnet sweep, neighbors' packets
   devcheck.go           device checks: by button and automatic
   portdiff.go           comparing checks: which ports opened and closed
@@ -657,7 +686,10 @@ internal/collector/     data collection
   alerts.go             notification rules
   beacon.go             beacons, password guessing against the Mac, notifications about HTTP attacks
   sites_darwin.go       site names from TLS (SNI) and DNS
-  *_other.go            stubs for Linux and Windows
+  processes_linux.go    per-process TCP traffic on Linux (/proc and kernel counters)
+  sockdiag_linux.go     connections and their counters from the Linux kernel (netlink)
+  net_linux.go          cards, the route and network neighbors on Linux
+  *_other.go            stubs: what Linux or Windows does not have yet
 internal/brand/         service name from a site name or an address owner
 internal/wire/          Packets tab: protocol decoding, filters, streams, statistics, .pcap/.pcapng
 internal/carve/         file analysis: format signatures, embedded files, entropy
@@ -738,16 +770,12 @@ Live packet capture and the look of the page cannot be checked this way; that is
 
 - `nettop` counts TCP and UDP traffic per process. Traffic not tied to a process (for example, ICMP) is not shown in the app table, but it is counted on the network cards.
 - Only processes that had some traffic are shown.
-- Per-process traffic is collected only on macOS for now.
+- On Linux only TCP is counted per app, see [Linux](#linux). On Windows per-app traffic is not collected yet.
 
 ## Plans: Linux and Windows
 
-The code is already split by OS. A new platform needs the `readProcessCounters` function in a file with the right build tag:
-
-- **Linux**: the agent can run directly in Docker with `network_mode: host` and `pid: host`, reading data from `/proc` or via eBPF.
-- **Windows**: the agent runs on the host, data via `GetExtendedTcpTable` and ETW.
-
-Stream detection over the network is shared code and works wherever connections are collected. The camera and microphone need one more function, `readSensors` (see `sensors_other.go`): on Linux the open `/dev/video*` files and `/proc/asound/*/pcm*c/sub*/status`, on Windows the `CapabilityAccessManager\ConsentStore` registry key.
+- **Linux, next step**: packet capture (AF_PACKET). It will bring per-app UDP traffic, site names, the Packets tab and device names from DHCP. Then Wi-Fi (nl80211), open ports and the firewall (nftables), program autostart (systemd), and the camera and microphone: the `readSensors` function (see `sensors_other.go`) using the open `/dev/video*` files and `/proc/asound/*/pcm*c/sub*/status`.
+- **Windows**: the agent runs on the host, data via `GetExtendedTcpTable` and ETW: the `readProcessCounters` and `readAllConnections` functions. Camera and microphone: the `CapabilityAccessManager\ConsentStore` registry key.
 
 ## What goes out to the internet
 

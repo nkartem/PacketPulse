@@ -99,7 +99,7 @@ function renderLAN() {
     </div>
     ${lan.error ? `<div class="banner inline">${esc(lan.error)}</div>` : ""}
     <div class="devices">${shown.map(deviceCard).join("") || `<div class="empty">Пока никого не нашли</div>`}</div>
-    ${lan.passive || localStorage.getItem("ppHideSudo") ? "" : `<div class="note"><span>Агент запущен без <code>sudo</code>: устройства видно, а пакеты от них нет.
+    ${lan.passive || onLinux(state.snap) || localStorage.getItem("ppHideSudo") ? "" : `<div class="note"><span>Агент запущен без <code>sudo</code>: устройства видно, а пакеты от них нет.
       Чтобы видеть, кто и какие пакеты шлёт на этот Mac, остановите агента (Ctrl+C) и запустите <code>make agent-sudo</code>.</span>
       <button class="btn2" data-act="hide-note">Скрыть</button></div>`}`);
   setHTML($("feed"), feedHTML());
@@ -243,7 +243,7 @@ async function refreshDeviceModal() {
         <div class="label muted small" style="margin-top:12px">Пакетов в секунду за последнюю минуту</div>
         ${sparkSVG(t.spark, 300, 46)}
         ${kv([["Последний пакет от него", t.lastIn ? agoSpan(t.lastIn) : "—", true], ["Последний пакет ему", t.lastOut ? agoSpan(t.lastOut) : "—", true], ["Чаще всего", (t.top || []).join(", ")]])}`
-      : `<div class="empty">${state.lan?.passive ? "Пакетов от этого устройства пока не было." : "Чтобы видеть пакеты устройства, запустите агента через sudo: <code>make agent-sudo</code>."}</div>`}
+      : `<div class="empty">${state.lan?.passive ? "Пакетов от этого устройства пока не было." : onLinux(state.snap) ? "Пакеты устройств агент на Linux пока не читает." : "Чтобы видеть пакеты устройства, запустите агента через sudo: <code>make agent-sudo</code>."}</div>`}
       </div>
     </div>${cameraPanel(d)}${passportPanel(d)}`);
   renderCheck(d);

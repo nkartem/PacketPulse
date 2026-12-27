@@ -6,6 +6,7 @@ import (
 	"log"
 	"net"
 	"net/netip"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -294,9 +295,13 @@ func (m *Monitor) watchLAN(ctx context.Context) {
 
 // networkEvent записывает в журнал событий переход в другую сеть.
 func networkEvent(now time.Time, lan LANInfo) *store.Event {
+	title := "Mac подключился к другой сети"
+	if runtime.GOOS != "darwin" {
+		title = "Компьютер подключился к другой сети"
+	}
 	for _, d := range lan.Devices {
 		if d.IsRouter {
-			return &store.Event{Time: now, Kind: "network", Title: "Mac подключился к другой сети", Text: "Роутер: " + deviceLabel(d), MAC: d.MAC, Read: true}
+			return &store.Event{Time: now, Kind: "network", Title: title, Text: "Роутер: " + deviceLabel(d), MAC: d.MAC, Read: true}
 		}
 	}
 	return nil

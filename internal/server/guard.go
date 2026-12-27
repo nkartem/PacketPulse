@@ -81,7 +81,7 @@ func guardToken(next http.Handler, token string) http.Handler {
 				ok = true
 			}
 			if !ok {
-				writeError(w, http.StatusUnauthorized, "агент не принял токен, перезапустите make up и агента")
+				writeError(w, http.StatusUnauthorized, "токен не подошёл: откройте ссылку из make link или перезапустите make up и агента")
 				return
 			}
 		}

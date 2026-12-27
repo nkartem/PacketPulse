@@ -68,7 +68,7 @@ func (s *sampler) add(now time.Time, conns []Connection) {
 	for i := range conns {
 		c := &conns[i]
 		c.Scope = scopeOf(stripZone(c.RemoteAddr))
-		if c.Interface == "lo0" || c.Scope == "local" {
+		if loopIface(c.Interface) || c.Scope == "local" {
 			continue // обмен внутри компьютера
 		}
 		tuple := tupleKey(c.Proto, c.LocalAddr, c.LocalPort, c.RemoteAddr, c.RemotePort)

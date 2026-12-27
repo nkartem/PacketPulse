@@ -4,18 +4,18 @@ Guidance for Claude Code sessions working in this repository.
 
 ## What this is
 
-PacketPulse shows, in the browser, what is happening on the owner's home network: network cards, which apps send and receive packets, devices on the LAN, history, alerts. It runs on macOS; Linux and Windows are planned and have stubs only. User documentation is in `README.ru.md` (Russian) and `README.md` (English).
+PacketPulse shows, in the browser, what is happening on the owner's home network: network cards, which apps send and receive packets, devices on the LAN, history, alerts. It runs on macOS; Linux has the core features (no packet capture yet), Windows has stubs only. User documentation is in `README.ru.md` (Russian) and `README.md` (English).
 
 ## Architecture
 
 One Go binary (`cmd/packetpulse`) with two modes:
 
-- **agent** (`-mode=agent`) runs on the Mac itself, `127.0.0.1:9100`. It collects data and owns the database. It cannot run in Docker: a container on macOS sees neither the Mac's network cards nor its processes.
-- **ui** (`-mode=ui`) runs in Docker, `127.0.0.1:8080`. It serves the page and proxies `/api/*` to the agent.
+- **agent** (`-mode=agent`) runs on the Mac itself, `127.0.0.1:9100`. It collects data and owns the database. On macOS it cannot run in Docker: a container there sees neither the Mac's network cards nor its processes. On Linux it runs in Docker with the host network and PID namespace (`docker-compose.linux.yml`, chosen by the Makefile) and serves the page itself, behind the token link from `make link`. Do not add the ui container there: it attaches the token for anyone who can reach its port, and that agent sees the apps of every user.
+- **ui** (`-mode=ui`) runs in Docker on macOS, `127.0.0.1:8080`. It serves the page and proxies `/api/*` to the agent.
 
 Where things are:
 
-- `internal/collector/`: data collection. macOS code is in `*_darwin.go`, stubs are in `*_other.go`. It runs system tools (`nettop`, `arp`, `ping`…) and libpcap.
+- `internal/collector/`: data collection. macOS code is in `*_darwin.go`, Linux code is in `*_linux.go` (netlink and `/proc`, no external tools: the image is distroless), stubs are in `*_other.go` and `net_other.go`. It runs system tools (`nettop`, `arp`, `ping`…) and libpcap.
 - `internal/store/`: SQLite (traffic, connections, devices, events, quality, device names). The database file lives on the host next to the agent, never in the container. `admin.go` backs the gear menu's Database management window; a new time-based table goes into its `kinds` list (cleanup and retention) and every table needs a title in `tableTitles`.
 - `internal/phone/`: phone notifications (Telegram, Slack, WhatsApp). It sends only when the owner is away. Secrets stay in the settings table: never return them to the page and never put them into an error or a log.
 - `internal/server/`: HTTP API, proxy, export. `guard.go` checks the Host header, the token and that the request does not come from another site, and sets the Content-Security-Policy: no inline scripts and no `on…=` attributes in the page.

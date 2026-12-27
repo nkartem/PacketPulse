@@ -90,6 +90,8 @@ async function postJSON(url, body) {
 
 // agentError: текст ошибки. «Not Found» отвечает агент, который ещё не
 // перезапустили после обновления.
+// На Linux агент пока не читает пакеты: sudo там их не добавит, и советовать его нельзя.
+const onLinux = (snap) => (snap?.os || "").startsWith("linux");
 const agentError = (e) => (e.message === "Not Found" ? "Агент запущен старой версии и этого не умеет. Перезапустите его: make agent-sudo" : e.message);
 
 // saveFile скачивает файл от агента. Через fetch, а не ссылкой, чтобы
@@ -164,7 +166,7 @@ function procCardHTML(c, i) {
   const chain = c.parents.map((p) => `<span translate="no" title="${esc(p.path || "")}">${esc(p.name)}</span> <span class="muted small">${p.pid}</span>`).join(" ← ");
   const body = `${notesHTML(c.notes)}
     <dl class="kv">
-      <dt>Подпись</dt><dd>${signHTML(c.sign)}${c.sign.notarized ? ` <span class="muted small">проверена Apple (нотаризация)</span>` : ""}</dd>
+      ${c.sign.kind === "unsupported" ? "" : `<dt>Подпись</dt><dd>${signHTML(c.sign)}${c.sign.notarized ? ` <span class="muted small">проверена Apple (нотаризация)</span>` : ""}</dd>`}
       <dt>Где лежит</dt><dd class="mono" translate="no">${esc(c.path || "—")}</dd>
       ${chain || c.started ? `<dt>Кто запустил</dt><dd>${chain || "—"}</dd>` : ""}
       ${c.started ? `<dt>Запущена</dt><dd>${new Date(c.started).toLocaleString(LOCALE)}</dd>` : ""}

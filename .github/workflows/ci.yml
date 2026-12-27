@@ -89,6 +89,20 @@ jobs:
         run: |
           curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz
           curl -fsS http://127.0.0.1:8080/ | grep -q PacketPulse
-      - name: Журнал контейнера
+      - name: Агент для Linux в Docker видит карты и программы компьютера
+        run: |
+          docker compose down
+          make up
+          token=$(sed -n 's/^PP_TOKEN=//p' .env)
+          curl -s --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:9100/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9100/api/snapshot)" = 401
+          for _ in $(seq 30); do
+            curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:9100/api/snapshot -o snap.json &&
+              jq -e '(.network.defaultInterface != "") and any(.processes[]; .path != "")' snap.json && exit 0
+            sleep 1
+          done
+          jq '{network, error, processes: [.processes[]? | {name, path}]}' snap.json
+          exit 1
+      - name: Журнал контейнеров
         if: failure()
-        run: docker compose logs
+        run: docker compose -f docker-compose.linux.yml logs; docker compose logs
