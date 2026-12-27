@@ -91,10 +91,11 @@ function renderHistory() {
     </div>
     <div class="table-wrap"><table class="static">
       <thead><tr><th>Программа</th><th>Доля</th><th class="num">↓ Принято</th><th class="num">↑ Отправлено</th><th class="num">Всего</th></tr></thead>
-      <tbody>${d.apps.map((a) => `<tr><td>${esc(a.app)}</td>
+      <tbody>${d.apps.map((a) => `<tr ${a.app ? `class="hist-app" data-app="${esc(a.app)}"` : ""}><td>${a.app ? `<button title="Пакеты, анализ и граф этой программы">${esc(a.app)}</button>` : ""}</td>
         <td><span class="share"><span style="width:${(total(a) / total(top)) * 100}%"></span></span> ${share(a) < 1 ? "<1" : share(a).toFixed(0)}%</td>
         <td class="num">${fmtBytes(a.rx)}</td><td class="num">${fmtBytes(a.tx)}</td><td class="num">${fmtBytes(total(a))}</td></tr>`).join("")}</tbody>
     </table></div>
+    <p class="muted small">Нажмите на программу, чтобы увидеть её пакеты, анализ и граф.</p>
     <p class="muted small">Считаются интернет и локальная сеть, обмен внутри компьютера не учитывается. При включённом VPN один и тот же трафик может попасть в счёт дважды: у программы и у самого VPN.</p>`);
   if ($("chart")) setHTML($("chart"), chartSVG(d.buckets, Math.max(320, $("chart").clientWidth)));
 }
@@ -114,6 +115,10 @@ $("history").addEventListener("pointermove", (e) => {
 $("history").addEventListener("pointerleave", () => {
   const tip = document.querySelector("#history .chart-tip");
   if (tip) tip.hidden = true;
+});
+$("history").addEventListener("click", (e) => {
+  const row = e.target.closest("[data-app]");
+  if (row && !textSelected(row)) openAppTraffic(row.dataset.app, hist.range);
 });
 $("histRange").addEventListener("click", (e) => {
   const r = e.target.closest("[data-range]");

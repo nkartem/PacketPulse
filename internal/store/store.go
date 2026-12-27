@@ -209,7 +209,8 @@ type History struct {
 }
 
 // History возвращает трафик за отрезок, который заканчивается сейчас.
-func (s *Store) History(now time.Time, r Range) (History, error) {
+// С app только эту программу, без неё все.
+func (s *Store) History(now time.Time, r Range, app string) (History, error) {
 	step, from := int64(r.Step/time.Second), r.start(now)
 	h := History{StepSec: int(step), Buckets: make([]Bucket, r.N), Apps: []AppTotal{}}
 	for i := range h.Buckets {
@@ -225,7 +226,7 @@ func (s *Store) History(now time.Time, r Range) (History, error) {
 		h.Since = &t
 	}
 
-	rows, err := s.db.Query(`SELECT (minute - ?) / ?, sum(rx), sum(tx) FROM traffic WHERE minute >= ? GROUP BY 1`, from, step, from)
+	rows, err := s.db.Query(`SELECT (minute - ?) / ?, sum(rx), sum(tx) FROM traffic WHERE minute >= ? AND (? = '' OR app = ?) GROUP BY 1`, from, step, from, app, app)
 	if err != nil {
 		return h, err
 	}
@@ -245,7 +246,7 @@ func (s *Store) History(now time.Time, r Range) (History, error) {
 	}
 	rows.Close()
 
-	apps, err := s.db.Query(`SELECT app, sum(rx), sum(tx) FROM traffic WHERE minute >= ? GROUP BY app ORDER BY sum(rx) + sum(tx) DESC`, from)
+	apps, err := s.db.Query(`SELECT app, sum(rx), sum(tx) FROM traffic WHERE minute >= ? AND (? = '' OR app = ?) GROUP BY app ORDER BY sum(rx) + sum(tx) DESC`, from, app, app)
 	if err != nil {
 		return h, err
 	}
@@ -675,7 +676,8 @@ type Flow struct {
 
 // AnalyzeFlows собирает соединения за отрезок, сгруппированные по программе и
 // адресату, и для каждого адресата добавляет, когда его впервые видели.
-func (s *Store) AnalyzeFlows(now time.Time, r Range) ([]Flow, error) {
+// С app только эту программу, без неё все.
+func (s *Store) AnalyzeFlows(now time.Time, r Range, app string) ([]Flow, error) {
 	start := r.start(now)
 	first := map[string]int64{}
 	if rows, err := s.db.Query(`SELECT raddr, MIN(first) FROM conns GROUP BY raddr`); err == nil {
@@ -689,8 +691,8 @@ func (s *Store) AnalyzeFlows(now time.Time, r Range) ([]Flow, error) {
 		rows.Close()
 	}
 	rows, err := s.db.Query(`SELECT app, raddr, rport, proto, MAX(site), SUM(rx), SUM(tx), COUNT(*), MIN(first), MAX(last)
-		FROM conns WHERE last >= ?1 AND raddr <> '' GROUP BY app, raddr, rport
-		ORDER BY SUM(rx)+SUM(tx) DESC LIMIT 400`, start)
+		FROM conns WHERE last >= ?1 AND raddr <> '' AND (?2 = '' OR app = ?2) GROUP BY app, raddr, rport
+		ORDER BY SUM(rx)+SUM(tx) DESC LIMIT 400`, start, app)
 	if err != nil {
 		return nil, err
 	}

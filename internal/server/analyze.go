@@ -102,13 +102,13 @@ func analysisRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store,
 			key, rng = "day", store.Ranges["day"]
 		}
 		now := time.Now()
-		dev := r.URL.Query().Get("device")
+		dev, app := r.URL.Query().Get("device"), r.URL.Query().Get("app") // app: только эта программа
 		var flows []store.Flow
 		var err error
 		if dev != "" {
 			flows, err = st.AnalyzeDeviceFlows(dev, now, rng)
 		} else {
-			flows, err = st.AnalyzeFlows(now, rng)
+			flows, err = st.AnalyzeFlows(now, rng, app)
 		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "не удалось разобрать трафик")
@@ -123,7 +123,11 @@ func analysisRoutes(mux *http.ServeMux, c *collector.Collector, st *store.Store,
 				writeError(w, http.StatusInternalServerError, "не удалось разобрать трафик")
 				return
 			}
-			a.Beacons = append(a.Beacons, collector.Beacons(starts)...)
+			for _, b := range collector.Beacons(starts) {
+				if app == "" || b.App == app {
+					a.Beacons = append(a.Beacons, b)
+				}
+			}
 		}
 		f, err := src.collect(r.Context(), time.Unix(rng.Start(now), 0), dev == "")
 		if err != nil {

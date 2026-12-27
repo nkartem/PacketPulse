@@ -162,12 +162,18 @@ func (c *capture) siteName(proto, laddr, lport, raddr, rport string) (string, st
 	rp, _ := strconv.Atoi(rport)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if err1 == nil {
-		if n := c.sites.get(flowKey{strings.TrimRight(proto, "46"), la, ra, uint16(lp), uint16(rp)}); n != "" {
-			return n, "sni"
-		}
+	if err1 != nil {
+		la = netip.Addr{} // такого потока нет, остаётся имя из DNS
 	}
-	if n := c.dnsNames.get(ra.Unmap()); n != "" {
+	return c.siteOf(flowKey{strings.TrimRight(proto, "46"), la, ra, uint16(lp), uint16(rp)})
+}
+
+// siteOf то же для потока. Вызывать под c.mu.
+func (c *capture) siteOf(k flowKey) (string, string) {
+	if n := c.sites.get(k); n != "" {
+		return n, "sni"
+	}
+	if n := c.dnsNames.get(k.rmt.Unmap()); n != "" {
 		return n, "dns"
 	}
 	return "", ""

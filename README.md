@@ -178,6 +178,8 @@ The agent only listens to the air and sends nothing to the network. It needs the
 While the agent is running, it writes to a SQLite database at `~/Library/Application Support/PacketPulse/packetpulse.db` (it used to be in `data/` and is moved automatically), even when the page is closed.
 
 - **History**: traffic for an hour, a day or a week, and apps by volume. It counts the internet and the local network; traffic inside the computer (`lo0`) is left out. With a VPN on, traffic may be counted twice: for the app and for the VPN itself.
+  - **App window.** Click an app in the table. "Packets": a list of received and sent packets with the site, address, protocol and size. "Analysis": conclusions (suspicious destinations, unencrypted connections, addresses that did not answer, incoming connections), traffic over time and a table of destinations. "Graph": app → kind of packets → port → destination, or the connections for the selected period. Click a node of the graph to keep only its links.
+  - **Which packets are visible.** The database holds only volumes and connections, not the packets themselves. The list shows the latest packets from the agent's memory: up to 200 per connection and 1000 in total, since the agent was started and only with `sudo`. Packets of connections shorter than half a second and of ports shared by several apps may have no known app: the window says how many there are. The analysis and the graph for the period work without `sudo`.
 - **Log**: every connection with its app, site, duration and volume, including closed ones. Connections are measured twice a second, so the last fraction of a second of a closed connection may be missed. With `sudo`, packet capture adds shorter TCP connections, but their app cannot be determined.
   - The search understands several words at once: `chrome google` finds entries that contain both, `-word` excludes, `:443` searches for a port. Next to it are filters: period, TCP or UDP, internet or local network, size, open only. The CSV is downloaded with the same search and filters.
 - **Events**: all events in one feed by day, for a day, 7 days or 31 days. Besides the notifications listed below, closed ports and the Mac moving to another network are recorded here without a pop-up.
@@ -654,6 +656,7 @@ web/                    pages (main and app window), embedded into the binary
   wifi-report.js        Wi-Fi security score, network password and report
   domain.js             checking your own domain
   graph.js              relationship graph (a window on the Analysis tab)
+  app-traffic.js        app window on the History tab: packets, analysis, graph
   lan-analyze.js        "Packet analysis" window of a device: conclusions, graph, statistics
   db.js                 gear menu and the Database management window
   settings.js           Settings window: language, theme, notifications, digest, speed test

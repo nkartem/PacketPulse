@@ -11,6 +11,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 
+	"github.com/nkartem/PacketPulse/internal/brand"
 	"github.com/nkartem/PacketPulse/internal/collector"
 	"github.com/nkartem/PacketPulse/internal/phone"
 	"github.com/nkartem/PacketPulse/internal/store"
@@ -54,6 +55,20 @@ func NewAgent(c *collector.Collector, st *store.Store, ph *phone.Service, static
 	// /api/packets?proto=tcp4&laddr=..&lport=..&raddr=..&rport=..&dir=in|out
 	mux.HandleFunc("GET /api/packets", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, collector.Packets(packetQuery(r)))
+	})
+	// /api/app/packets?app=Safari — последние перехваченные пакеты программы.
+	mux.HandleFunc("GET /api/app/packets", func(w http.ResponseWriter, r *http.Request) {
+		res := collector.AppPackets(r.URL.Query().Get("app"))
+		for i := range res.Conns {
+			n := &res.Conns[i]
+			if n.Site == "" {
+				n.Host = c.KnownHost(n.RemoteAddr)
+			}
+			if n.Scope == "internet" {
+				n.Brand, n.BrandBy = brand.OfServer(n.Site, n.Host, "")
+			}
+		}
+		writeJSON(w, res)
 	})
 	// /api/ipinfo?ip=1.2.3.4 — кому принадлежит адрес (RDAP, ASN, DNS).
 	mux.HandleFunc("GET /api/ipinfo", func(w http.ResponseWriter, r *http.Request) {

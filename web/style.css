@@ -948,10 +948,12 @@ svg.hchart .q-internet.dot { fill: var(--c-tx); stroke: none; }
 #setNotify .btn2 { margin-top: 10px; }
 
 /* ---------- окно события ---------- */
-.ev-open { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.ev-open, .hist-app button { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .event[data-ev] { cursor: pointer; transition: border-color .12s; }
 .event[data-ev]:hover { border-color: var(--tx); }
-.event[data-ev]:hover .ev-open { text-decoration: underline; }
+.event[data-ev]:hover .ev-open, .hist-app:hover button { text-decoration: underline; }
+.hist-app { cursor: pointer; }
+.ap-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 12px; }
 .evi-head { margin: 0 0 12px; }
 .evi-head p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .evi-act { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }

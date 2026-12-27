@@ -205,6 +205,7 @@ func (m *Monitor) sample(ctx context.Context) {
 		now := time.Now()
 		if err == nil {
 			s.add(now, conns)
+			noteOwners(now, conns) // после add: он отмечает, что внутри компьютера
 			for _, e := range m.c.observeStreams(now, conns) {
 				m.emit(&e)
 			}
