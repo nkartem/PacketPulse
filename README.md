@@ -489,7 +489,7 @@ To do without the Terminal every day, run this once:
 make menu
 ```
 
-It builds a small app, `~/Applications/PacketPulse.app`, and starts it. An icon appears in the menu bar: bright when the agent is running, dimmed when it is stopped. The menu has:
+It builds a small app, asks for the administrator password, installs the app in `/Library/Application Support/PacketPulse` and starts it. Only root can write to that folder: the icon asks for the password, so another program must not be able to replace it. A shortcut appears in the Applications folder in your home folder. An icon appears in the menu bar: bright when the agent is running, dimmed when it is stopped. The menu has:
 
 - **Open PacketPulse**: opens the page. If the container is stopped, it is started first, and so is Docker Desktop if needed.
 - **Start, Stop, Restart agent.** If autostart is not installed yet, "Start agent…" offers to install it: with packets (`make install-agent-sudo`) or without (`make install-agent`). You do this once, in a Terminal window. After that the Terminal is not needed. For the agent with packets, macOS asks for the administrator password in its own window each time; the app never sees the password.
@@ -498,7 +498,7 @@ It builds a small app, `~/Applications/PacketPulse.app`, and starts it. An icon 
 
 An agent stopped from the menu starts again after the Mac restarts (the one without packets, the next time you log in), because autostart stays installed. "Stop" also works on an agent started with `make agent` or `make agent-sudo`, but such an agent cannot be restarted from the menu: it lives in its Terminal window.
 
-To show the icon when you log in, add `PacketPulse` from the Applications folder in your home folder to **System Settings → General → Login Items**. If you move the project folder, run `make menu` again. To remove the icon: `make uninstall-menu`.
+To show the icon when you log in, open **System Settings → General → Login Items**, click "+", press Cmd+Shift+G, paste `/Library/Application Support/PacketPulse` and choose `PacketPulse`. If you move the project folder, run `make menu` again. To remove the icon: `make uninstall-menu`.
 
 The same actions exist in the Terminal: `make agent-start`, `make agent-stop`, `make agent-restart`.
 
@@ -510,7 +510,7 @@ After merging a pull request, or when there is a new version:
 make update
 ```
 
-It switches to the `main` branch, downloads the changes, builds the agent, rebuilds the page in Docker and restarts the agent the way it was running. An agent with autostart is updated in place. An agent from a Terminal window is stopped and started again in the window where `make update` runs: do not close it. The Wi-Fi helper and the menu bar icon are rebuilt only if their code has changed. If the agent runs as administrator, you need to enter the password.
+It switches to the `main` branch, downloads the changes, builds the agent, rebuilds the page in Docker and restarts the agent the way it was running. An agent with autostart is updated in place. An agent from a Terminal window is stopped and started again in the window where `make update` runs: do not close it. The Wi-Fi helper and the menu bar icon are rebuilt only if their code has changed. If the agent runs as administrator or the icon is updated, you need to enter the password.
 
 You can run it as many times as you like. If the folder has uncommitted changes or Docker is not running, it changes nothing and tells you what to do. If the build fails, the old agent keeps running.
 
@@ -717,6 +717,7 @@ web/                    pages (main and app window), embedded into the binary
 test/                   tests of the page's calculations (node --test)
 scripts/agent-service.sh  autostart through launchd, starting and stopping the agent
 scripts/update.sh       make update: updates the code, the page and the agent
+scripts/menu-install.sh  installs the menu bar icon
 scripts/page-start.sh   starts the page container from the menu
 .github/workflows/ci.yml  automatic checks on GitHub
 helper/wifi/            PacketPulse Wi-Fi helper (Swift): Wi-Fi network names

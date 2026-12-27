@@ -168,11 +168,17 @@ final class Menu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = [path] + args
-        p.environment = ProcessInfo.processInfo.environment.merging([
+        // Чистое окружение: через BASH_ENV или PATH другая программа вставила бы
+        // свои команды в скрипт, который просит пароль администратора.
+        p.environment = [
+            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+            "HOME": NSHomeDirectory(),
+            "USER": NSUserName(),
+            "LANG": "en_US.UTF-8",
             "PP_GUI": "1",
             "PP_PROMPT": t("PacketPulse управляет агентом, который работает с правами администратора.",
                            "PacketPulse controls the agent, which runs as administrator."),
-        ]) { $1 }
+        ]
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         p.terminationHandler = { p in DispatchQueue.main.async { self.finished(p.terminationStatus, action, then) } }

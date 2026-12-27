@@ -104,9 +104,8 @@ helper-start:
 	@if [ -d $(HELPER) ] && ! pgrep -qf PacketPulseWiFi; then open -g $(HELPER); fi
 
 # Значок в строке меню: запуск и остановка агента, открыть страницу, обновить.
-# Повторный запуск обновляет установленный.
+# Повторный запуск обновляет установленный. Спросит пароль администратора.
 MENU_BUILD = bin/menu/PacketPulse.app
-MENU_APP = $(HOME)/Applications/PacketPulse.app
 menu:
 	rm -rf $(MENU_BUILD)
 	mkdir -p $(MENU_BUILD)/Contents/MacOS $(MENU_BUILD)/Contents/Resources
@@ -115,18 +114,12 @@ menu:
 	cp scripts/agent-service.sh scripts/page-start.sh $(MENU_BUILD)/Contents/Resources/
 	xcrun swiftc -O -o $(MENU_BUILD)/Contents/MacOS/PacketPulseMenu helper/menu/main.swift helper/menu/model.swift \
 		-framework AppKit
-	codesign --force -s - $(MENU_BUILD)
-	@pkill -x PacketPulseMenu; for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -qx PacketPulseMenu || break; sleep 0.3; done
-	mkdir -p "$(HOME)/Applications"
-	rm -rf "$(MENU_APP)"
-	ditto $(MENU_BUILD) "$(MENU_APP)"
+	codesign --force --options runtime -s - $(MENU_BUILD)
+	@scripts/menu-install.sh install $(MENU_BUILD)
 	rm -rf $(MENU_BUILD)
-	open "$(MENU_APP)"
-	@echo "Готово: значок PacketPulse в строке меню, программа в $(MENU_APP)"
 
 uninstall-menu:
-	@pkill -x PacketPulseMenu || true
-	rm -rf "$(MENU_APP)"
+	@scripts/menu-install.sh uninstall
 
 # Тесты текста и пунктов меню (нужны Command Line Tools)
 test-menu:

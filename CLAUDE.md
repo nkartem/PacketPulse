@@ -24,7 +24,7 @@ Where things are:
 - `internal/carve/`: analysis of one file (what it is, embedded files, entropy, warnings). The same rules as in `wire`: bounds, limits, fuzz test, EN entries for every text.
 - `web/`: plain JavaScript and CSS, no framework and no build step, embedded into the binary by `embed.go`. `index.html` is the main page (sections and their tabs are in `SECTIONS` of `app.js`), `home.js` is the home screen, `process.html` is the window of one app.
 - `helper/wifi/`: Swift helper that reads Wi-Fi names (needs Location access).
-- `helper/menu/`: menu bar icon (Swift). `model.swift` holds the menu and its texts in both languages and is covered by `make test-menu`; `main.swift` runs copies of the scripts from the app's Resources.
+- `helper/menu/`: menu bar icon (Swift). `model.swift` holds the menu and its texts in both languages and is covered by `make test-menu`; `main.swift` runs copies of the scripts from the app's Resources. The app asks for the administrator password, so it is installed root-owned in `/Library/Application Support/PacketPulse` (`scripts/menu-install.sh`) and runs scripts with a clean environment; keep it that way.
 - `scripts/agent-service.sh`: launchd autostart, start/stop/restart. Text passed to `as_root` runs as root: only constants there, never a file from the project folder.
 - `scripts/update.sh`: `make update`.
 

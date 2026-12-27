@@ -45,7 +45,7 @@ rebuild() {
   # Помощников пересобираем, только если менялся их код: после пересборки
   # macOS может снова спросить у них разрешения.
   local wifi=bin/PacketPulseWiFi.app/Contents/MacOS/PacketPulseWiFi
-  local menu="$HOME/Applications/PacketPulse.app/Contents/MacOS/PacketPulseMenu"
+  local menu="/Library/Application Support/PacketPulse/PacketPulse.app/Contents/MacOS/PacketPulseMenu"
   if [ -e "$wifi" ] && newer "$wifi" helper/wifi; then
     step "Обновляю помощника Wi-Fi"
     make wifi-helper
